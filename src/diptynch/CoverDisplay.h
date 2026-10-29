@@ -42,6 +42,12 @@ namespace cover_display {
 // Shows the book's cover, building its frame on first use. Slow the first time
 // for a book (cover decode and dither), so callers run it when idle.
 void showBook(const Epub& epub);
+
+// FW-19: a timer wake rewrites the last cover frame if it is due (the panel
+// asks for static images to be rewritten within 2 hours; this keeps it under
+// one), with the clock band over it, before the board sleeps again. Brings up
+// only the RTC, the SD card and the display's SPI bus.
+void timerWakeMaintenance();
 }  // namespace cover_display
 
 #endif

@@ -519,7 +519,6 @@ void enterDeepSleep(bool fromTimeout = false) {
   display.deepSleep();
 #if FREEINK_DEVICE_DIPTYNCH
   dual_panel::deepSleep();
-  coverDisplay.prepareForDeepSleep();
 #endif
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
@@ -635,6 +634,9 @@ void setup() {
   // applied the window; sleep again before anything starts, unless the lid
   // moved meanwhile.
   if (powerManager.wokeForCharger() && !halLid.changedSinceSleep()) {
+#if FREEINK_DEVICE_DIPTYNCH
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) cover_display::timerWakeMaintenance();
+#endif
     LOG_DBG("MAIN", "Charger wake, sleeping again");
     powerManager.startDeepSleep(gpio);
   }

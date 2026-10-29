@@ -8,6 +8,7 @@
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_attr.h>
+#include <esp_sleep.h>
 #include <esp_system.h>
 #include <ulp_riscv.h>
 
@@ -116,6 +117,10 @@ void drawNow() {
 }
 
 void releaseBus() {
+  // Every sleep path: keep the cover display on, and wake within the hour to
+  // rewrite its frame (FW-19; the charger may ask for a sooner wake after this).
+  coverDisplay.prepareForDeepSleep();
+  esp_sleep_enable_timer_wakeup(60ULL * 60 * 1000 * 1000);
   if (!running) return;
   // Local time for the ULP to count on from. If its minute pulse lands while
   // this runs, the RTC has moved on too: read again so the two agree.

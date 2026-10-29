@@ -3,6 +3,7 @@
 #if FREEINK_DEVICE_DIPTYNCH
 
 #include <Arduino.h>
+#include <HalClock.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <SPI.h>
@@ -11,6 +12,7 @@
 #include <esp_system.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include "CoverArt.h"
 #include "CoverClock.h"
@@ -28,6 +30,20 @@ RTC_NOINIT_ATTR uint32_t lcdInitMagic;
 
 const auto SCS = static_cast<gpio_num_t>(BoardConfig::DIPTYNCH_LCD_SCS);
 const auto DISP = static_cast<gpio_num_t>(BoardConfig::DIPTYNCH_LCD_DISP);
+
+// The frame on the display, kept for the hourly rewrite (FW-19).
+constexpr uint32_t FRAME_MAGIC = 0x4652414D;  // 'FRAM'
+RTC_NOINIT_ATTR uint32_t lastFrameMagic;
+RTC_NOINIT_ATTR char lastFramePath[128];
+RTC_NOINIT_ATTR uint32_t lastRewriteTick;  // cover_clock::ticks() at the last write
+constexpr uint32_t REWRITE_MINUTES = 55;
+
+void rememberFrame(const std::string& path) {
+  if (path.size() >= sizeof(lastFramePath)) return;
+  memcpy(lastFramePath, path.c_str(), path.size() + 1);
+  lastFrameMagic = FRAME_MAGIC;
+  lastRewriteTick = cover_clock::ticks();
+}
 
 uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
 uint8_t burstOut[sharp_lcd::burstBytes(LINES_PER_BURST)];
@@ -115,10 +131,28 @@ void showBook(const Epub& epub) {
   if (!coverDisplay.ready()) return;
   const unsigned long start = millis();
   if (!cover_art::ensureFrame(epub, cover_frame::Fit::Fill)) return;
-  if (coverDisplay.writeFrameFile(cover_art::framePath(epub, cover_frame::Fit::Fill))) {
+  const std::string path = cover_art::framePath(epub, cover_frame::Fit::Fill);
+  if (coverDisplay.writeFrameFile(path)) {
+    rememberFrame(path);
     cover_clock::drawNow();  // the band sits over the cover's bottom rows
     LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
   }
+}
+
+void timerWakeMaintenance() {
+  if (lastFrameMagic != FRAME_MAGIC) return;
+  // Count in the ULP's minute ticks; no RTC read needed to decide.
+  if (cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
+  halClock.begin();
+  if (!Storage.begin()) return;
+  SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
+  if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
+      coverDisplay.writeFrameFile(lastFramePath)) {
+    lastRewriteTick = cover_clock::ticks();
+    cover_clock::drawNow();
+    LOG_INF("LCD", "Hourly cover rewrite");
+  }
+  Storage.prepareForDeepSleep();
 }
 
 }  // namespace cover_display
