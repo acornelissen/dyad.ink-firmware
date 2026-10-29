@@ -16,6 +16,13 @@ jobs:
   build-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Free runner disk space
+        # As in ci.yml: the Diptynch env's core rebuild and RISC-V ULP
+        # toolchain ran the stock runner out of disk.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.release.tag_name }}
