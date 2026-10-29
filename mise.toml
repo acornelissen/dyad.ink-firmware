@@ -1,0 +1,15 @@
+# Diptynch fork: pins the toolchain upstream installs by hand
+# (docs/contributing/getting-started.md, .github/workflows/ci.yml).
+[tools]
+python = "3.13"
+uv = "latest"
+"pipx:pioarduino" = "6.1.19"
+"pipx:clang-format" = "21"
+
+[tasks.build]
+run = "pio run -e diptynch"
+description = "Build the diptynch firmware"
+
+[tasks.test]
+run = "pio run -t unit-tests"
+description = "Run the host tests (CMake and GoogleTest in test/)"
