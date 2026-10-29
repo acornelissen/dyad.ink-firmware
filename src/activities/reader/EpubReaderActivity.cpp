@@ -56,6 +56,7 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
 #include "diptynch/SpreadLayout.h"
 #include "fontIds.h"
@@ -1012,6 +1013,14 @@ void EpubReaderActivity::loop() {
   nextTriggered = nextTriggered || touch.next;
   if (!prevTriggered && !nextTriggered) {
     // Nothing to act on in this frame: build more of the chapter.
+#if FREEINK_DEVICE_DIPTYNCH
+    // The book's cover on the cover display, once the first page is up.
+    if (!coverDisplayShown && epub && lastRenderCompleteMs != 0) {
+      coverDisplayShown = true;
+      cover_display::showBook(*epub);
+      return;
+    }
+#endif
     backgroundBuildTick();
     return;
   }

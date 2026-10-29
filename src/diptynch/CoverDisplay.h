@@ -1,0 +1,47 @@
+#pragma once
+
+#include <BoardConfig.h>
+
+#if FREEINK_DEVICE_DIPTYNCH
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+class Epub;
+
+// Diptynch cover display: the Sharp LS032B7DD02 memory LCD on panel A's SPI bus
+// (spec HalCoverDisplay). It is powered whenever SYS is up and keeps its image
+// through deep sleep, so it is initialised only on a cold start and DISP is held
+// high while the board sleeps.
+class HalCoverDisplay {
+ public:
+  // Call after the panels' bus is up. On a cold start: all clear, then DISP
+  // high (LD-29205C 6-1). DISP stays low unless the RTC's CLKOUT, the panel's
+  // EXTCOMIN, is at 1 Hz (DSP-10). False when the display is left off.
+  bool begin(bool extcominAt1Hz);
+  bool ready() const { return ready_; }
+
+  void clear();
+  // Rows [firstRow, firstRow + lines), sharp_lcd::ROW_BYTES each.
+  bool writeRows(int firstRow, int lines, const uint8_t* rows);
+  // A cover_frame file (cover_art::ensureFrame), streamed a few lines at a time.
+  bool writeFrameFile(const std::string& path);
+
+  // Keeps DISP high through deep sleep (the deep-sleep pad hold latches it).
+  void prepareForDeepSleep() const;
+
+ private:
+  void burst(const uint8_t* bytes, size_t count) const;
+  bool ready_ = false;
+};
+
+extern HalCoverDisplay coverDisplay;
+
+namespace cover_display {
+// Shows the book's cover, building its frame on first use. Slow the first time
+// for a book (cover decode and dither), so callers run it when idle.
+void showBook(const Epub& epub);
+}  // namespace cover_display
+
+#endif

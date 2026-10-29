@@ -221,6 +221,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // Draws the spread's right page with this renderer and copies it to panel B
   // (FW-02); panel B stays blank when the chapter ends on the left page.
   void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);
+  bool coverDisplayShown = false;
 #endif
   void applyOrientation(uint8_t orientation);
   void applyInitialOrientation() override;

@@ -24,6 +24,8 @@ class HalClock {
 
   // True if an RTC is present on this device
   bool isAvailable() const { return _available; }
+  // RV-3032 boards: CLKOUT verified at 1 Hz (it drives Diptynch's cover display EXTCOMIN).
+  bool oneHzClockOut() const { return _available && _sdkRtc.oneHzClockOut(); }
 
   // Set the POSIX TZ rule (e.g. "CET-1CEST,M3.5.0,M10.5.0/3") applied to every
   // read. nullptr/empty falls back to UTC. Drops the read cache so the change
