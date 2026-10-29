@@ -45,6 +45,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "diptynch/CoverClock.h"
 #include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
 #include "fontIds.h"
@@ -545,6 +546,7 @@ void setupDisplayAndFonts(bool seamless = false) {
 #if FREEINK_DEVICE_DIPTYNCH
   dual_panel::begin(seamless);
   coverDisplay.begin(halClock.oneHzClockOut());
+  if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
   if (!seamless) dual_panel::showBringUpPattern();
 #endif
   activityManager.begin();

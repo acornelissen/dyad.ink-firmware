@@ -1,0 +1,115 @@
+"""Diptynch FW-07: build the RISC-V ULP clock (ulp/) and embed it in the app.
+
+Two pioarduino gaps, both for a RISC-V ULP on an Xtensa chip (ESP32-S3) in an
+Arduino build with custom_sdkconfig:
+
+1. Its ULP builder (builder/frameworks/ulp.py) puts the Xtensa toolchain on
+   the PATH, not toolchain-riscv32-esp, so CMake cannot find the compiler.
+2. That builder runs only in the core-rebuild pass (framework espidf). The app
+   is linked in a nested Arduino pass that neither builds nor embeds ulp/, and
+   whose include set lacks the RISC-V ULP headers.
+
+So in the core-rebuild pass this only fixes the PATH. In the app pass it runs
+the same CMake ULP project that builder runs (ESP-IDF components/ulp/cmake),
+embeds ulp_main.bin with IDF's data_file_embed_asm.cmake, and adds the header
+path and the symbol linker script (ulp_main.ld, which defines ulp_<symbol>).
+"""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+Import("env")  # noqa: F821  (SCons)
+
+platform = env.PioPlatform()  # noqa: F821
+riscv = platform.get_package_dir("toolchain-riscv32-esp")
+if not riscv:
+    raise SystemExit("diptynch: toolchain-riscv32-esp is not installed; it builds the RISC-V ULP clock (ulp/)")
+env.PrependENVPath("PATH", os.path.join(riscv, "bin"))  # noqa: F821
+
+project = Path(env.subst("$PROJECT_DIR"))  # noqa: F821
+if "espidf" in env.subst("$PIOFRAMEWORK") or not (project / "ulp").is_dir():  # noqa: F821
+    Return()  # noqa: F821  core-rebuild pass: pioarduino's ULP builder takes it from here
+
+idf = Path(platform.get_package_dir("framework-espidf"))
+cmake = Path(platform.get_package_dir("tool-cmake")) / "bin" / "cmake"
+ninja_dir = platform.get_package_dir("tool-ninja")
+board = env.BoardConfig()  # noqa: F821
+mcu = board.get("build.mcu", "esp32s3")
+libs = Path(platform.get_package_dir("framework-arduinoespressif32-libs")) / mcu
+memory_type = board.get("build.arduino.memory_type", "qio_qspi")
+sdkconfig_h = libs / memory_type / "include" / "sdkconfig.h"
+build = Path(env.subst("$BUILD_DIR")) / "ulp_main"  # noqa: F821
+build.mkdir(parents=True, exist_ok=True)
+if ninja_dir:
+    env.PrependENVPath("PATH", ninja_dir)  # noqa: F821
+
+# IDFULPProject reads the config through sdkconfig.cmake, which the rebuilt
+# package does not ship: derive it from the package's sdkconfig.
+sdkconfig_cmake = build / "sdkconfig.cmake"
+lines = []
+for line in (libs / "sdkconfig").read_text(encoding="utf-8").splitlines():
+    match = re.match(r"^(CONFIG_[A-Za-z0-9_]+)=(.*)$", line)
+    if match:
+        lines.append('set(%s "%s")' % (match.group(1), match.group(2).strip('"')))
+text = "\n".join(lines) + "\n"
+if not sdkconfig_cmake.is_file() or sdkconfig_cmake.read_text(encoding="utf-8") != text:
+    sdkconfig_cmake.write_text(text, encoding="utf-8")
+
+components = idf / "components"
+includes = [
+    sdkconfig_h.parent,
+    components / "soc" / mcu / "include",
+    components / "soc" / mcu / "register",
+    components / "soc" / "include",
+    components / "esp_common" / "include",
+    components / "hal" / mcu / "include",
+    components / "hal" / "include",
+    components / "hal" / "platform_port" / "include",
+    components / "esp_hw_support" / "include",
+    components / "esp_rom" / "include",
+    components / "esp_rom" / mcu / "include",
+    components / "log" / "include",
+    components / "ulp" / "ulp_riscv" / "include",
+    components / "ulp" / "ulp_common" / "include",
+]
+sources = sorted(str(p) for p in (project / "ulp").iterdir() if p.suffix in (".c", ".S"))
+
+
+def run(cmd):
+    result = subprocess.run([str(c) for c in cmd], env=env["ENV"], capture_output=True, text=True)  # noqa: F821
+    if result.returncode != 0:
+        print(result.stdout)
+        print(result.stderr)
+        raise SystemExit("diptynch: ULP build failed: " + " ".join(str(c) for c in cmd[:3]))
+
+
+run([
+    cmake,
+    "-DCMAKE_GENERATOR=Ninja",
+    "-DCMAKE_TOOLCHAIN_FILE=" + str(components / "ulp" / "cmake" / "toolchain-ulp-riscv.cmake"),
+    "-DULP_S_SOURCES=" + ";".join(sources),
+    "-DULP_APP_NAME=ulp_main",
+    "-DCOMPONENT_DIR=" + str(project / "ulp"),
+    "-DCOMPONENT_INCLUDES=" + ";".join(str(i) for i in includes),
+    "-DIDF_TARGET=" + mcu,
+    "-DIDF_PATH=" + str(idf),
+    "-DSDKCONFIG_HEADER=" + str(sdkconfig_h),
+    "-DSDKCONFIG_CMAKE=" + str(sdkconfig_cmake),
+    "-DPYTHON=" + env.subst("$PYTHONEXE"),  # noqa: F821
+    "-DADD_PICOLIBC_SPECS=OFF",
+    "-DCMAKE_MODULE_PATH=" + str(components / "ulp" / "cmake"),
+    "-B", build,
+    components / "ulp" / "cmake",
+])
+run([cmake, "--build", build, "--target", "build"])
+embedded = build / "ulp_main.bin.S"
+run([
+    cmake, "-DDATA_FILE=" + str(build / "ulp_main.bin"), "-DSOURCE_FILE=" + str(embedded), "-DFILE_TYPE=BINARY",
+    "-P", idf / "tools" / "cmake" / "scripts" / "data_file_embed_asm.cmake",
+])
+
+env.Append(CPPPATH=[str(build), str(components / "ulp" / "ulp_riscv" / "include")])  # noqa: F821
+env.Append(LINKFLAGS=["-T", str(build / "ulp_main.ld")])  # noqa: F821
+env.BuildSources(str(build / "obj"), str(build), src_filter="+<ulp_main.bin.S>")  # noqa: F821
