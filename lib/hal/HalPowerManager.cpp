@@ -10,6 +10,7 @@
 #include <cassert>
 
 #include "HalGPIO.h"
+#include "HalLid.h"
 
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
 #include <HalFrontlight.h>
@@ -165,6 +166,8 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
   }
   // Waits for the power button to be physically released (so holding it doesn't
   // immediately wake the device again), then arms the wake source and sleeps.
+  // Boards without a power key wake on the lid; inert elsewhere.
+  halLid.armWake();
   freeink::PowerManager::deepSleepUntilPowerButton();
 }
 

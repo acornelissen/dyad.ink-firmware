@@ -9,6 +9,7 @@
 #include <HalDisplay.h>
 #include <HalFrontlight.h>
 #include <HalGPIO.h>
+#include <HalLid.h>
 #include <HalMemory.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
@@ -592,6 +593,7 @@ void setup() {
 
   gpio.begin();
   powerManager.begin();
+  halLid.begin();
 
   // Board TX-power ceiling. It can only be set once WiFi has started, so it is
   // applied on every STA/AP start rather than at each place that brings WiFi up.
@@ -605,6 +607,12 @@ void setup() {
   }
 
   const auto wakeupReason = gpio.getWakeupReason();
+  // A board that slept with its lid open wakes when the lid closes
+  // (HalLid::armWake): sleep again, armed for it opening, before anything starts.
+  if (wakeupReason == HalGPIO::WakeupReason::PowerButton && halLid.isClosed()) {
+    LOG_DBG("MAIN", "Woken by the lid closing, sleeping until it opens");
+    powerManager.startDeepSleep(gpio);
+  }
   // Sample the wake hold now — a click wake is released within milliseconds of
   // boot — but defer the sleep-or-boot decision until SETTINGS is loaded below:
   // click-to-wake is a setting, and an X4 battery power-off cuts all power, so
@@ -723,7 +731,7 @@ void setup() {
       // POWERON (native-USB), so a flash would otherwise be misclassified as a
       // USB-power cold boot and sleep. Sleeping any of these here would strand
       // the device in a USB-replug boot loop (or sleep right after a flash).
-      // Diptynch has no wake source yet (no power key; the lid wake is pending).
+      // Diptynch keeps native USB up for flashing; its lid sleeps it.
       break;
 #else
       Storage.prepareForDeepSleep();
@@ -1009,6 +1017,15 @@ void loop() {
   if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
+    // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
+    return;
+  }
+
+  // Closing the lid sleeps (FW-08), unless the activity is holding the device
+  // awake (USB drive, file transfer); then it sleeps once that ends.
+  if (halLid.isClosed() && millis() >= allowSleepAt && !activityManager.preventAutoSleep()) {
+    LOG_DBG("SLP", "Lid closed, sleeping");
+    enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
   }
