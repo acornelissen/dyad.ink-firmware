@@ -72,6 +72,7 @@ void applyChargeWindowLogged() {
 // case VIN_PGOOD was not yet set when a plug-in woke the board. Applies the
 // window first so sleep starts from a checked state.
 void armChargerWake() {
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
   const int8_t pin = BoardConfig::ACTIVE.power.powerInt;
   if (pin < 0) return;
   applyChargeWindowLogged();
@@ -88,6 +89,7 @@ void armChargerWake() {
   const bool wokeOnInt =
       esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
   if (vin || !idleHigh || wokeOnInt) esp_sleep_enable_timer_wakeup(CHARGE_WINDOW_SLEEP_US);
+#endif  // the C3 boards have no ext0 and no charger interrupt line
 }
 }  // namespace
 
@@ -101,8 +103,12 @@ void HalPowerManager::serviceChargeWindow() {
 
 bool HalPowerManager::wokeForCharger() const {
   if (BoardConfig::ACTIVE.power.powerInt < 0 || esp_reset_reason() != ESP_RST_DEEPSLEEP) return false;
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
   const auto cause = esp_sleep_get_wakeup_cause();
   return cause == ESP_SLEEP_WAKEUP_EXT0 || cause == ESP_SLEEP_WAKEUP_TIMER;
+#else
+  return false;
+#endif
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {
