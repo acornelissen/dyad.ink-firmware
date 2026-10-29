@@ -1936,7 +1936,16 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "No pages to render");
     renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_EMPTY_CHAPTER), true, EpdFontFamily::BOLD);
     renderStatusBar();
+#if FREEINK_DEVICE_DIPTYNCH
+    // Panel B's page was blanked above; show that too, not the last spread.
+    if (dual_panel::spreadActive(renderer)) {
+      dual_panel::displayBoth(HalDisplay::FAST_REFRESH);
+    } else {
+      renderer.displayBuffer();
+    }
+#else
     renderer.displayBuffer();
+#endif
     pageBufferStale = false;
     automaticPageTurnActive = false;
     showPendingSyncSaveError();
@@ -1947,7 +1956,16 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Page out of bounds: %d (max %d)", section->currentPage, section->pageCount);
     renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_OUT_OF_BOUNDS), true, EpdFontFamily::BOLD);
     renderStatusBar();
+#if FREEINK_DEVICE_DIPTYNCH
+    // Panel B's page was blanked above; show that too, not the last spread.
+    if (dual_panel::spreadActive(renderer)) {
+      dual_panel::displayBoth(HalDisplay::FAST_REFRESH);
+    } else {
+      renderer.displayBuffer();
+    }
+#else
     renderer.displayBuffer();
+#endif
     automaticPageTurnActive = false;
     showPendingSyncSaveError();
     return;
