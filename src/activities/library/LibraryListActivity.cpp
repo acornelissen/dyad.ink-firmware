@@ -1,7 +1,9 @@
 #include "LibraryListActivity.h"
 
 #include <BoardConfig.h>
+#include <Epub.h>
 #include <FreeInkUIIcon.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -24,6 +26,7 @@
 #include "components/icons/headerIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
+#include "diptynch/DualPanel.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 
@@ -1064,8 +1067,40 @@ void LibraryListActivity::drawHoldHelp() const {
 // included) whenever it is up, mirroring the FileBrowser pattern.
 void LibraryListActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
+#if FREEINK_DEVICE_DIPTYNCH
+  showSelectionOnPanelB();
+#endif
   UiTabListActivity::render(std::move(lock));
 }
+
+#if FREEINK_DEVICE_DIPTYNCH
+void LibraryListActivity::showSelectionOnPanelB() {
+  // The tab strip and collapsed groups select no single book.
+  const int entry = selectedEntry();
+  if (tabsFocused() || groupsCollapsed || entry >= bookRowCount()) {
+    dual_panel::showBookContext(nullptr, 0, true);
+    return;
+  }
+  RecentBook book;
+  if (entry < pinnedCount()) {
+    const auto& books = RECENT_BOOKS.getBooks();
+    if (entry < static_cast<int>(books.size())) book = books[static_cast<size_t>(entry)];
+  } else if (index.isOpen()) {
+    rowTextFor(entry, book.title, book.author);
+    const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(rowFor(entry)));
+    library::ClixRecord record{};
+    if (ordinal != 0xFFFF && index.readRecord(ordinal, record) && index.readPath(record, book.path) &&
+        FsHelpers::hasEpubExtension(book.path)) {
+      // The thumbnail exists once the book has been opened; until then the
+      // placeholder shows. Constructing an Epub only hashes the path.
+      if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint")) {
+        book.coverBmpPath = epub->getThumbBmpPath();
+      }
+    }
+  }
+  dual_panel::showBookContext(book.path.empty() ? nullptr : &book, 0, true);
+}
+#endif
 
 void LibraryListActivity::drawFooter() {
   drawPositionReadout();
