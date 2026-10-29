@@ -1,5 +1,6 @@
 #include "FileBrowserActivity.h"
 
+#include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
@@ -19,6 +20,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "diptynch/DualPanel.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
@@ -589,8 +591,38 @@ bool FileBrowserActivity::handleButtons() {
 
 void FileBrowserActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
+#if FREEINK_DEVICE_DIPTYNCH
+  showSelectionOnPanelB();
+#endif
   UiListActivity::render(std::move(lock));
 }
+
+#if FREEINK_DEVICE_DIPTYNCH
+void FileBrowserActivity::showSelectionOnPanelB() {
+  // Folders and non-EPUB files select no book.
+  if (mode != Mode::Books || nav.selected < 0 || nav.selected >= listCount()) {
+    dual_panel::showBookContext(nullptr, 0, true);
+    return;
+  }
+  const std::string& entry = files[nav.selected];
+  if (entry.back() == '/' || !FsHelpers::hasEpubExtension(entry)) {
+    dual_panel::showBookContext(nullptr, 0, true);
+    return;
+  }
+  RecentBook book;
+  book.path = (basepath.back() == '/' ? basepath : basepath + "/") + entry;
+  // A recent book carries its metadata; otherwise the file name stands in.
+  for (const auto& recent : RECENT_BOOKS.getBooks()) {
+    if (recent.path == book.path) book = recent;
+  }
+  if (book.title.empty()) book.title = entry.substr(0, entry.rfind('.'));
+  if (book.coverBmpPath.empty()) {
+    if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint"))
+      book.coverBmpPath = epub->getThumbBmpPath();
+  }
+  dual_panel::showBookContext(&book, 0, true);
+}
+#endif
 
 std::string getFileExtension(const std::string& filename) {
   if (filename.back() == '/') {

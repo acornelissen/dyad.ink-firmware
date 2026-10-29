@@ -77,4 +77,8 @@ class FileBrowserActivity final : public UiListActivity {
   void onEnter() override;
   void onExit() override;
   void render(RenderLock&& lock) override;
+#if FREEINK_DEVICE_DIPTYNCH
+  // FW-03: the selected book on panel B, as the library shows it.
+  void showSelectionOnPanelB();
+#endif
 };
