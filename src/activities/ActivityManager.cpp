@@ -19,6 +19,7 @@
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
+#include "diptynch/ChordDetector.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
@@ -115,6 +116,21 @@ void ActivityManager::loop() {
     }
     return;
   }
+
+#if FREEINK_DEVICE_DIPTYNCH
+  {
+    // Spec 6.3: MENU + SELECT held 3 s opens the quick panel. While the chord
+    // is down the screens get no input, so neither key's own hold acts.
+    static ChordDetector quickPanelChord(3000);
+    const auto chord = quickPanelChord.update(mappedInput.isPressed(MappedInputManager::Button::Back),
+                                              mappedInput.isPressed(MappedInputManager::Button::Confirm), millis());
+    if (chord.fire && currentActivity && currentActivity->name != "FrontlightPanel") {
+      pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
+      return;
+    }
+    if (chord.suppress) return;
+  }
+#endif
 
   if (currentActivity) {
     if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {

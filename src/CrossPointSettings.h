@@ -347,7 +347,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Hide battery percentage
   uint8_t hideBatteryPercentage = HIDE_NEVER;
   // Long-press page turn button behavior
+#if FREEINK_DEVICE_DIPTYNCH
+  uint8_t longPressButtonBehavior = CHAPTER_SKIP;  // spec 6.3: long-press NEXT or PREV changes chapter
+#else
   uint8_t longPressButtonBehavior = OFF;
+#endif
   // Long-press Confirm function in EPUB reader (cycles through LONG_PRESS_MENU_FUNCTION values).
   // Defaults to Disabled so shortcut-based bookmark toggling remains opt-in.
   uint8_t longPressMenuFunction = LP_MENU_DISABLED;

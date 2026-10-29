@@ -63,6 +63,10 @@
 #include "util/ButtonNavigator.h"
 #include "util/ScreenshotUtil.h"
 
+#if FREEINK_DEVICE_DIPTYNCH
+void toggleFrontlight();  // main.cpp
+#endif
+
 namespace {
 // The X4 Pro, X4 Classic and Diptynch carry the X4's panel but sit outside isXteinkDevice()
 // (that helper also gates power management). Overlay refresh choices are per-panel:
@@ -835,13 +839,22 @@ void EpubReaderActivity::loop() {
   }
   const bool endOfBookMenuOpen = endOfBookMenuActive();
 
+#if FREEINK_DEVICE_DIPTYNCH
+  // Spec 6.3: holding SELECT toggles the frontlight; the long-press menu
+  // function does not apply on this board.
+  const unsigned long confirmHoldMs = ReaderUtils::BOOKMARK_HOLD_MS;
+#else
   const unsigned long confirmHoldMs = confirmLongPressThreshold();
+#endif
   // wasLongPressed() suppresses the release that follows it, so leave it unpolled while
   // the end-of-book menu owns Confirm -- otherwise the menu never sees that release.
   const bool confirmLongPressed = !endOfBookMenuOpen && confirmHoldMs != 0 &&
                                   mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, confirmHoldMs);
   const bool confirmReleased = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
   if (confirmLongPressed) {
+#if FREEINK_DEVICE_DIPTYNCH
+    toggleFrontlight();
+#else
     switch (SETTINGS.longPressMenuFunction) {
       case CrossPointSettings::LP_MENU_BOOKMARK:
         addBookmark();
@@ -872,6 +885,7 @@ void EpubReaderActivity::loop() {
       default:
         break;
     }
+#endif
   }
 
   if (!endOfBookMenuOpen) {
@@ -939,6 +953,20 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+#if FREEINK_DEVICE_DIPTYNCH
+  // Spec 6.3: a MENU press opens the reader menu (it has Go Home); held, MENU
+  // still goes back as upstream.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) &&
+      mappedInput.getHeldTime() < ReaderUtils::GO_BACK_OR_HOME_MS) {
+    if (usesToolbarMenu() && section) {
+      pendingManualTurn = 0;
+      openOverlay(Overlay::Toolbar);
+    } else {
+      openReaderMenu();
+    }
+    return;
+  }
+#endif
   if (handleBackNavigation()) {
     return;
   }
