@@ -40,6 +40,28 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // SliderRowProps embeds a StyleSet, so keep it off the render stack.
   freeink::ui::SliderRowProps rowProps;
 
+#if FREEINK_DEVICE_DIPTYNCH
+  // Buttons only (spec 6.3): Up/Down, the left half's keys, move a focus
+  // through the sliders and an action list under them; Left/Right, the right
+  // half's, change the focused row; SELECT opens it (or toggles the light on a
+  // slider); MENU closes.
+  enum class QuickRow : uint8_t { Brightness, Warmth, FileTransfer, UsbDrive, CoverLayout, Sleep };
+  static constexpr int kMaxQuickRows = 6;
+  int focusIndex = 0;
+  // SettingRowProps embeds a StyleSet too.
+  freeink::ui::SettingRowProps actionProps;
+
+  int quickRows(QuickRow out[kMaxQuickRows]) const;
+  QuickRow focusedRow() const;
+  void moveFocus(int delta);
+  void stepFocused(int delta);
+  void openFocused();
+  void cycleCoverLayout(int delta);
+  // Marks the focused slider row: a bar in the side margin beside rows [top, bottom).
+  void markFocus(UiScreen& screen, QuickRow row, int16_t top, int16_t bottom);
+  void addActionRows(UiScreen& screen);
+#endif
+
   static void panelScreen(UiScreen& screen, void* user);
   static void onBrightnessEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onWarmthEvent(const freeink::ui::ActionEvent& event, void* user);

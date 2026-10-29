@@ -25,6 +25,7 @@ namespace {
 constexpr unsigned long CHECK_MS = 30000;
 battery_policy::State state;
 unsigned long lastCheckMs = 0;
+bool sleepRequested = false;
 
 battery_policy::Reading read() {
   const auto s = powerManager.readBatteryStatus();
@@ -82,6 +83,14 @@ void checkOnTimerWake() {
   battery_policy::assess(s, read());
   delay(500);
   if (battery_policy::assess(s, read()) == battery_policy::Action::Shutdown) shutdown(false);
+}
+
+void requestSleep() { sleepRequested = true; }
+
+bool takeSleepRequest() {
+  const bool requested = sleepRequested;
+  sleepRequested = false;
+  return requested;
 }
 
 }  // namespace diptynch_power

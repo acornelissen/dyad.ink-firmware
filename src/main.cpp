@@ -1063,6 +1063,12 @@ void loop() {
   cover_clock::loop();
   cover_display::loop();
   diptynch_power::loop();
+  if (diptynch_power::takeSleepRequest()) {
+    LOG_DBG("SLP", "Quick panel: sleeping");
+    enterDeepSleep();
+    // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
+    return;
+  }
 #endif
 
   // Closing the lid sleeps (FW-08), unless the activity is holding the device

@@ -19,6 +19,11 @@ void checkOnTimerWake();
 // the charger's shutdown mode, which drops SYS until a charger is plugged in.
 void shutdown(bool panelsAwake);
 
+// Spec 6.3: the quick panel's Sleep. Activities cannot sleep the board
+// themselves; the main loop takes the request and sleeps as on a timeout.
+void requestSleep();
+bool takeSleepRequest();
+
 }  // namespace diptynch_power
 
 #endif

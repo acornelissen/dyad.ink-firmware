@@ -20,6 +20,11 @@
 #include "components/icons/readerToolbarIcons.h"
 #include "util/SlideSwitch.h"
 
+#if FREEINK_DEVICE_DIPTYNCH
+#include "activities/ActivityManager.h"
+#include "diptynch/PowerOff.h"
+#endif
+
 namespace fui = freeink::ui;
 
 namespace {
@@ -271,6 +276,24 @@ void FrontlightPanelActivity::loop() {
     close();
     return;
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    openFocused();
+    return;
+  }
+  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [this] { moveFocus(-1); });
+  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [this] { moveFocus(1); });
+  const QuickRow row = focusedRow();
+  if (row == QuickRow::Brightness || row == QuickRow::Warmth) {
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [this] { stepFocused(-BRIGHTNESS_STEP); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this] { stepFocused(BRIGHTNESS_STEP); });
+  } else {
+    // One step per press: a held key would spin through the layouts.
+    ButtonNavigator::onPress({MappedInputManager::Button::Left}, [this] { stepFocused(-1); });
+    ButtonNavigator::onPress({MappedInputManager::Button::Right}, [this] { stepFocused(1); });
+  }
+  return;
+#endif
   if (!Frontlight.present()) return;
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     if (!slideSwitchOwnsLight()) toggleLight();
@@ -307,6 +330,14 @@ int FrontlightPanelActivity::computePanelBottom() const {
   // Icons are touch targets, so a buttons-only board gets no row and the
   // sheet is exactly the frontlight controls.
   if (mappedInput.hasTouch()) y += kQuickControlSize;
+#if FREEINK_DEVICE_DIPTYNCH
+  // Action rows (addActionRows): theme row cadence, one spaceSm gap each.
+  QuickRow rows[kMaxQuickRows];
+  const int count = quickRows(rows);
+  for (int i = 0; i < count; ++i) {
+    if (rows[i] != QuickRow::Brightness && rows[i] != QuickRow::Warmth) y += tokens.rowHeight + tokens.spaceSm;
+  }
+#endif
   // The sheet's grabber band: content margin + grabber + air to the edge.
   // buildPanelScreen() feeds the same theme spacings into SheetProps.
   y += 2 * (tokens.spaceLg + tokens.spaceMd) + kGrabberHeight;
@@ -382,13 +413,25 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
   }
 
   if (Frontlight.present()) {
+    int16_t top = screen.contentRect().y;
     addSliderRow(screen, tr(STR_BRIGHTNESS), brightness, ACTION_BRIGHTNESS, ACTION_BRIGHTNESS_STEP,
                  /*showToggle=*/!slideSwitchOwnsLight());
+#if FREEINK_DEVICE_DIPTYNCH
+    markFocus(screen, QuickRow::Brightness, top, screen.contentRect().y);
+    top = screen.contentRect().y;
+#endif
     if (Frontlight.hasColorTemperature()) {
       addSliderRow(screen, tr(STR_WARMTH), warmth, ACTION_WARMTH, ACTION_WARMTH_STEP, /*showToggle=*/false);
+#if FREEINK_DEVICE_DIPTYNCH
+      markFocus(screen, QuickRow::Warmth, top, screen.contentRect().y);
+#endif
     }
+    (void)top;
     screen.spacer(theme.spaceSm);
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  addActionRows(screen);
+#endif
 
   // Match the reader toolbar's equal icon slots; the full slot is the touch target.
   if (mappedInput.hasTouch()) {
@@ -437,6 +480,121 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
     }
   }
 }
+
+#if FREEINK_DEVICE_DIPTYNCH
+int FrontlightPanelActivity::quickRows(QuickRow out[kMaxQuickRows]) const {
+  int n = 0;
+  if (Frontlight.present()) {
+    out[n++] = QuickRow::Brightness;
+    if (Frontlight.hasColorTemperature()) out[n++] = QuickRow::Warmth;
+  }
+  out[n++] = QuickRow::FileTransfer;
+#if FREEINK_CAP_USB_MSC
+  out[n++] = QuickRow::UsbDrive;
+#endif
+  out[n++] = QuickRow::CoverLayout;
+  out[n++] = QuickRow::Sleep;
+  return n;
+}
+
+FrontlightPanelActivity::QuickRow FrontlightPanelActivity::focusedRow() const {
+  QuickRow rows[kMaxQuickRows];
+  const int count = quickRows(rows);
+  return rows[std::clamp(focusIndex, 0, count - 1)];
+}
+
+void FrontlightPanelActivity::moveFocus(const int delta) {
+  QuickRow rows[kMaxQuickRows];
+  const int next = std::clamp(focusIndex + delta, 0, quickRows(rows) - 1);
+  if (next == focusIndex) return;
+  focusIndex = next;
+  requestUpdate();
+}
+
+void FrontlightPanelActivity::stepFocused(const int delta) {
+  switch (focusedRow()) {
+    case QuickRow::Brightness:
+      adjustBrightness(delta);
+      break;
+    case QuickRow::Warmth:
+      adjustWarmth(delta);
+      break;
+    case QuickRow::CoverLayout:
+      cycleCoverLayout(delta);
+      break;
+    default:
+      break;
+  }
+}
+
+void FrontlightPanelActivity::openFocused() {
+  switch (focusedRow()) {
+    case QuickRow::Brightness:
+    case QuickRow::Warmth:
+      if (!slideSwitchOwnsLight()) toggleLight();
+      break;
+    case QuickRow::FileTransfer:
+      activityManager.goToFileTransfer();
+      break;
+    case QuickRow::UsbDrive:
+      activityManager.goToUsbDrive();
+      break;
+    case QuickRow::CoverLayout:
+      cycleCoverLayout(1);
+      break;
+    case QuickRow::Sleep:
+      diptynch_power::requestSleep();
+      break;
+  }
+}
+
+void FrontlightPanelActivity::cycleCoverLayout(const int delta) {
+  constexpr int count = CrossPointSettings::COVER_LAYOUT_COUNT;
+  SETTINGS.coverLayout = static_cast<uint8_t>((SETTINGS.coverLayout + count + delta % count) % count);
+  // The cover display picks the change up in cover_display::loop().
+  SETTINGS.saveToFile();
+  requestUpdate();
+}
+
+void FrontlightPanelActivity::markFocus(UiScreen& screen, const QuickRow row, const int16_t top, const int16_t bottom) {
+  if (focusedRow() != row || bottom <= top) return;
+  constexpr int16_t kBarWidth = 4;
+  const fui::Rect bar{static_cast<int16_t>(screen.contentRect().x - kPanelSideMargin / 2 - kBarWidth / 2), top,
+                      kBarWidth, static_cast<int16_t>(bottom - top)};
+  screen.target().fill(bar, fui::Paint::solid(fui::Color::Black));
+}
+
+void FrontlightPanelActivity::addActionRows(UiScreen& screen) {
+  static constexpr StrId layoutNames[CrossPointSettings::COVER_LAYOUT_COUNT] = {
+      StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM};
+  QuickRow rows[kMaxQuickRows];
+  const int count = quickRows(rows);
+  for (int i = 0; i < count; ++i) {
+    actionProps.value = nullptr;
+    actionProps.drawChevron = true;
+    switch (rows[i]) {
+      case QuickRow::FileTransfer:
+        actionProps.label = tr(STR_FILE_TRANSFER);
+        break;
+      case QuickRow::UsbDrive:
+        actionProps.label = tr(STR_USB_DRIVE);
+        break;
+      case QuickRow::CoverLayout:
+        actionProps.label = tr(STR_COVER_LAYOUT);
+        actionProps.value = I18N.get(layoutNames[SETTINGS.coverLayout % CrossPointSettings::COVER_LAYOUT_COUNT]);
+        actionProps.drawChevron = false;
+        break;
+      case QuickRow::Sleep:
+        actionProps.label = tr(STR_SLEEP);
+        break;
+      default:
+        continue;  // the sliders above
+    }
+    actionProps.state = i == focusIndex ? fui::StateSelected : fui::StateNormal;
+    screen.settingRow(actionProps);
+  }
+}
+#endif
 
 void FrontlightPanelActivity::render(RenderLock&&) {
   panelBottom = computePanelBottom();
