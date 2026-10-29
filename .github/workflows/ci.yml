@@ -97,6 +97,13 @@ jobs:
           - env: diptynch
             asset: firmware-diptynch.bin
     steps:
+      - name: Free runner disk space
+        # The Diptynch env adds the hybrid core rebuild and the RISC-V ULP
+        # toolchain, which ran the stock runner out of disk.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - uses: actions/checkout@v6
         with:
           submodules: recursive
