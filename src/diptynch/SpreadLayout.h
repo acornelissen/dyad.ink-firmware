@@ -15,10 +15,10 @@ constexpr uint16_t leftPageOf(const uint16_t page) { return static_cast<uint16_t
 constexpr bool hasRightPage(const uint16_t left, const uint16_t pageCount) { return left + 1u < pageCount; }
 
 // Whether a forward turn from the spread at `left` stays in the chapter. While
-// the section is still paginating, the next spread exists even if it is not
-// laid out yet.
-constexpr bool forwardStaysInSection(const uint16_t left, const uint16_t pageCount, const bool building) {
-  return left + 2u < pageCount || building;
+// the section is still paginating, or holds a partial cache from a suspended
+// build, the next spread exists even if it is not laid out yet.
+constexpr bool forwardStaysInSection(const uint16_t left, const uint16_t pageCount, const bool morePagesFollow) {
+  return left + 2u < pageCount || morePagesFollow;
 }
 
 // Whether a backward turn from the spread at `left` stays in the chapter.

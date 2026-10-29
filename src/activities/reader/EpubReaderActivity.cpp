@@ -1475,8 +1475,9 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
   // single-page branches below do the chapter change from its edge page.
   if (dual_panel::spreadActive(renderer)) {
     const uint16_t left = spread::leftPageOf(static_cast<uint16_t>(std::max(0, section->currentPage)));
-    if (isForwardTurn ? spread::forwardStaysInSection(left, section->pageCount, section->isBuilding())
-                      : spread::backwardStaysInSection(left)) {
+    if (isForwardTurn
+            ? spread::forwardStaysInSection(left, section->pageCount, section->isBuilding() || section->isPartial())
+            : spread::backwardStaysInSection(left)) {
       section->currentPage = isForwardTurn ? left + 2 : left - 2;
       lastPageTurnTime = millis();
       return true;
@@ -1922,6 +1923,13 @@ void EpubReaderActivity::renderBook() {
   if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
     // A resume, reposition or font change can land on a right-hand page.
     section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
+    // Panel B's page counts as reached: past a suspended build's partial cache,
+    // resume the build as the single-page path above does for panel A's.
+    if (section->isPartial() && !section->isBuilding() &&
+        static_cast<int>(section->pageCount) <= spread::buildTarget(section->currentPage) &&
+        makeRoomForChapterBuild() && !section->startBuild(renderSpec)) {
+      LOG_ERR("ERS", "Spread: could not resume the build for panel B");
+    }
     while (section->isBuilding() && !section->isBuildComplete() &&
            static_cast<int>(section->pageCount) <= spread::buildTarget(section->currentPage)) {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // panel B stays blank

@@ -25,6 +25,8 @@ TEST(SpreadLayout, ForwardTurnAdvancesByTwoWithinTheChapter) {
   EXPECT_FALSE(spread::forwardStaysInSection(4, 6, false));  // 4-5 is the last spread
   // Still paginating: the next spread may not be laid out yet, but it exists.
   EXPECT_TRUE(spread::forwardStaysInSection(4, 6, true));
+  // A partial cache ends mid-chapter, so its last spread is not the chapter's.
+  EXPECT_TRUE(spread::forwardStaysInSection(4, 5, true));
 }
 
 TEST(SpreadLayout, BackwardTurnFromTheChapterStartLandsOnTheLastSpread) {
