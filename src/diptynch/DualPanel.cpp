@@ -163,6 +163,50 @@ void showSettingContext(const char* name, const std::string& value, const char* 
   refreshPending = true;
 }
 
+namespace {
+// Title (up to three lines), author, chapter and a progress bar, centred on
+// panel B's framebuffer. `chapter` may be empty, `percent` negative for unknown.
+void drawBookDetails(const std::string& title, const std::string& author, const std::string& chapter,
+                     const int percent) {
+  const int width = rendererB.getScreenWidth();
+  const int textWidth = width - 80;
+  int y = 260;
+  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, title.c_str(), textWidth, 3, EpdFontFamily::BOLD)) {
+    rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 40;
+  }
+  y += 8;
+  if (!author.empty()) {
+    rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                               rendererB.truncatedText(UI_10_FONT_ID, author.c_str(), textWidth).c_str());
+  }
+  y += 70;
+  if (!chapter.empty()) {
+    rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                               rendererB.truncatedText(UI_10_FONT_ID, chapter.c_str(), textWidth).c_str());
+    y += 44;
+  }
+  if (percent >= 0) {
+    BaseTheme::drawProgressBar(rendererB, Rect{80, y, width - 160, 12}, static_cast<size_t>(percent), 100);
+    y += 28;
+    char text[16];
+    snprintf(text, sizeof(text), "%d%%", percent);
+    rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
+  }
+}
+}  // namespace
+
+void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter,
+                        const int percent) {
+  if (!panelBPresent) return;
+  settle();
+  shownKey = "\x01";
+  rendererB.clearScreen();
+  drawBookDetails(title, author, chapter, percent);
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
 void showSleepScreen(const std::string& bookPath) {
   if (!panelBPresent) return;
   settle();
@@ -177,27 +221,7 @@ void showSleepScreen(const std::string& bookPath) {
   }
   if (book) {
     const int width = rendererB.getScreenWidth();
-    const int textWidth = width - 80;
-    int y = 260;
-    for (const auto& line :
-         rendererB.wrappedText(UI_12_FONT_ID, book->title.c_str(), textWidth, 3, EpdFontFamily::BOLD)) {
-      rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
-      y += 40;
-    }
-    y += 8;
-    if (!book->author.empty()) {
-      rendererB.drawCenteredText(UI_10_FONT_ID, y,
-                                 rendererB.truncatedText(UI_10_FONT_ID, book->author.c_str(), textWidth).c_str());
-    }
-    y += 70;
-    const int progress = loadBookProgress(book->path);
-    if (progress >= 0) {
-      BaseTheme::drawProgressBar(rendererB, Rect{80, y, width - 160, 12}, static_cast<size_t>(progress), 100);
-      y += 28;
-      char text[16];
-      snprintf(text, sizeof(text), "%d%%", progress);
-      rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
-    }
+    drawBookDetails(book->title, book->author, std::string(), loadBookProgress(book->path));
     const auto& metrics = UITheme::getInstance().getMetrics();
     const int batteryX = (width - metrics.batteryWidth) / 2 - 20;
     UITheme::getInstance().getTheme().drawBatteryLeft(

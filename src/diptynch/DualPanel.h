@@ -47,6 +47,10 @@ void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
 // Redrawn only when one of them changes, refreshed in the background.
 void showSettingContext(const char* name, const std::string& value, const char* help);
 
+// FW-03: panel B shows the book while the reader menu is on panel A: title,
+// author, chapter (may be empty) and progress (negative for unknown).
+void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter, int percent);
+
 // FW-13: panel B's sleep screen beside panel A's: the book at `bookPath` (its
 // title, author and progress) and the battery, or a blank panel for no book.
 // Refreshed in the background so panel A's sleep screen does not wait for it;

@@ -355,6 +355,16 @@ void EpubReaderActivity::openReaderMenu() {
   // pagination buffers; chapterPosition() covers that with the cached position.
   const ChapterPosition position = chapterPosition();
   const int bookProgressPercent = bookPercentFor(position);
+#if FREEINK_DEVICE_DIPTYNCH
+  {
+    // FW-03: the book on panel B while the menu is on A; closing the menu
+    // redraws the spread.
+    const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+    dual_panel::showReadingContext(epub->getTitle(), epub->getAuthor(),
+                                   tocIndex >= 0 ? epub->getTocItem(tocIndex).title : std::string(),
+                                   bookProgressPercent);
+  }
+#endif
 
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
