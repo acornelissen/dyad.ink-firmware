@@ -42,6 +42,11 @@ void copyFromPanelA();
 // home theme's cover thumbnail height, tried after the 400 px one.
 void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
 
+// FW-03: panel B explains the focused setting while a settings list is on
+// panel A: its name, current value and help line (`help` may be null).
+// Redrawn only when one of them changes, refreshed in the background.
+void showSettingContext(const char* name, const std::string& value, const char* help);
+
 // FW-13: panel B's sleep screen beside panel A's: the book at `bookPath` (its
 // title, author and progress) and the battery, or a blank panel for no book.
 // Refreshed in the background so panel A's sleep screen does not wait for it;

@@ -33,7 +33,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   const auto emit = [visit, context](auto&& info) { visit(context, info); };
   // --- Display ---
   emit(SettingInfo::StaticEnum(StrId::STR_SLEEP_SCREEN, &CrossPointSettings::sleepScreen, SLEEP_SCREEN_VALUES,
-                               "sleepScreen", StrId::STR_CAT_DISPLAY));
+                               "sleepScreen", StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_SLEEP_SCREEN));
   emit(SettingInfo::Enum(StrId::STR_SLEEP_COVER_MODE, &CrossPointSettings::sleepScreenCoverMode,
                          {StrId::STR_FIT, StrId::STR_CROP}, "sleepScreenCoverMode", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Enum(StrId::STR_SLEEP_COVER_FILTER, &CrossPointSettings::sleepScreenCoverFilter,
@@ -48,7 +49,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_REFRESH_FREQ, &CrossPointSettings::refreshFrequency,
                          {StrId::STR_PAGES_1, StrId::STR_PAGES_5, StrId::STR_PAGES_10, StrId::STR_PAGES_15,
                           StrId::STR_PAGES_30, StrId::STR_NEVER},
-                         "refreshFrequency", StrId::STR_CAT_DISPLAY));
+                         "refreshFrequency", StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_REFRESH_FREQ));
   emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
                          StrId::STR_CAT_DISPLAY));
   if (!BoardConfig::hasTouch())
@@ -56,27 +58,33 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                              StrId::STR_CAT_DISPLAY));
 #if FREEINK_CAP_FRONTLIGHT
   emit(SettingInfo::Toggle(StrId::STR_RESTORE_LIGHT_ON_WAKE, &CrossPointSettings::frontlightRestoreOnWake,
-                           "frontlightRestoreOnWake", StrId::STR_CAT_DISPLAY));
+                           "frontlightRestoreOnWake", StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_RESTORE_LIGHT_ON_WAKE));
 #endif
   // Night mode = inverted output polarity everywhere (ActivityManager
   // applies it to every activity), so it lives in the Display category.
   emit(SettingInfo::Toggle(StrId::STR_NIGHT_MODE, &CrossPointSettings::screenInverted, "screenInverted",
-                           StrId::STR_CAT_DISPLAY));
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_NIGHT_MODE));
 
   // --- Reader ---
   // Built-in font-family entry. Replaced per-call with a registry-aware
   // version when SD fonts are installed.
   emit(SettingInfo::Enum(StrId::STR_FONT_FAMILY, &CrossPointSettings::fontFamily, {StrId::STR_NOTO_SANS}, "fontFamily",
                          StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_FONT_FAMILY));
   // Placeholder: the selectable sizes depend on the active font family, so
   // UI callers replace this entry with buildFontSizeSetting(). It only
   // fixes the setting's position in the Reader category.
-  emit(SettingInfo::Enum(StrId::STR_FONT_SIZE, nullptr, {}, "fontSize", StrId::STR_CAT_READER).withTextSettings());
+  emit(SettingInfo::Enum(StrId::STR_FONT_SIZE, nullptr, {}, "fontSize", StrId::STR_CAT_READER)
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_FONT_SIZE));
   // "lineHeight": fromJson() moves older "lineSpacing" saves up one slot for the added 1.0.
   emit(SettingInfo::StaticEnum(StrId::STR_LINE_SPACING, &CrossPointSettings::lineSpacing, LINE_SPACING_IDS,
                                "lineHeight", StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_LINE_SPACING));
   emit(SettingInfo::Value(StrId::STR_WORD_SPACING, &CrossPointSettings::wordSpacing,
                           {CrossPointSettings::WORD_SPACING_MIN, CrossPointSettings::WORD_SPACING_MAX,
                            CrossPointSettings::WORD_SPACING_STEP},
@@ -91,25 +99,30 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           {CrossPointSettings::SCREEN_MARGIN_MIN, CrossPointSettings::SCREEN_MARGIN_MAX,
                            CrossPointSettings::SCREEN_MARGIN_STEP},
                           "screenMargin", StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_SCREEN_MARGIN));
   emit(SettingInfo::Enum(StrId::STR_PARA_ALIGNMENT, &CrossPointSettings::paragraphAlignment,
                          {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
                           StrId::STR_BOOK_S_STYLE},
                          "paragraphAlignment", StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_PARA_ALIGNMENT));
   emit(SettingInfo::Toggle(StrId::STR_EMBEDDED_STYLE, &CrossPointSettings::embeddedStyle, "embeddedStyle",
                            StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_EMBEDDED_STYLE));
   emit(SettingInfo::Toggle(StrId::STR_FOCUS_READING, &CrossPointSettings::focusReadingEnabled, "focusReadingEnabled",
                            StrId::STR_CAT_READER)
            .withTextSettings());
   emit(SettingInfo::Toggle(StrId::STR_HYPHENATION, &CrossPointSettings::hyphenationEnabled, "hyphenationEnabled",
                            StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_HYPHENATION));
   emit(SettingInfo::Enum(
-      StrId::STR_ORIENTATION, &CrossPointSettings::orientation,
-      {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW},
-      "orientation", StrId::STR_CAT_READER));
+           StrId::STR_ORIENTATION, &CrossPointSettings::orientation,
+           {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW},
+           "orientation", StrId::STR_CAT_READER)
+           .withHelp(StrId::STR_HELP_ORIENTATION));
   emit(SettingInfo::Toggle(StrId::STR_EXTRA_SPACING, &CrossPointSettings::extraParagraphSpacing,
                            "extraParagraphSpacing", StrId::STR_CAT_READER)
            .withTextSettings());
@@ -118,7 +131,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
            .withTextSettings());
   emit(SettingInfo::Toggle(StrId::STR_TEXT_AA, &CrossPointSettings::textAntiAliasing, "textAntiAliasing",
                            StrId::STR_CAT_READER)
-           .withTextSettings());
+           .withTextSettings()
+           .withHelp(StrId::STR_HELP_TEXT_AA));
   emit(SettingInfo::Enum(StrId::STR_IMAGES, &CrossPointSettings::imageRendering,
                          {StrId::STR_IMAGES_DISPLAY, StrId::STR_IMAGES_PLACEHOLDER, StrId::STR_IMAGES_SUPPRESS,
                           StrId::STR_IMAGES_DISPLAY_BW},
@@ -174,7 +188,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_LONG_PRESS_BEHAVIOR, &CrossPointSettings::longPressButtonBehavior,
                          {StrId::STR_LONG_PRESS_BEHAVIOR_OFF, StrId::STR_LONG_PRESS_BEHAVIOR_SKIP,
                           StrId::STR_LONG_PRESS_BEHAVIOR_ORIENTATION},
-                         "longPressButtonBehavior", StrId::STR_CAT_CONTROLS));
+                         "longPressButtonBehavior", StrId::STR_CAT_CONTROLS)
+           .withHelp(StrId::STR_HELP_LONG_PRESS_BEHAVIOR));
 #if !FREEINK_DEVICE_DIPTYNCH
   // Diptynch: holding SELECT is the frontlight (spec 6.3), so this never acts.
   emit(buildLongPressMenuSetting());
@@ -201,17 +216,22 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
 
   // --- System ---
   emit(SettingInfo::Value(
-      StrId::STR_TIME_TO_SLEEP, &CrossPointSettings::sleepTimeoutMinutes,
-      {CrossPointSettings::MIN_SLEEP_TIMEOUT_MINUTES, CrossPointSettings::MAX_SLEEP_TIMEOUT_MINUTES, 1},
-      "sleepTimeoutMinutes", StrId::STR_CAT_SYSTEM));
+           StrId::STR_TIME_TO_SLEEP, &CrossPointSettings::sleepTimeoutMinutes,
+           {CrossPointSettings::MIN_SLEEP_TIMEOUT_MINUTES, CrossPointSettings::MAX_SLEEP_TIMEOUT_MINUTES, 1},
+           "sleepTimeoutMinutes", StrId::STR_CAT_SYSTEM)
+           .withHelp(StrId::STR_HELP_TIME_TO_SLEEP));
   emit(SettingInfo::Toggle(StrId::STR_SHOW_HIDDEN_FILES, &CrossPointSettings::showHiddenFiles, "showHiddenFiles",
-                           StrId::STR_CAT_SYSTEM));
+                           StrId::STR_CAT_SYSTEM)
+           .withHelp(StrId::STR_HELP_SHOW_HIDDEN_FILES));
   emit(SettingInfo::Toggle(StrId::STR_LIBRARY_USE_METADATA, &CrossPointSettings::libraryUseMetadata,
-                           "libraryUseMetadata", StrId::STR_CAT_SYSTEM));
+                           "libraryUseMetadata", StrId::STR_CAT_SYSTEM)
+           .withHelp(StrId::STR_HELP_LIBRARY_USE_METADATA));
   emit(SettingInfo::Toggle(StrId::STR_REMOVE_READ_FROM_RECENTS, &CrossPointSettings::removeReadBooksFromRecents,
-                           "removeReadBooksFromRecents", StrId::STR_CAT_SYSTEM));
+                           "removeReadBooksFromRecents", StrId::STR_CAT_SYSTEM)
+           .withHelp(StrId::STR_HELP_REMOVE_READ_FROM_RECENTS));
   emit(SettingInfo::Toggle(StrId::STR_MOVE_FINISHED_TO_READ, &CrossPointSettings::moveFinishedToReadFolder,
-                           "moveFinishedToReadFolder", StrId::STR_CAT_SYSTEM));
+                           "moveFinishedToReadFolder", StrId::STR_CAT_SYSTEM)
+           .withHelp(StrId::STR_HELP_MOVE_FINISHED_TO_READ));
 
   // OPDS download folder: persisted + web-exposed, but category-less so it
   // is hidden from the on-device Settings screen (edited via OPDS UI).
@@ -226,11 +246,14 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // Frontlight quick-panel state: persisted and web-exposed, but hidden
   // from the on-device Settings screen because the swipe panel owns it.
   emit(SettingInfo::Value(StrId::STR_BRIGHTNESS, &CrossPointSettings::frontlightBrightness, {0, 100, 5},
-                          "frontlightBrightness"));
+                          "frontlightBrightness")
+           .withHelp(StrId::STR_HELP_BRIGHTNESS));
 #if FREEINK_CAP_WARMLIGHT
-  emit(SettingInfo::Value(StrId::STR_WARMTH, &CrossPointSettings::frontlightWarmth, {0, 100, 5}, "frontlightWarmth"));
+  emit(SettingInfo::Value(StrId::STR_WARMTH, &CrossPointSettings::frontlightWarmth, {0, 100, 5}, "frontlightWarmth")
+           .withHelp(StrId::STR_HELP_WARMTH));
 #endif
-  emit(SettingInfo::Toggle(StrId::STR_FRONTLIGHT, &CrossPointSettings::frontlightOn, "frontlightOn"));
+  emit(SettingInfo::Toggle(StrId::STR_FRONTLIGHT, &CrossPointSettings::frontlightOn, "frontlightOn")
+           .withHelp(StrId::STR_HELP_FRONTLIGHT));
 
   // --- KOReader Sync (web-only, uses KOReaderCredentialStore) ---
   emit(SettingInfo::DynamicString(
@@ -356,18 +379,21 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
            .withWebHidden());
   emit(SettingInfo::Enum(StrId::STR_CLOCK_FORMAT, &CrossPointSettings::clockFormat,
                          {StrId::STR_CLOCK_FORMAT_24H, StrId::STR_CLOCK_FORMAT_12H}, "clockFormat",
-                         StrId::STR_CUSTOMISE_STATUS_BAR));
+                         StrId::STR_CUSTOMISE_STATUS_BAR)
+           .withHelp(StrId::STR_HELP_CLOCK_FORMAT));
 #if FREEINK_DEVICE_DIPTYNCH
   emit(SettingInfo::Enum(
-      StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
-      {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM},
-      "coverLayout", StrId::STR_CAT_DISPLAY));
+           StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
+           {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM},
+           "coverLayout", StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_LAYOUT));
 #endif
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.
   emit(SettingInfo::Value(StrId::STR_TIMEZONE, &CrossPointSettings::clockTimezone, {0, 255, 1}, "clockTimezone",
                           StrId::STR_CUSTOMISE_STATUS_BAR)
-           .withWebHidden());
+           .withWebHidden()
+           .withHelp(StrId::STR_HELP_TIMEZONE));
   emit(SettingInfo::Enum(StrId::STR_CLOCK_DST, &CrossPointSettings::clockDst,
                          {StrId::STR_CLOCK_DST_AUTO, StrId::STR_STATE_ON, StrId::STR_STATE_OFF}, "clockDst",
                          StrId::STR_CUSTOMISE_STATUS_BAR));

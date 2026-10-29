@@ -132,6 +132,37 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
   refreshPending = true;
 }
 
+void showSettingContext(const char* name, const std::string& value, const char* help) {
+  if (!panelBPresent || !name) return;
+  const std::string key = std::string("\x02") + name + '\x1f' + value + '\x1f' + (help ? help : "");
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  const int width = rendererB.getScreenWidth();
+  const int textWidth = width - 80;
+  int y = 200;
+  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, name, textWidth, 2, EpdFontFamily::BOLD)) {
+    rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 40;
+  }
+  if (!value.empty()) {
+    y += 8;
+    rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                               rendererB.truncatedText(UI_10_FONT_ID, value.c_str(), textWidth).c_str());
+    y += 36;
+  }
+  if (help) {
+    y += 40;
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 10)) {
+      rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
+      y += 32;
+    }
+  }
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
 void showSleepScreen(const std::string& bookPath) {
   if (!panelBPresent) return;
   settle();

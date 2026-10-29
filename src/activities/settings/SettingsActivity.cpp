@@ -39,6 +39,9 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#if FREEINK_DEVICE_DIPTYNCH
+#include "diptynch/DualPanel.h"
+#endif
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -552,4 +555,16 @@ void SettingsActivity::drawFooter() {
 void SettingsActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
   UiListActivity::render(std::move(lock));
+#if FREEINK_DEVICE_DIPTYNCH
+  const int selected = nav.selected;
+  if (selected >= 0 && selected < static_cast<int>(settings.size())) {
+    const auto& setting = settings[selected];
+    std::string value = settingValueText(setting);
+    if (value.empty() && setting.type == SettingType::TOGGLE && setting.valuePtr) {
+      value = SETTINGS.*(setting.valuePtr) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    }
+    dual_panel::showSettingContext(I18N.get(setting.nameId), value,
+                                   setting.helpId == StrId::STR_NONE_OPT ? nullptr : I18N.get(setting.helpId));
+  }
+#endif
 }

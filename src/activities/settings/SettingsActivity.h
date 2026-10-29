@@ -57,6 +57,9 @@ struct SettingInfo {
 
   bool webHidden = false;  // Persisted normally, but omitted from the generic Web Settings API
 
+  // One-line explanation; Diptynch shows it on panel B for the focused row (FW-03).
+  StrId helpId = StrId::STR_NONE_OPT;
+
   // Direct char[] string fields (for settings stored in CrossPointSettings)
   size_t stringOffset = 0;
   size_t stringMaxLen = 0;
@@ -79,6 +82,11 @@ struct SettingInfo {
 
   SettingInfo& withWebHidden() {
     webHidden = true;
+    return *this;
+  }
+
+  SettingInfo& withHelp(const StrId id) {
+    helpId = id;
     return *this;
   }
 
