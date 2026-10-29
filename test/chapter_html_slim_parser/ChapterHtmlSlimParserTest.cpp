@@ -3,6 +3,7 @@
 #include <Epub/converters/ImageDimsProbe.h>
 #include <GfxRenderer.h>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <array>
 #include <cstring>
@@ -210,7 +211,11 @@ TEST_F(ChapterHtmlSlimParserTest, AbandonedLayoutStopsExtractingLines) {
 class ParserStopTest : public ChapterHtmlSlimParserTest {};
 
 TEST_P(ParserStopTest, PageCallbackStopsParsingAndClosesFile) {
-  filepath = (std::filesystem::temp_directory_path() / "crosspoint-parser-stop.xhtml").string();
+  // ctest -j runs each case as its own process: a shared name let one case delete
+  // the file another was parsing.
+  filepath =
+      (std::filesystem::temp_directory_path() / ("crosspoint-parser-stop-" + std::to_string(getpid()) + ".xhtml"))
+          .string();
   std::string html = "<html><body>";
   for (int i = 0; i < 100; ++i) html += GetParam();
   html += "</body></html>";
