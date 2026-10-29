@@ -14,8 +14,11 @@ extern GfxRenderer rendererB;
 namespace dual_panel {
 
 // Brings up panel B. Call after display.begin(): panel A owns the shared RST,
-// and its reset at begin() serves both panels.
+// and its reset at begin() serves both panels. A panel B that is not there
+// (half B unplugged on the bench) is skipped, and everything below falls back
+// to panel A alone.
 void begin(bool seamless);
+bool present();
 
 // Refreshes both panels at once: starts A, starts B, then waits on each and
 // reseeds its differential baseline (the async path skips that resync). Both

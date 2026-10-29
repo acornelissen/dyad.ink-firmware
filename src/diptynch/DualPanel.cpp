@@ -11,20 +11,43 @@ GfxRenderer rendererB(displayB);
 
 namespace dual_panel {
 
+namespace {
+bool panelBPresent = false;
+}  // namespace
+
 void begin(const bool seamless) {
+  // With half B unplugged its BUSY floats, and every wait on panel B would run
+  // to its 30 s timeout. An idle SSD1677 drives BUSY low; pulled up, a missing
+  // one reads high.
+  const int8_t busy = BoardConfig::ACTIVE.displayB.busy;
+  pinMode(busy, INPUT_PULLUP);
+  delay(1);
+  panelBPresent = digitalRead(busy) == LOW;
+  if (!panelBPresent) {
+    LOG_ERR("DUAL", "Panel B not found (BUSY high): is half B connected?");
+    return;
+  }
   displayB.setPanelB();
   displayB.begin(seamless);
   rendererB.begin();
 }
 
+bool present() { return panelBPresent; }
+
 void displayBoth(const HalDisplay::RefreshMode mode) {
+  if (!panelBPresent) {
+    renderer.displayBuffer(mode);
+    return;
+  }
   renderer.displayBufferAsync(mode);
   rendererB.displayBufferAsync(mode);
   renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
   rendererB.cleanupGrayscaleWithFrameBuffer();
 }
 
-void deepSleep() { displayB.deepSleep(); }
+void deepSleep() {
+  if (panelBPresent) displayB.deepSleep();
+}
 
 namespace {
 void drawPattern(const GfxRenderer& r, const int squares) {
@@ -44,7 +67,7 @@ void drawPattern(const GfxRenderer& r, const int squares) {
 void showBringUpPattern() {
   // Panel A gets a 4x4 checkerboard, panel B 6x6, so a swapped select shows.
   drawPattern(renderer, 4);
-  drawPattern(rendererB, 6);
+  if (panelBPresent) drawPattern(rendererB, 6);
   const unsigned long start = millis();
   displayBoth(HalDisplay::FULL_REFRESH);
   LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
