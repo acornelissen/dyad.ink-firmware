@@ -13,6 +13,7 @@
 #include <algorithm>
 
 #include "CoverArt.h"
+#include "CoverClock.h"
 #include "SharpLcd.h"
 
 HalCoverDisplay coverDisplay;
@@ -115,6 +116,7 @@ void showBook(const Epub& epub) {
   const unsigned long start = millis();
   if (!cover_art::ensureFrame(epub, cover_frame::Fit::Fill)) return;
   if (coverDisplay.writeFrameFile(cover_art::framePath(epub, cover_frame::Fit::Fill))) {
+    cover_clock::drawNow();  // the band sits over the cover's bottom rows
     LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
   }
 }

@@ -12,7 +12,8 @@ Arduino build with custom_sdkconfig:
 So in the core-rebuild pass this only fixes the PATH. In the app pass it runs
 the same CMake ULP project that builder runs (ESP-IDF components/ulp/cmake),
 embeds ulp_main.bin with IDF's data_file_embed_asm.cmake, and adds the header
-path and the symbol linker script (ulp_main.ld, which defines ulp_<symbol>).
+path and the symbol linker script (ulp_main.ld, which defines ulp_<symbol>). It
+also compiles the shared band code (ulp/clock_band.c) into the app.
 """
 
 import os
@@ -113,3 +114,7 @@ run([
 env.Append(CPPPATH=[str(build), str(components / "ulp" / "ulp_riscv" / "include")])  # noqa: F821
 env.Append(LINKFLAGS=["-T", str(build / "ulp_main.ld")])  # noqa: F821
 env.BuildSources(str(build / "obj"), str(build), src_filter="+<ulp_main.bin.S>")  # noqa: F821
+# The main core draws the same band while awake: compile the shared band code
+# (ulp/clock_band.c) into the app too.
+env.Append(CPPPATH=[str(project / "ulp")])  # noqa: F821
+env.BuildSources(str(build / "band"), str(project / "ulp"), src_filter="+<clock_band.c>")  # noqa: F821

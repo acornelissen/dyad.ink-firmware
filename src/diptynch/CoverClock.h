@@ -6,13 +6,30 @@
 
 #include <cstdint>
 
-// FW-07: the cover display's clock, kept by the RISC-V ULP (ulp/main.c) through
-// deep sleep. It is woken by the RV-3032's minute pulse on RTC_INT (GPIO8).
+// FW-07: the clock band on the cover display, kept by the RISC-V ULP
+// (ulp/main.c) through deep sleep, woken by the RV-3032's minute pulse on
+// RTC_INT (GPIO8). The main core owns the display's bus while awake and draws
+// the band itself; before sleeping it hands the time and the bus to the ULP.
 namespace cover_clock {
 
-// Loads and starts the ULP on a cold start; it keeps running across deep sleep
-// and soft resets, so later boots leave it alone.
+// First thing in setup(): takes the bus back from the ULP (waits out a band it
+// is drawing) and releases the panel selects held through sleep.
+void takeBus();
+
+// After the RTC and the cover display are up: starts the minute pulse and, on a
+// cold start, loads and starts the ULP (it keeps running across deep sleep).
 bool begin();
+
+// While awake: redraws the band when the local minute changes.
+void loop();
+
+// Redraws the band now (after the cover is rewritten under it).
+void drawNow();
+
+// On every deep-sleep path: syncs the ULP's time to local time, draws the band,
+// holds the panel selects high and hands the bus to the ULP.
+void releaseBus();
+
 // Minute ticks the ULP has counted since it was started.
 uint32_t ticks();
 

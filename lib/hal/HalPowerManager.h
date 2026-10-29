@@ -20,6 +20,7 @@ class HalPowerManager {
   mutable int _batteryCachedPercent = 0;         // Last read battery percentage (0-100)
   mutable unsigned long _batteryLastPollMs = 0;  // Timestamp of last battery read in milliseconds
   unsigned long _chargeWindowLastMs = 0;
+  void (*beforeDeepSleep)() = nullptr;
 
   enum LockMode { None, NormalSpeed };
   LockMode currentLockMode = None;
@@ -45,6 +46,9 @@ class HalPowerManager {
   // release, so a press that is still down wakes the device straight back up
   // through the normal power-button wake path.
   void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false) const;
+  // Runs first on every deep-sleep path, fast paths included (Diptynch hands
+  // the cover display's bus to its ULP clock there).
+  void setBeforeDeepSleep(void (*hook)()) { beforeDeepSleep = hook; }
 
 #if FREEINK_DEVICE_PICCO
   // While USB powers the device, light-sleep instead of deep sleep (deep sleep

@@ -547,6 +547,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   dual_panel::begin(seamless);
   coverDisplay.begin(halClock.oneHzClockOut());
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
+  powerManager.setBeforeDeepSleep(cover_clock::releaseBus);
   if (!seamless) dual_panel::showBringUpPattern();
 #endif
   activityManager.begin();
@@ -583,6 +584,9 @@ void setupDisplayAndFonts(bool seamless = false) {
 
 void setup() {
   BoardConfig::holdPowerRails();
+#if FREEINK_DEVICE_DIPTYNCH
+  cover_clock::takeBus();
+#endif
 
 #ifdef ENABLE_SERIAL_LOG
 #ifdef CROSSPOINT_WAIT_FOR_USB_SERIAL
@@ -1049,6 +1053,9 @@ void loop() {
   }
 
   powerManager.serviceChargeWindow();
+#if FREEINK_DEVICE_DIPTYNCH
+  cover_clock::loop();
+#endif
 
   // Closing the lid sleeps (FW-08), unless the activity is holding the device
   // awake (USB drive, file transfer); then it sleeps once that ends.
