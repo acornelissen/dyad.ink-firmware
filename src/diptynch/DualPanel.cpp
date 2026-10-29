@@ -4,6 +4,9 @@
 
 #include <Logging.h>
 
+#include <algorithm>
+#include <cstring>
+
 extern GfxRenderer renderer;
 
 HalDisplay displayB;
@@ -43,6 +46,15 @@ void displayBoth(const HalDisplay::RefreshMode mode) {
   rendererB.displayBufferAsync(mode);
   renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
   rendererB.cleanupGrayscaleWithFrameBuffer();
+}
+
+bool spreadActive(const GfxRenderer& r) { return panelBPresent && r.getOrientation() == GfxRenderer::Portrait; }
+
+void copyFromPanelA() {
+  uint8_t* const to = rendererB.getFrameBuffer();
+  const uint8_t* const from = renderer.getFrameBuffer();
+  if (!to || !from) return;
+  memcpy(to, from, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
 }
 
 void deepSleep() {

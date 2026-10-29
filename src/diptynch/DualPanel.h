@@ -25,6 +25,14 @@ bool present();
 // framebuffers must be drawn first and left alone until this returns.
 void displayBoth(HalDisplay::RefreshMode mode);
 
+// Whether the reader shows spreads (FW-02): panel B is there and the reader is
+// in portrait, the panels' native page shape.
+bool spreadActive(const GfxRenderer& renderer);
+
+// Copies panel A's framebuffer to panel B's: the reader draws panel B's page
+// with panel A's renderer, which holds the fonts, then copies it across.
+void copyFromPanelA();
+
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).
 void deepSleep();

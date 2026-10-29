@@ -1,0 +1,4 @@
+add_executable(DiptynchSpreadLayoutTest SpreadLayoutTest.cpp)
+target_include_directories(DiptynchSpreadLayoutTest PRIVATE ../../src)
+target_link_libraries(DiptynchSpreadLayoutTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DiptynchSpreadLayoutTest)

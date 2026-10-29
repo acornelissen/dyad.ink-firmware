@@ -217,6 +217,11 @@ class EpubReaderActivity final : public ReaderActivity {
                       int orientedMarginBottom, int orientedMarginLeft);
   void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
   void renderStatusBar() const;
+#if FREEINK_DEVICE_DIPTYNCH
+  // Draws the spread's right page with this renderer and copies it to panel B
+  // (FW-02); panel B stays blank when the chapter ends on the left page.
+  void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);
+#endif
   void applyOrientation(uint8_t orientation);
   void applyInitialOrientation() override;
   // The orientation the current layout was built for. The control center's

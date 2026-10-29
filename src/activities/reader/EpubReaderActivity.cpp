@@ -56,6 +56,8 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "diptynch/DualPanel.h"
+#include "diptynch/SpreadLayout.h"
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
@@ -1431,6 +1433,20 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
     RenderLock lock;
     clearDeferredReposition();
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  // Spreads (FW-02): turn by two within the chapter. Leaving it, the
+  // single-page branches below do the chapter change from its edge page.
+  if (dual_panel::spreadActive(renderer)) {
+    const uint16_t left = spread::leftPageOf(static_cast<uint16_t>(std::max(0, section->currentPage)));
+    if (isForwardTurn ? spread::forwardStaysInSection(left, section->pageCount, section->isBuilding())
+                      : spread::backwardStaysInSection(left)) {
+      section->currentPage = isForwardTurn ? left + 2 : left - 2;
+      lastPageTurnTime = millis();
+      return true;
+    }
+    section->currentPage = isForwardTurn ? section->pageCount - 1 : 0;
+  }
+#endif
   if (isForwardTurn) {
     if (section->currentPage < section->pageCount - 1 || section->isBuilding()) {
       section->currentPage++;
@@ -1865,6 +1881,18 @@ void EpubReaderActivity::renderBook() {
 
   applyDeferredReposition();
 
+#if FREEINK_DEVICE_DIPTYNCH
+  if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
+    // A resume, reposition or font change can land on a right-hand page.
+    section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
+    while (section->isBuilding() && !section->isBuildComplete() &&
+           static_cast<int>(section->pageCount) <= spread::buildTarget(section->currentPage)) {
+      if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // panel B stays blank
+    }
+    renderSpreadRightPage(orientedMarginTop, orientedMarginLeft);
+  }
+#endif
+
   renderer.clearScreen();
 
   if (section->pageCount == 0) {
@@ -2073,11 +2101,17 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // Black & White images: the page turns as plain B/W, images dither in the
   // B/W pass and text keeps its usual anti-aliasing.
   const bool imageGrayscale = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW;
+#if FREEINK_DEVICE_DIPTYNCH
+  // Spreads are B/W on both panels until panel B can run the grayscale passes.
+  const bool spreadBw = dual_panel::spreadActive(renderer);
+#else
+  constexpr bool spreadBw = false;
+#endif
   struct DitherScope {
     GfxRenderer& renderer;
     ~DitherScope() { renderer.setDitherImagesInBw(false); }
   } ditherScope{renderer};
-  renderer.setDitherImagesInBw(!imageGrayscale);
+  renderer.setDitherImagesInBw(!imageGrayscale || spreadBw);
   const bool pageHasImages = imageGrayscale && page->hasImages();
   const bool pageHasImagesNeedingDecode = pageHasImages && page->hasImagesNeedingDecode();
   const bool manualRefreshPending = forcedRefreshPending;
@@ -2121,6 +2155,19 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
   renderStatusBar();
   const auto tBwRender = millis();
+
+#if FREEINK_DEVICE_DIPTYNCH
+  if (spreadBw) {
+    // Panel B's page is already in its framebuffer: refresh both together, on
+    // the reader's usual HALF/FAST cadence.
+    const bool cleanup = pagesUntilFullRefresh <= 1;
+    dual_panel::displayBoth(cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+    pagesUntilFullRefresh = cleanup ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
+    LOG_DBG("ERS", "Spread render: prewarm=%lums bw_render=%lums display=%lums", tPrewarm - t0, tBwRender - tPrewarm,
+            millis() - tBwRender);
+    return;
+  }
+#endif
 
   if (absoluteImageGrayscale) {
     const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
@@ -2306,6 +2353,34 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     }
   }
 }
+
+#if FREEINK_DEVICE_DIPTYNCH
+void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, const int orientedMarginLeft) {
+  const int left = section->currentPage;
+  renderer.clearScreen();
+  if (spread::hasRightPage(static_cast<uint16_t>(left), section->pageCount)) {
+    if (auto page = section->loadPage(left + 1)) {
+      const int fontId = SETTINGS.getReaderFontId();
+      // The status bar reads the section's current page: show panel B's own.
+      section->currentPage = left + 1;
+      renderer.setDitherImagesInBw(true);
+      {
+        auto scope = renderer.getFontCacheManager()->createPrewarmScope();
+        page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        renderStatusBar();
+        scope.endScanAndPrewarm();
+      }
+      page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+      renderStatusBar();
+      renderer.setDitherImagesInBw(false);
+      section->currentPage = left;
+    } else {
+      LOG_ERR("ERS", "Spread: could not load page %d for panel B", left + 1);
+    }
+  }
+  dual_panel::copyFromPanelA();
+}
+#endif
 
 int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int y) const {
   int top, right, bottom, left;
