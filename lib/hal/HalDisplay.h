@@ -35,6 +35,9 @@ class HalDisplay {
   // counter; otherwise the first two paints get promoted to FULL
   // (~770ms each on X3).
   void begin(bool seamless = false);
+  // Two-panel boards: drive the profile's second panel (displayB). Call
+  // before begin(), and begin the first panel first.
+  void setPanelB() { einkDisplay.setPanelB(); }
 
   // Display dimensions
   static constexpr uint16_t DISPLAY_WIDTH = EInkDisplay::DISPLAY_WIDTH;

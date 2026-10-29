@@ -45,6 +45,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "diptynch/DualPanel.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/ButtonNavigator.h"
@@ -514,6 +515,9 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   halTiltSensor.deepSleep();
   display.deepSleep();
+#if FREEINK_DEVICE_DIPTYNCH
+  dual_panel::deepSleep();
+#endif
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
@@ -536,6 +540,10 @@ void setupDisplayAndFonts(bool seamless = false) {
 
   display.begin(seamless);
   renderer.begin();
+#if FREEINK_DEVICE_DIPTYNCH
+  dual_panel::begin(seamless);
+  if (!seamless) dual_panel::showBringUpPattern();
+#endif
   activityManager.begin();
   LOG_DBG("MAIN", "Display initialized");
 
