@@ -92,10 +92,10 @@ jobs:
         include:
           - env: default
             asset: firmware.bin
-          # Diptynch: the X4 baseline, and x4c as the nearest S3 button board,
-          # until the diptynch env exists. Upstream builds the other six.
-          - env: x4c
-            asset: firmware-x4c.bin
+          # Diptynch: the X4 baseline keeps upstream's path building; upstream
+          # builds the other seven.
+          - env: diptynch
+            asset: firmware-diptynch.bin
     steps:
       - uses: actions/checkout@v6
         with:
