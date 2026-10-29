@@ -13,3 +13,7 @@ description = "Build the diptynch firmware"
 [tasks.test]
 run = "pio run -t unit-tests"
 description = "Run the host tests (CMake and GoogleTest in test/)"
+
+[tasks.clock-atlas]
+run = "uv run --with freetype-py scripts/gen_clock_atlas.py"
+description = "Regenerate ulp/clock_atlas.h, the cover display clock's digits"

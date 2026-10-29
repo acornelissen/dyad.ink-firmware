@@ -5,7 +5,7 @@ source) as 1-bit bitmaps, 1 = ink, leftmost pixel in the MSB. Digits share one
 cell width (tabular) and every cell is a whole number of bytes, so the ULP
 composes band lines by copying bytes.
 
-Usage: uv run --with freetype-py scripts/gen_clock_atlas.py
+Usage: mise run clock-atlas
 """
 
 from pathlib import Path
