@@ -16,6 +16,7 @@
 
 #include "CoverArt.h"
 #include "CoverClock.h"
+#include "CrossPointSettings.h"
 #include "SharpLcd.h"
 
 HalCoverDisplay coverDisplay;
@@ -35,14 +36,36 @@ const auto DISP = static_cast<gpio_num_t>(BoardConfig::DIPTYNCH_LCD_DISP);
 constexpr uint32_t FRAME_MAGIC = 0x4652414D;  // 'FRAM'
 RTC_NOINIT_ATTR uint32_t lastFrameMagic;
 RTC_NOINIT_ATTR char lastFramePath[128];
+RTC_NOINIT_ATTR char bookFramePath[128];   // the open book's own cover, kept across layout changes
 RTC_NOINIT_ATTR uint32_t lastRewriteTick;  // cover_clock::ticks() at the last write
 constexpr uint32_t REWRITE_MINUTES = 55;
 
+bool store(char* dst, const size_t size, const std::string& path) {
+  if (path.size() >= size) return false;
+  memcpy(dst, path.c_str(), path.size() + 1);
+  return true;
+}
+
 void rememberFrame(const std::string& path) {
-  if (path.size() >= sizeof(lastFramePath)) return;
-  memcpy(lastFramePath, path.c_str(), path.size() + 1);
+  if (!store(lastFramePath, sizeof(lastFramePath), path)) return;
   lastFrameMagic = FRAME_MAGIC;
   lastRewriteTick = cover_clock::ticks();
+}
+
+// The frame the layout asks for: /cover.bmp for the custom layout (falling
+// back to the book), the book's cover otherwise. Empty when there is neither.
+std::string layoutFrame() {
+  std::string custom;
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(custom)) {
+    return custom;
+  }
+  return lastFrameMagic == FRAME_MAGIC ? std::string(bookFramePath) : std::string();
+}
+
+void showFrame(const std::string& path) {
+  if (path.empty() || !coverDisplay.writeFrameFile(path)) return;
+  rememberFrame(path);
+  cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
 }
 
 uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
@@ -143,18 +166,29 @@ void showBook(const Epub& epub) {
   if (!coverDisplay.ready()) return;
   const unsigned long start = millis();
   if (!cover_art::ensureFrame(epub, cover_frame::Fit::Fill)) return;
-  const std::string path = cover_art::framePath(epub, cover_frame::Fit::Fill);
-  if (coverDisplay.writeFrameFile(path)) {
-    rememberFrame(path);
-    cover_clock::drawNow();  // the band sits over the cover's bottom rows
-    LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
-  }
+  const std::string book = cover_art::framePath(epub, cover_frame::Fit::Fill);
+  if (!store(bookFramePath, sizeof(bookFramePath), book)) return;
+  lastFrameMagic = FRAME_MAGIC;
+  showFrame(layoutFrame());
+  LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
+}
+
+void loop() {
+  static int applied = -1;
+  if (applied == SETTINGS.coverLayout) return;
+  const bool first = applied < 0;
+  applied = SETTINGS.coverLayout;
+  if (first || !coverDisplay.ready()) return;
+  // The layout changed in settings: redraw now, and start the ULP clock if the
+  // new layout has one.
+  cover_clock::begin();
+  showFrame(layoutFrame());
 }
 
 void timerWakeMaintenance() {
   if (lastFrameMagic != FRAME_MAGIC) return;
   // Count in the ULP's minute ticks; no RTC read needed to decide.
-  if (cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
+  if (cover_clock::ulpStarted() && cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
   halClock.begin();
   if (!Storage.begin()) return;
   SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);

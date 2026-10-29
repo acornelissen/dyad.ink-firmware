@@ -30,6 +30,9 @@ void drawNow();
 // holds the panel selects high and hands the bus to the ULP.
 void releaseBus();
 
+// Whether the ULP clock has been running since an earlier boot (no I2C needed).
+bool ulpStarted();
+
 // Minute ticks the ULP has counted since it was started.
 uint32_t ticks();
 

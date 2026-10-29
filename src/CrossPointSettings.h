@@ -275,6 +275,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t clockUtcOffsetQ = 48;
   // Clock display format: 0 = 24-hour, 1 = 12-hour
   uint8_t clockFormat = 0;
+  // Diptynch cover display layout (spec FW-04).
+  enum COVER_LAYOUT {
+    COVER_LAYOUT_COVER_CLOCK = 0,
+    COVER_LAYOUT_COVER_ONLY = 1,
+    COVER_LAYOUT_CUSTOM = 2,
+    COVER_LAYOUT_COUNT
+  };
+  uint8_t coverLayout = COVER_LAYOUT_COVER_CLOCK;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

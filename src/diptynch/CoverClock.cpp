@@ -30,6 +30,9 @@ constexpr uint32_t STARTED_MAGIC = 0x554C5031;                             // 'U
 RTC_NOINIT_ATTR uint32_t startedMagic;
 
 bool running = false;
+
+// FW-04: only the cover-and-clock layout shows the band.
+bool bandEnabled() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_COVER_CLOCK; }
 int shownMinute = -1;
 uint8_t bandLines[CLOCK_BAND_ROWS * CLOCK_LCD_ROW_BYTES];
 
@@ -73,7 +76,10 @@ void takeBus() {
 
 bool begin() {
   halClock.setMinuteUpdate(true);
-  running = esp_reset_reason() != ESP_RST_POWERON && startedMagic == STARTED_MAGIC;
+  running = ulpStarted();
+  // Layouts without a clock leave the ULP unstarted (spec FW-07). One started
+  // earlier keeps counting, with its band switched off.
+  if (!running && !bandEnabled()) return true;
   if (!running) {
     // The ULP's GPIO wake, as in Espressif's ulp_riscv gpio_interrupt example:
     // a low-level wake on the RTC's open-drain INT (10k pull-up on the board).
@@ -97,17 +103,20 @@ bool begin() {
     running = true;
     LOG_INF("CLK", "ULP clock started (%u bytes)", static_cast<unsigned>(ulpMainBinEnd - ulpMainBinStart));
   }
-  ulp_band_enabled = 1;
+  ulp_band_enabled = bandEnabled() ? 1 : 0;
   drawNow();
   return true;
 }
 
+bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == STARTED_MAGIC; }
+
 void loop() {
   uint16_t minute = 0;
-  if (running && localMinute(minute) && minute != shownMinute) drawMinute(minute);
+  if (running && bandEnabled() && localMinute(minute) && minute != shownMinute) drawMinute(minute);
 }
 
 void drawNow() {
+  if (!bandEnabled()) return;
   uint16_t minute = 0;
   if (localMinute(minute)) {
     drawMinute(minute);
@@ -129,8 +138,9 @@ void releaseBus() {
   if (localMinute(minute)) {
     if (ulp_tick_count != ticksBefore) localMinute(minute);
     ulp_minute_of_day = minute;
-    if (coverDisplay.ready() && minute != shownMinute) drawMinute(minute);
+    if (coverDisplay.ready() && bandEnabled() && minute != shownMinute) drawMinute(minute);
   }
+  ulp_band_enabled = bandEnabled() ? 1 : 0;
   ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
   panelSelectHold(true);  // the panels ignore the ULP's traffic on SCLK and MOSI
   ulp_main_owns_bus = 0;

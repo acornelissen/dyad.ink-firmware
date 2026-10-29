@@ -18,4 +18,11 @@ std::string framePath(const Epub& epub, cover_frame::Fit fit);
 // has no usable cover or the build fails; a failed build leaves no file.
 bool ensureFrame(const Epub& epub, cover_frame::Fit fit);
 
+// Any BMP as a frame file, written beside outPath and renamed over it.
+bool buildFrame(const std::string& bmpPath, const std::string& outPath, cover_frame::Fit fit);
+
+// The custom image layout (FW-04): /cover.bmp on the SD root as a frame,
+// cached in /.crosspoint. False when there is no usable /cover.bmp.
+bool ensureCustomFrame(std::string& outPath);
+
 }  // namespace cover_art

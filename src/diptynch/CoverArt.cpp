@@ -9,23 +9,22 @@
 #include <new>
 
 namespace cover_art {
+namespace {
+constexpr char CUSTOM_BMP[] = "/cover.bmp";
+
+bool frameCached(const std::string& path) {
+  HalFile existing;
+  return Storage.openFileForRead("COV", path, existing) && existing.fileSize() == cover_frame::FRAME_BYTES;
+}
+}  // namespace
 
 std::string framePath(const Epub& epub, const cover_frame::Fit fit) {
   return epub.getCachePath() + (fit == cover_frame::Fit::Fill ? "/cover_lcd_fill.bin" : "/cover_lcd_fit.bin");
 }
 
-bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
-  const std::string path = framePath(epub, fit);
-  {
-    HalFile existing;
-    if (Storage.openFileForRead("COV", path, existing) && existing.fileSize() == cover_frame::FRAME_BYTES) return true;
-  }
-  if (!epub.generateCoverBmp(false)) {
-    LOG_DBG("COV", "No cover BMP for the cover display");
-    return false;
-  }
+bool buildFrame(const std::string& bmpPath, const std::string& outPath, const cover_frame::Fit fit) {
   HalFile coverFile;
-  if (!Storage.openFileForRead("COV", epub.getCoverBmpPath(false), coverFile)) return false;
+  if (!Storage.openFileForRead("COV", bmpPath, coverFile)) return false;
   Bitmap cover(coverFile);
   if (cover.parseHeaders() != BmpReaderError::Ok) return false;
   std::unique_ptr<uint8_t[]> rowBuffer(new (std::nothrow) uint8_t[cover.getRowBytes()]);
@@ -33,7 +32,7 @@ bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
 
   // Built beside the cache file and renamed over it, so an interrupted build
   // never leaves a frame that reads as complete.
-  const std::string partPath = path + ".part";
+  const std::string partPath = outPath + ".part";
   bool ok = false;
   {
     HalFile out;
@@ -45,14 +44,33 @@ bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
     out.close();
   }
   if (ok) {
-    Storage.remove(path.c_str());
-    ok = Storage.rename(partPath.c_str(), path.c_str());
+    Storage.remove(outPath.c_str());
+    ok = Storage.rename(partPath.c_str(), outPath.c_str());
   }
   if (!ok) {
     Storage.remove(partPath.c_str());
-    LOG_ERR("COV", "Cover display frame build failed");
+    LOG_ERR("COV", "Cover display frame build failed: %s", bmpPath.c_str());
   }
   return ok;
+}
+
+bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
+  const std::string path = framePath(epub, fit);
+  if (frameCached(path)) return true;
+  if (!epub.generateCoverBmp(false)) {
+    LOG_DBG("COV", "No cover BMP for the cover display");
+    return false;
+  }
+  return buildFrame(epub.getCoverBmpPath(false), path, fit);
+}
+
+bool ensureCustomFrame(std::string& outPath) {
+  HalFile source;
+  if (!Storage.openFileForRead("COV", CUSTOM_BMP, source)) return false;
+  // Keyed by the file's size, so replacing /cover.bmp rebuilds the frame.
+  outPath = "/.crosspoint/cover_custom_" + std::to_string(source.fileSize()) + ".bin";
+  source.close();
+  return frameCached(outPath) || buildFrame(CUSTOM_BMP, outPath, cover_frame::Fit::Fill);
 }
 
 }  // namespace cover_art

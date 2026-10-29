@@ -48,6 +48,9 @@ namespace cover_display {
 // for a book (cover decode and dither), so callers run it when idle.
 void showBook(const Epub& epub);
 
+// While awake: applies a cover display layout changed in settings (FW-04).
+void loop();
+
 // FW-19: a timer wake rewrites the last cover frame if it is due (the panel
 // asks for static images to be rewritten within 2 hours; this keeps it under
 // one), with the clock band over it, before the board sleeps again. Brings up

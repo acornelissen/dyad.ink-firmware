@@ -1061,6 +1061,7 @@ void loop() {
   powerManager.serviceChargeWindow();
 #if FREEINK_DEVICE_DIPTYNCH
   cover_clock::loop();
+  cover_display::loop();
   diptynch_power::loop();
 #endif
 
