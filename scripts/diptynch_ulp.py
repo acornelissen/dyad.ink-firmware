@@ -41,6 +41,11 @@ mcu = board.get("build.mcu", "esp32s3")
 libs = Path(platform.get_package_dir("framework-arduinoespressif32-libs")) / mcu
 memory_type = board.get("build.arduino.memory_type", "qio_qspi")
 sdkconfig_h = libs / memory_type / "include" / "sdkconfig.h"
+if "CONFIG_ULP_COPROC_TYPE_RISCV=y" not in (libs / "sdkconfig").read_text(encoding="utf-8").splitlines():
+    # A fresh install still holds the stock core (FSM ULP): this pass rebuilds
+    # it and links the app in a nested pass, which runs this script again.
+    print("diptynch: core not rebuilt for the RISC-V ULP yet; ULP build deferred to the app pass")
+    Return()  # noqa: F821
 build = Path(env.subst("$BUILD_DIR")) / "ulp_main"  # noqa: F821
 build.mkdir(parents=True, exist_ok=True)
 if ninja_dir:
