@@ -1,5 +1,6 @@
 #include "HalClock.h"
 
+#include <BoardConfig.h>
 #include <Logging.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
@@ -10,6 +11,10 @@ HalClock halClock;  // Singleton instance
 void HalClock::begin() {
   _available = _sdkRtc.begin();
   LOG_INF("CLK", _available ? "SDK RTC found" : "RTC not found");
+  // Diptynch's RV-3032 drives the cover display's EXTCOMIN from CLKOUT.
+  if (_available && BoardConfig::isDiptynch() && !_sdkRtc.oneHzClockOut()) {
+    LOG_ERR("CLK", "RTC CLKOUT not set to 1 Hz");
+  }
 }
 
 namespace {
