@@ -34,9 +34,14 @@ void HalPowerManager::begin() {
   if (BoardConfig::ACTIVE.batteryAdc >= 0) {
     pinMode(BoardConfig::ACTIVE.batteryAdc, INPUT);
   }
-  // Board charger setup (Picco SGM41562: stock charge voltage and limits); a
-  // no-op on boards without a configurable charger.
-  if (BatteryMonitor::configureCharger()) LOG_INF("PWR", "Charger configured");
+  // Board charger setup (Picco SGM41562: stock charge voltage and limits;
+  // Diptynch BQ25180: watchdog off, charge, OCP, UVLO and SYS limits); a no-op
+  // on boards without a configurable charger.
+  if (BatteryMonitor::configureCharger()) {
+    LOG_INF("PWR", "Charger configured");
+  } else if (BoardConfig::isDiptynch()) {
+    LOG_ERR("PWR", "BQ25180 boot limits not applied");
+  }
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
