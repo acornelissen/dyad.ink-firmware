@@ -48,6 +48,7 @@
 #include "diptynch/CoverClock.h"
 #include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
+#include "diptynch/PowerOff.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/ButtonNavigator.h"
@@ -635,7 +636,10 @@ void setup() {
   // moved meanwhile.
   if (powerManager.wokeForCharger() && !halLid.changedSinceSleep()) {
 #if FREEINK_DEVICE_DIPTYNCH
-    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) cover_display::timerWakeMaintenance();
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {
+      cover_display::timerWakeMaintenance();
+      diptynch_power::checkOnTimerWake();
+    }
 #endif
     LOG_DBG("MAIN", "Charger wake, sleeping again");
     powerManager.startDeepSleep(gpio);
@@ -1057,6 +1061,7 @@ void loop() {
   powerManager.serviceChargeWindow();
 #if FREEINK_DEVICE_DIPTYNCH
   cover_clock::loop();
+  diptynch_power::loop();
 #endif
 
   // Closing the lid sleeps (FW-08), unless the activity is holding the device

@@ -119,6 +119,18 @@ bool HalCoverDisplay::writeFrameFile(const std::string& path) {
   return true;
 }
 
+void HalCoverDisplay::powerOff() {
+  if (ready_) burst(sharp_lcd::ALL_CLEAR, sizeof(sharp_lcd::ALL_CLEAR));  // T5
+  setDisp(false);
+  gpio_set_level(SCS, 0);
+  for (const int8_t pin : {BoardConfig::ACTIVE.display.sclk, BoardConfig::ACTIVE.display.mosi}) {
+    const auto g = static_cast<gpio_num_t>(pin);
+    gpio_set_direction(g, GPIO_MODE_OUTPUT);
+    gpio_set_level(g, 0);
+  }
+  ready_ = false;
+}
+
 void HalCoverDisplay::prepareForDeepSleep() const {
   if (!ready_) return;
   gpio_set_level(DISP, 1);

@@ -28,6 +28,11 @@ class HalCoverDisplay {
   // A cover_frame file (cover_art::ensureFrame), streamed a few lines at a time.
   bool writeFrameFile(const std::string& path);
 
+  // Power-off (LD-29205C figure 6-2): clears the pixel memory, then drives
+  // every input it owns low. The caller stops EXTCOMIN and waits >= 30 us
+  // before removing 5 V.
+  void powerOff();
+
   // Keeps DISP high through deep sleep (the deep-sleep pad hold latches it).
   void prepareForDeepSleep() const;
 

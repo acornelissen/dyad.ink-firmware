@@ -60,6 +60,10 @@ class HalPowerManager {
 
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;
+  // One reading of level, voltage and external power, for board power policy.
+  BatteryMonitor::Status readBatteryStatus() const { return BatteryMonitor().readStatus(); }
+  // The charger's ship or shutdown mode, where the board has one (power off).
+  bool enterShipMode() const { return BatteryMonitor::enterShipMode(); }
 
   // Charge window (BatteryMonitor::applyChargeWindow) for boards whose charger
   // has one: applied at begin(), before sleep, and from the loop at most every

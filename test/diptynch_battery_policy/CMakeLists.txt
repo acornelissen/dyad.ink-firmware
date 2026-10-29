@@ -1,0 +1,4 @@
+add_executable(DiptynchBatteryPolicyTest BatteryPolicyTest.cpp)
+target_include_directories(DiptynchBatteryPolicyTest PRIVATE ../../src)
+target_link_libraries(DiptynchBatteryPolicyTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DiptynchBatteryPolicyTest)
