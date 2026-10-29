@@ -42,6 +42,12 @@ void copyFromPanelA();
 // home theme's cover thumbnail height, tried after the 400 px one.
 void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
 
+// FW-13: panel B's sleep screen beside panel A's: the book at `bookPath` (its
+// title, author and progress) and the battery, or a blank panel for no book.
+// Refreshed in the background so panel A's sleep screen does not wait for it;
+// deepSleep() settles it.
+void showSleepScreen(const std::string& bookPath);
+
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).
 void deepSleep();

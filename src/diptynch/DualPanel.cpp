@@ -132,6 +132,50 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
   refreshPending = true;
 }
 
+void showSleepScreen(const std::string& bookPath) {
+  if (!panelBPresent) return;
+  settle();
+  shownKey = "\x01";
+  rendererB.clearScreen();
+  const RecentBook* book = nullptr;
+  for (const auto& entry : RECENT_BOOKS.getBooks()) {
+    if (!bookPath.empty() && entry.path == bookPath) {
+      book = &entry;
+      break;
+    }
+  }
+  if (book) {
+    const int width = rendererB.getScreenWidth();
+    const int textWidth = width - 80;
+    int y = 260;
+    for (const auto& line :
+         rendererB.wrappedText(UI_12_FONT_ID, book->title.c_str(), textWidth, 3, EpdFontFamily::BOLD)) {
+      rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
+      y += 40;
+    }
+    y += 8;
+    if (!book->author.empty()) {
+      rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                                 rendererB.truncatedText(UI_10_FONT_ID, book->author.c_str(), textWidth).c_str());
+    }
+    y += 70;
+    const int progress = loadBookProgress(book->path);
+    if (progress >= 0) {
+      BaseTheme::drawProgressBar(rendererB, Rect{80, y, width - 160, 12}, static_cast<size_t>(progress), 100);
+      y += 28;
+      char text[16];
+      snprintf(text, sizeof(text), "%d%%", progress);
+      rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
+    }
+    const auto& metrics = UITheme::getInstance().getMetrics();
+    const int batteryX = (width - metrics.batteryWidth) / 2 - 20;
+    UITheme::getInstance().getTheme().drawBatteryLeft(
+        rendererB, Rect{batteryX, rendererB.getScreenHeight() - 70, metrics.batteryWidth, metrics.batteryHeight});
+  }
+  rendererB.displayBufferAsync(HalDisplay::FULL_REFRESH);
+  refreshPending = true;
+}
+
 namespace {
 void drawPattern(const GfxRenderer& r, const int squares) {
   const int w = r.getScreenWidth();

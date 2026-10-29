@@ -491,6 +491,14 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   APP_STATE.saveToFile();
 
+#if FREEINK_DEVICE_DIPTYNCH
+  // FW-13: panel B's sleep screen, refreshing while panel A draws its own.
+  // Quick Resume keeps both panels' frames; a Blank sleep screen blanks both.
+  if (!isQuickResumeSleep) {
+    dual_panel::showSleepScreen(
+        SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK ? std::string() : APP_STATE.openEpubPath);
+  }
+#endif
   activityManager.goToSleep(fromTimeout);
 
   if (isQuickResumeSleep) {
