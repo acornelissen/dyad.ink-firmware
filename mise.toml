@@ -10,6 +10,10 @@ uv = "latest"
 run = "pio run -e diptynch"
 description = "Build the diptynch firmware"
 
+[tasks."build:all"]
+run = "pio run -e default -e diptynch"
+description = "Build every env CI builds: the shared code must still compile for the C3 boards"
+
 [tasks.test]
 run = "pio run -t unit-tests"
 description = "Run the host tests (CMake and GoogleTest in test/)"
