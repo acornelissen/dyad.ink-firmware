@@ -48,9 +48,9 @@ TEST(ClockBand, BandIsSolidBlackOutsideTheDigits) {
   int8_t g[5];
   clock_band_glyphs(12 * 60 + 34, 0, g);
   uint8_t line[CLOCK_LCD_ROW_BYTES];
-  clock_band_line(g, 0, line);  // above the glyphs
+  clock_band_line(g, nullptr, nullptr, 0, line);  // above the glyphs
   for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) EXPECT_EQ(line[b], 0x00) << b;
-  clock_band_line(g, CLOCK_BAND_ROWS - 1, line);  // below them
+  clock_band_line(g, nullptr, nullptr, CLOCK_BAND_ROWS - 1, line);  // below them
   for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) EXPECT_EQ(line[b], 0x00) << b;
 }
 
@@ -63,7 +63,7 @@ TEST(ClockBand, DigitsAreWhiteInkCentredInTheBand) {
   uint8_t line[CLOCK_LCD_ROW_BYTES];
   int whites = 0;
   for (int r = top; r < top + CLOCK_GLYPH_ROWS; ++r) {
-    clock_band_line(g, r, line);
+    clock_band_line(g, nullptr, nullptr, r, line);
     for (int b = 0; b < left; ++b) EXPECT_EQ(line[b], 0x00);
     for (int b = left + total; b < CLOCK_LCD_ROW_BYTES; ++b) EXPECT_EQ(line[b], 0x00);
     // The second cell is the 8's glyph, verbatim.
@@ -85,4 +85,31 @@ TEST(ClockBand, HeaderMatchesTheSharpEncoder) {
       ASSERT_EQ(ours[1], reference[1]) << row;
     }
   }
+}
+
+TEST(ClockBand, SideItemsSitAtTheEdgesCentredOnTheBand) {
+  int8_t g[5];
+  clock_band_glyphs(10 * 60 + 10, 0, g);
+  uint8_t left[CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES], right[CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES];
+  for (int i = 0; i < CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES; ++i) {
+    left[i] = static_cast<uint8_t>(i);
+    right[i] = static_cast<uint8_t>(0xFF - i);
+  }
+  const int top = (CLOCK_BAND_ROWS - CLOCK_SIDE_ROWS) / 2;
+  const int clockLeft = (CLOCK_LCD_ROW_BYTES - (4 * CLOCK_DIGIT_BYTES + CLOCK_COLON_BYTES)) / 2;
+  uint8_t line[CLOCK_LCD_ROW_BYTES], plain[CLOCK_LCD_ROW_BYTES];
+  for (int r = 0; r < CLOCK_BAND_ROWS; ++r) {
+    clock_band_line(g, left, right, r, line);
+    clock_band_line(g, nullptr, nullptr, r, plain);
+    const bool inSide = r >= top && r < top + CLOCK_SIDE_ROWS;
+    for (int b = 0; b < CLOCK_SIDE_BYTES; ++b) {
+      EXPECT_EQ(line[b], inSide ? left[(r - top) * CLOCK_SIDE_BYTES + b] : 0x00) << r << " " << b;
+      EXPECT_EQ(line[CLOCK_LCD_ROW_BYTES - CLOCK_SIDE_BYTES + b],
+                inSide ? right[(r - top) * CLOCK_SIDE_BYTES + b] : 0x00)
+          << r << " " << b;
+    }
+    // The time is untouched by the sides, and the sides stay clear of it.
+    for (int b = CLOCK_SIDE_BYTES; b < CLOCK_LCD_ROW_BYTES - CLOCK_SIDE_BYTES; ++b) EXPECT_EQ(line[b], plain[b]) << r;
+  }
+  EXPECT_LE(CLOCK_SIDE_BYTES, clockLeft);
 }

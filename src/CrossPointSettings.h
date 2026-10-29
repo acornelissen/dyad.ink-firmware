@@ -283,6 +283,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_LAYOUT_COUNT
   };
   uint8_t coverLayout = COVER_LAYOUT_COVER_CLOCK;
+  // FW-05: the clock band's side items (1 = shown).
+  uint8_t coverShowProgress = 1;
+  uint8_t coverShowBattery = 1;
+  uint8_t coverShowCharging = 1;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

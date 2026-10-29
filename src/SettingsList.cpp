@@ -387,6 +387,15 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
            {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM},
            "coverLayout", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_LAYOUT));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_PROGRESS, &CrossPointSettings::coverShowProgress, "coverShowProgress",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_SHOW_PROGRESS));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_BATTERY, &CrossPointSettings::coverShowBattery, "coverShowBattery",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_SHOW_BATTERY));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CHARGING, &CrossPointSettings::coverShowCharging, "coverShowCharging",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_SHOW_CHARGING));
 #endif
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.

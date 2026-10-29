@@ -20,6 +20,11 @@ volatile uint32_t twelve_hour = 0;
 volatile uint32_t band_enabled = 0;   // the cover display layout shows the clock band
 volatile uint32_t main_owns_bus = 1;  // the main core is awake and owns the SPI pins
 volatile uint32_t drawing = 0;        // this program is driving the display
+// FW-05: the band's side items as the main core last composed them.
+// Words, so the main core fills them with 32-bit writes; read here as bytes.
+#define SIDE_WORDS ((CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES + 3) / 4)
+volatile uint32_t side_left[SIDE_WORDS];
+volatile uint32_t side_right[SIDE_WORDS];
 
 static void take_pin(gpio_num_t pin) {
   ulp_riscv_gpio_init(pin);
@@ -52,7 +57,7 @@ static void draw_band(void) {
     clock_band_header(CLOCK_BAND_FIRST_ROW + row, row == 0, header);
     send_byte(header[0]);
     send_byte(header[1]);
-    clock_band_line(glyphs, row, line);
+    clock_band_line(glyphs, (const uint8_t*)side_left, (const uint8_t*)side_right, row, line);
     for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) send_byte(line[b]);
   }
   send_byte(0x00);  // 16 dummy clocks after the last line

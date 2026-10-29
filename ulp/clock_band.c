@@ -5,6 +5,7 @@
 #define CLOCK_BAND_BYTES (4 * CLOCK_DIGIT_BYTES + CLOCK_COLON_BYTES)
 #define CLOCK_BAND_LEFT ((CLOCK_LCD_ROW_BYTES - CLOCK_BAND_BYTES) / 2)
 #define CLOCK_GLYPH_TOP ((CLOCK_BAND_ROWS - CLOCK_GLYPH_ROWS) / 2)
+#define CLOCK_SIDE_TOP ((CLOCK_BAND_ROWS - CLOCK_SIDE_ROWS) / 2)
 
 void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]) {
   if (minuteOfDay >= 1440) minuteOfDay = 0;
@@ -22,8 +23,16 @@ void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]) {
   out[4] = (int8_t)(minute % 10);
 }
 
-void clock_band_line(const int8_t glyphs[5], int row, uint8_t out[CLOCK_LCD_ROW_BYTES]) {
+void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t* right, int row,
+                     uint8_t out[CLOCK_LCD_ROW_BYTES]) {
   for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) out[b] = 0x00;  // black band
+  const int sideRow = row - CLOCK_SIDE_TOP;
+  if (sideRow >= 0 && sideRow < CLOCK_SIDE_ROWS) {
+    for (int b = 0; b < CLOCK_SIDE_BYTES; ++b) {
+      if (left) out[b] = left[sideRow * CLOCK_SIDE_BYTES + b];
+      if (right) out[CLOCK_LCD_ROW_BYTES - CLOCK_SIDE_BYTES + b] = right[sideRow * CLOCK_SIDE_BYTES + b];
+    }
+  }
   const int glyphRow = row - CLOCK_GLYPH_TOP;
   if (glyphRow < 0 || glyphRow >= CLOCK_GLYPH_ROWS) return;
   int at = CLOCK_BAND_LEFT;
