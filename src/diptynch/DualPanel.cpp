@@ -2,10 +2,17 @@
 
 #if FREEINK_DEVICE_DIPTYNCH
 
+#include <Bitmap.h>
+#include <HalStorage.h>
 #include <Logging.h>
 
 #include <algorithm>
 #include <cstring>
+
+#include "components/UITheme.h"
+#include "components/themes/BaseTheme.h"
+#include "fontIds.h"
+#include "util/BookProgress.h"
 
 extern GfxRenderer renderer;
 
@@ -16,6 +23,19 @@ namespace dual_panel {
 
 namespace {
 bool panelBPresent = false;
+
+// A background refresh of panel B from showBookContext(). Every path that next
+// draws on panel B settles it first: that waits for the waveform and reseeds
+// the differential baseline the async path skips.
+bool refreshPending = false;
+// What showBookContext() last put on panel B; reset when anything else draws there.
+std::string shownKey = "\x01";
+
+void settle() {
+  if (!refreshPending) return;
+  rendererB.cleanupGrayscaleWithFrameBuffer();
+  refreshPending = false;
+}
 }  // namespace
 
 void begin(const bool seamless) {
@@ -38,6 +58,7 @@ void begin(const bool seamless) {
 bool present() { return panelBPresent; }
 
 void displayBoth(const HalDisplay::RefreshMode mode) {
+  settle();
   if (!panelBPresent) {
     renderer.displayBuffer(mode);
     return;
@@ -51,6 +72,8 @@ void displayBoth(const HalDisplay::RefreshMode mode) {
 bool spreadActive(const GfxRenderer& r) { return panelBPresent && r.getOrientation() == GfxRenderer::Portrait; }
 
 void copyFromPanelA() {
+  settle();
+  shownKey = "\x01";
   uint8_t* const to = rendererB.getFrameBuffer();
   const uint8_t* const from = renderer.getFrameBuffer();
   if (!to || !from) return;
@@ -58,7 +81,55 @@ void copyFromPanelA() {
 }
 
 void deepSleep() {
-  if (panelBPresent) displayB.deepSleep();
+  if (!panelBPresent) return;
+  settle();
+  displayB.deepSleep();
+}
+
+namespace {
+bool drawCover(const std::string& coverBmpPath, const int height, const Rect slot) {
+  if (coverBmpPath.empty() || height <= 0) return false;
+  HalFile file;
+  if (!Storage.openFileForRead("DUAL", UITheme::getCoverThumbPath(coverBmpPath, height), file)) return false;
+  Bitmap bitmap(file);
+  return bitmap.parseHeaders() == BmpReaderError::Ok && BaseTheme::drawCoverThumbFill(rendererB, bitmap, slot);
+}
+}  // namespace
+
+void showBookContext(const RecentBook* book, const int thumbHeight, const bool coversReady) {
+  if (!panelBPresent) return;
+  const std::string key = book ? book->path + (coversReady ? "|covers" : "") : std::string();
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  if (book) {
+    const int width = rendererB.getScreenWidth();
+    const Rect slot{40, 60, width - 80, 460};
+    if (!drawCover(book->coverBmpPath, 400, slot) && !drawCover(book->coverBmpPath, thumbHeight, slot)) {
+      BaseTheme::drawCoverPlaceholder(rendererB, Rect{(width - 240) / 2, 90, 240, 400});
+    }
+    const int textWidth = width - 60;
+    int y = 570;
+    rendererB.drawCenteredText(
+        UI_12_FONT_ID, y,
+        rendererB.truncatedText(UI_12_FONT_ID, book->title.c_str(), textWidth, EpdFontFamily::BOLD).c_str(), true,
+        EpdFontFamily::BOLD);
+    y += 40;
+    if (!book->author.empty()) {
+      rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                                 rendererB.truncatedText(UI_10_FONT_ID, book->author.c_str(), textWidth).c_str());
+    }
+    y += 44;
+    const int progress = loadBookProgress(book->path);
+    if (progress >= 0) {
+      char text[16];
+      snprintf(text, sizeof(text), "%d%%", progress);
+      rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
+    }
+  }
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
 }
 
 namespace {
@@ -77,6 +148,7 @@ void drawPattern(const GfxRenderer& r, const int squares) {
 }  // namespace
 
 void showBringUpPattern() {
+  shownKey = "\x01";
   // Panel A gets a 4x4 checkerboard, panel B 6x6, so a swapped select shows.
   drawPattern(renderer, 4);
   if (panelBPresent) drawPattern(rendererB, 6);

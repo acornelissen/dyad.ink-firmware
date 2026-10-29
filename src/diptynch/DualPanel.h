@@ -7,6 +7,8 @@
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 
+#include "RecentBooksStore.h"
+
 // Diptynch panel B: the second SSD1677 on panel A's bus (BoardConfig displayB).
 extern HalDisplay displayB;
 extern GfxRenderer rendererB;
@@ -32,6 +34,13 @@ bool spreadActive(const GfxRenderer& renderer);
 // Copies panel A's framebuffer to panel B's: the reader draws panel B's page
 // with panel A's renderer, which holds the fonts, then copies it across.
 void copyFromPanelA();
+
+// FW-03: panel B shows the selected book while a menu is on panel A: its
+// cover, title, author and progress, or a blank panel for no book. Redrawn
+// only when the book changes or `coversReady` turns true, and refreshed in
+// the background so panel A's menu does not wait for it. `thumbHeight` is the
+// home theme's cover thumbnail height, tried after the 400 px one.
+void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
 
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).

@@ -562,6 +562,13 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+#if FREEINK_DEVICE_DIPTYNCH
+  // Panel B draws its own UI text (FW-03). The Ubuntu UI fonts are uncompressed,
+  // so they need no font cache; registering them only adds map entries.
+  rendererB.insertFont(UI_10_FONT_ID, ui10FontFamily);
+  rendererB.insertFont(UI_12_FONT_ID, ui12FontFamily);
+  rendererB.insertFont(SMALL_FONT_ID, smallFontFamily);
+#endif
 
   // Discover and load SD card fonts
   sdFontSystem.begin(renderer);

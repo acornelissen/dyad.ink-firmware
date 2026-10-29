@@ -24,6 +24,7 @@
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
+#include "diptynch/DualPanel.h"
 #include "fontIds.h"
 
 int HomeActivity::getMenuItemCount() const {
@@ -470,6 +471,16 @@ void HomeActivity::render(RenderLock&&) {
   // Content columns clear the bezel insets on rounded panels. The header
   // self-insets in drawHeader, so only the cover/menu need it here.
   const Rect content = UITheme::getInstance().getContentArea(renderer);
+
+#if FREEINK_DEVICE_DIPTYNCH
+  {
+    // FW-03: the selected recent book on panel B; menu items leave it blank.
+    const bool isBook = selectorIndex >= 0 && selectorIndex < static_cast<int>(recentBooks.size());
+    const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
+    dual_panel::showBookContext(isBook ? &recentBooks[selectorIndex] : nullptr,
+                                themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight, recentsLoaded);
+  }
+#endif
 
   renderer.clearScreen();
   if (coverGridUi) {
