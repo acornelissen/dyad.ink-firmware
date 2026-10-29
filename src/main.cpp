@@ -607,6 +607,13 @@ void setup() {
   }
 
   const auto wakeupReason = gpio.getWakeupReason();
+  // A charger interrupt or charge-window timer wake: powerManager.begin() has
+  // applied the window; sleep again before anything starts, unless the lid
+  // moved meanwhile.
+  if (powerManager.wokeForCharger() && !halLid.changedSinceSleep()) {
+    LOG_DBG("MAIN", "Charger wake, sleeping again");
+    powerManager.startDeepSleep(gpio);
+  }
   // A board that slept with its lid open wakes when the lid closes
   // (HalLid::armWake): sleep again, armed for it opening, before anything starts.
   if (wakeupReason == HalGPIO::WakeupReason::PowerButton && halLid.isClosed()) {
@@ -1020,6 +1027,8 @@ void loop() {
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
   }
+
+  powerManager.serviceChargeWindow();
 
   // Closing the lid sleeps (FW-08), unless the activity is holding the device
   // awake (USB drive, file transfer); then it sleeps once that ends.

@@ -20,4 +20,8 @@ class HalLid {
   // open, the board would wake as soon as it slept. A board that slept open
   // therefore wakes when the lid closes and goes straight back to sleep.
   void armWake() const;
+
+  // True when the lid is not where armWake() found it: a wake from another
+  // source that raced the lid moving is a lid wake too.
+  bool changedSinceSleep() const;
 };

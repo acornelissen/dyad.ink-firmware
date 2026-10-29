@@ -43,9 +43,62 @@ void HalPowerManager::begin() {
   } else if (BoardConfig::isDiptynch()) {
     LOG_ERR("PWR", "BQ25180 boot limits not applied");
   }
+  serviceChargeWindow();
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
   assert(modeMutex != nullptr);
+}
+
+namespace {
+// Timer backstop while the charge window needs watching in deep sleep: the
+// charger's /INT is a 128 us pulse, and PWR_INT can be held low by a latched
+// gauge alert, when it cannot be armed at all.
+constexpr uint64_t CHARGE_WINDOW_SLEEP_US = 15ULL * 60 * 1000 * 1000;
+
+void applyChargeWindowLogged() {
+  bool allowed = false;
+  if (BatteryMonitor::applyChargeWindow(&allowed)) {
+    LOG_DBG("PWR", "Charge window: charging %s", allowed ? "allowed" : "off");
+  } else if (BoardConfig::isDiptynch()) {
+    LOG_ERR("PWR", "Charge window not applied");
+  }
+}
+
+// Arms the charger interrupt (ext0, LOW) and the timer backstop: while VIN is
+// present, while PWR_INT cannot be armed, and once after an interrupt wake, in
+// case VIN_PGOOD was not yet set when a plug-in woke the board. Applies the
+// window first so sleep starts from a checked state.
+void armChargerWake() {
+  const int8_t pin = BoardConfig::ACTIVE.power.powerInt;
+  if (pin < 0) return;
+  applyChargeWindowLogged();
+  bool known = false;
+  const bool vin = BatteryMonitor().isExternalPowerPresent(&known) && known;
+  pinMode(pin, INPUT);  // open-drain with a board pull-up
+  const bool idleHigh = digitalRead(pin) == HIGH;
+  if (idleHigh) {
+    esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(pin), 0);
+  } else {
+    LOG_ERR("PWR", "PWR_INT held low, sleeping on the timer only");
+  }
+  const bool wokeOnInt =
+      esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
+  if (vin || !idleHigh || wokeOnInt) esp_sleep_enable_timer_wakeup(CHARGE_WINDOW_SLEEP_US);
+}
+}  // namespace
+
+void HalPowerManager::serviceChargeWindow() {
+  if (BoardConfig::ACTIVE.power.powerInt < 0) return;
+  const unsigned long now = millis();
+  if (_chargeWindowLastMs != 0 && now - _chargeWindowLastMs < CHARGE_WINDOW_MS) return;
+  _chargeWindowLastMs = now == 0 ? 1 : now;
+  applyChargeWindowLogged();
+}
+
+bool HalPowerManager::wokeForCharger() const {
+  if (BoardConfig::ACTIVE.power.powerInt < 0 || esp_reset_reason() != ESP_RST_DEEPSLEEP) return false;
+  const auto cause = esp_sleep_get_wakeup_cause();
+  return cause == ESP_SLEEP_WAKEUP_EXT0 || cause == ESP_SLEEP_WAKEUP_TIMER;
 }
 
 void HalPowerManager::setPowerSaving(bool enabled) {
@@ -168,6 +221,7 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
   // immediately wake the device again), then arms the wake source and sleeps.
   // Boards without a power key wake on the lid; inert elsewhere.
   halLid.armWake();
+  armChargerWake();
   freeink::PowerManager::deepSleepUntilPowerButton();
 }
 

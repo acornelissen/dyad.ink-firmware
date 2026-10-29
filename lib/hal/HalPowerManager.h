@@ -19,6 +19,7 @@ class HalPowerManager {
 
   mutable int _batteryCachedPercent = 0;         // Last read battery percentage (0-100)
   mutable unsigned long _batteryLastPollMs = 0;  // Timestamp of last battery read in milliseconds
+  unsigned long _chargeWindowLastMs = 0;
 
   enum LockMode { None, NormalSpeed };
   LockMode currentLockMode = None;
@@ -55,6 +56,15 @@ class HalPowerManager {
 
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;
+
+  // Charge window (BatteryMonitor::applyChargeWindow) for boards whose charger
+  // has one: applied at begin(), before sleep, and from the loop at most every
+  // CHARGE_WINDOW_MS. A no-op elsewhere.
+  static constexpr unsigned long CHARGE_WINDOW_MS = 10000;  // ms
+  void serviceChargeWindow();
+  // True when this boot is a deep-sleep wake from the charger interrupt or the
+  // charge-window timer: nothing for the user, so setup() goes back to sleep.
+  bool wokeForCharger() const;
 
   // RAII helper class to manage power saving locks
   // Usage: create an instance of Lock in a scope to disable power saving, for example when running a task that needs

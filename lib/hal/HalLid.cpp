@@ -7,6 +7,9 @@ HalLid halLid;  // Singleton instance
 
 namespace {
 int8_t lidPin() { return BoardConfig::ACTIVE.input.lidSensor; }
+
+// The lid's state when the board last went to sleep; survives deep sleep.
+RTC_DATA_ATTR bool closedAtSleep = false;
 }  // namespace
 
 void HalLid::begin() const {
@@ -26,6 +29,9 @@ void HalLid::armWake() const {
   // Wake on the closed level while open, on the open level while closed. The
   // sleep pull goes to the level the sensor already drives, so it draws nothing.
   const bool closedHigh = BoardConfig::ACTIVE.input.lidClosedHigh;
-  const bool wakeHigh = isClosed() ? !closedHigh : closedHigh;
+  closedAtSleep = isClosed();
+  const bool wakeHigh = closedAtSleep ? !closedHigh : closedHigh;
   freeink::PowerManager::armWakeOnPins(1ULL << lidPin(), /*wakeLow=*/!wakeHigh);
 }
+
+bool HalLid::changedSinceSleep() const { return present() && isClosed() != closedAtSleep; }
