@@ -281,6 +281,11 @@ void FrontlightPanelActivity::loop() {
                                        [this] { adjustBrightness(-BRIGHTNESS_STEP); });
   buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right},
                                        [this] { adjustBrightness(BRIGHTNESS_STEP); });
+  // Warmth is a touch slider; button-only boards step it with Up/Down instead.
+  if (!mappedInput.hasTouch() && Frontlight.hasColorTemperature()) {
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [this] { adjustWarmth(-BRIGHTNESS_STEP); });
+    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [this] { adjustWarmth(BRIGHTNESS_STEP); });
+  }
 }
 
 int FrontlightPanelActivity::computePanelBottom() const {
