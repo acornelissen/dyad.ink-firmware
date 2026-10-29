@@ -43,6 +43,9 @@ void HalPowerManager::begin() {
   } else if (BoardConfig::isDiptynch()) {
     LOG_ERR("PWR", "BQ25180 boot limits not applied");
   }
+  // A gauge alert latched before boot (MAX17048: low SOC fires from power-up)
+  // would hold its shared interrupt line low; a no-op on other gauges.
+  BatteryMonitor::clearGaugeAlert();
   serviceChargeWindow();
   normalFreq = getCpuFrequencyMhz();
   modeMutex = xSemaphoreCreateMutex();
@@ -74,7 +77,8 @@ void armChargerWake() {
   applyChargeWindowLogged();
   bool known = false;
   const bool vin = BatteryMonitor().isExternalPowerPresent(&known) && known;
-  pinMode(pin, INPUT);  // open-drain with a board pull-up
+  BatteryMonitor::clearGaugeAlert();  // a latched ALRT shares the line
+  pinMode(pin, INPUT);                // open-drain with a board pull-up
   const bool idleHigh = digitalRead(pin) == HIGH;
   if (idleHigh) {
     esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(pin), 0);
