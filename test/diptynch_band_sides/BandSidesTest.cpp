@@ -82,3 +82,25 @@ TEST(BandSides, ValuesPastAHundredReadAsAHundred) {
   cover_band_sides::progress(100, full);
   EXPECT_EQ(0, memcmp(over, full, sizeof(over)));
 }
+
+// Clock (large): the same items in black under the digits, at the block's edges.
+TEST(BandSides, LargeClockStripIsBlackInkUnderTheDigitEdges) {
+  uint8_t left[cover_band_sides::IMAGE_BYTES], right[cover_band_sides::IMAGE_BYTES];
+  cover_band_sides::progress(37, left);
+  cover_band_sides::battery(82, true, right);
+  const int blockLeft = CLOCK_LARGE_LEFT * 8;
+  const int blockRight = blockLeft + 2 * CLOCK_LARGE_DIGIT_BYTES * 8;
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  for (int y = 0; y < CLOCK_SIDE_ROWS; ++y) {
+    cover_band_sides::largeStripLine(left, right, y, line);
+    for (int x = 0; x < 336; ++x) {
+      bool expected = false;  // ink
+      if (x >= blockLeft && x < blockLeft + WIDTH) expected = ink(left, x - blockLeft, y);
+      if (x >= blockRight - WIDTH && x < blockRight) expected = ink(right, x - (blockRight - WIDTH), y);
+      const bool white = (line[x / 8] >> (7 - x % 8)) & 1;
+      ASSERT_EQ(white, !expected) << "row " << y << " x " << x;
+    }
+  }
+  cover_band_sides::largeStripLine(nullptr, nullptr, 0, line);
+  for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) EXPECT_EQ(line[b], 0xFF);
+}

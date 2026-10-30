@@ -22,6 +22,27 @@ extern "C" {
 #define CLOCK_SIDE_ROWS 17
 #define CLOCK_SIDE_BYTES 9
 
+// What the ULP redraws each minute (FW-04): nothing, the band, or the Clock
+// (large) layout's digits.
+#define CLOCK_MODE_OFF 0
+#define CLOCK_MODE_BAND 1
+#define CLOCK_MODE_LARGE 2
+
+// Clock (large): HH stacked over MM, the band's digits at 3x, black on white,
+// with the side items below as a strip the main core draws. The block is
+// centred on the display.
+#define CLOCK_LARGE_SCALE 3
+#define CLOCK_LARGE_DIGIT_ROWS 135  // 3 x the atlas's 45 rows
+#define CLOCK_LARGE_DIGIT_BYTES 15  // 3 x its 5 bytes
+#define CLOCK_LARGE_LEFT ((CLOCK_LCD_ROW_BYTES - 2 * CLOCK_LARGE_DIGIT_BYTES) / 2)
+#define CLOCK_LARGE_GAP 24        // between HH and MM
+#define CLOCK_LARGE_STRIP_GAP 40  // between MM and the strip
+#define CLOCK_LARGE_TOP \
+  ((CLOCK_LCD_HEIGHT - (2 * CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_GAP + CLOCK_LARGE_STRIP_GAP + CLOCK_SIDE_ROWS)) / 2)
+#define CLOCK_LARGE_HOURS_ROW CLOCK_LARGE_TOP
+#define CLOCK_LARGE_MINUTES_ROW (CLOCK_LARGE_HOURS_ROW + CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_GAP)
+#define CLOCK_LARGE_STRIP_ROW (CLOCK_LARGE_MINUTES_ROW + CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_STRIP_GAP)
+
 // The five cells (H H : M M) for a minute of the day (0..1439), 24-hour or
 // 12-hour (a leading hour digit 0 is left blank).
 void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]);
@@ -30,6 +51,10 @@ void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]);
 // (CLOCK_SIDE_ROWS x CLOCK_SIDE_BYTES each; either may be null for none).
 void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t* right, int row,
                      uint8_t out[CLOCK_LCD_ROW_BYTES]);
+
+// Line `row` (0..CLOCK_LARGE_DIGIT_ROWS-1) of a digit pair (cells 0 and 1 of
+// clock_band_glyphs for the hours, 3 and 4 for the minutes) at 3x.
+void clock_large_line(int8_t first, int8_t second, int row, uint8_t out[CLOCK_LCD_ROW_BYTES]);
 
 // The Sharp's 2-byte line header for 0-based display row `row`: mode bits on
 // the first line of a burst only, then the 1-based gate line, LSB first.

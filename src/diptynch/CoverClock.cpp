@@ -13,6 +13,8 @@
 #include <esp_system.h>
 #include <ulp_riscv.h>
 
+#include <algorithm>
+#include <cstring>
 #include <ctime>
 
 #include "CoverBandSides.h"
@@ -35,8 +37,23 @@ RTC_NOINIT_ATTR uint32_t startedMagic;
 
 bool running = false;
 
-// FW-04: only the cover-and-clock layout shows the band.
-bool bandEnabled() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_COVER_CLOCK; }
+bool large() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+
+// FW-04/FW-05: the band across the bottom, in the layouts that have one, while
+// any of its items is switched on.
+bool bandShown() {
+  const uint8_t layout = SETTINGS.coverLayout;
+  if (layout != CrossPointSettings::COVER_LAYOUT_COVER_CLOCK) return false;
+  return SETTINGS.coverShowClock || SETTINGS.coverShowProgress || SETTINGS.coverShowBattery;
+}
+
+bool drawsAnything() { return large() || bandShown(); }
+
+uint32_t clockMode() {
+  if (large()) return CLOCK_MODE_LARGE;
+  return bandShown() && SETTINGS.coverShowClock ? CLOCK_MODE_BAND : CLOCK_MODE_OFF;
+}
+
 int shownMinute = -1;
 uint8_t bandLines[CLOCK_BAND_ROWS * CLOCK_LCD_ROW_BYTES];
 uint8_t sideLeft[cover_band_sides::IMAGE_BYTES];
@@ -89,14 +106,55 @@ void panelSelectHold(const bool hold) {
   }
 }
 
-void drawMinute(const uint16_t minuteOfDay) {
+// Clock (large): display row `row` of the page.
+void largeRow(const int8_t glyphs[5], const int row, uint8_t* out) {
+  if (row >= CLOCK_LARGE_HOURS_ROW && row < CLOCK_LARGE_HOURS_ROW + CLOCK_LARGE_DIGIT_ROWS) {
+    clock_large_line(glyphs[0], glyphs[1], row - CLOCK_LARGE_HOURS_ROW, out);
+  } else if (row >= CLOCK_LARGE_MINUTES_ROW && row < CLOCK_LARGE_MINUTES_ROW + CLOCK_LARGE_DIGIT_ROWS) {
+    clock_large_line(glyphs[3], glyphs[4], row - CLOCK_LARGE_MINUTES_ROW, out);
+  } else if (row >= CLOCK_LARGE_STRIP_ROW && row < CLOCK_LARGE_STRIP_ROW + CLOCK_SIDE_ROWS) {
+    cover_band_sides::largeStripLine(sideLeft, sideRight, row - CLOCK_LARGE_STRIP_ROW, out);
+  } else {
+    memset(out, 0xFF, CLOCK_LCD_ROW_BYTES);
+  }
+}
+
+// Rows [first, first + count) of the large page, a band's worth at a time.
+bool writeLarge(const int8_t glyphs[5], const int first, const int count) {
+  for (int done = 0; done < count; done += CLOCK_BAND_ROWS) {
+    const int n = std::min(CLOCK_BAND_ROWS, count - done);
+    for (int i = 0; i < n; ++i) largeRow(glyphs, first + done + i, &bandLines[i * CLOCK_LCD_ROW_BYTES]);
+    if (!coverDisplay.writeRows(first + done, n, bandLines)) return false;
+  }
+  return true;
+}
+
+// `full` rewrites every row the layout owns: the whole page for Clock (large).
+void drawMinute(const uint16_t minuteOfDay, const bool full) {
   int8_t glyphs[5];
   clock_band_glyphs(minuteOfDay, SETTINGS.clockFormat == 1, glyphs);
   composeSides();
-  for (int row = 0; row < CLOCK_BAND_ROWS; ++row) {
-    clock_band_line(glyphs, sideLeft, sideRight, row, &bandLines[row * CLOCK_LCD_ROW_BYTES]);
+  bool ok = true;
+  if (large()) {
+    if (full) {
+      ok = writeLarge(glyphs, 0, CLOCK_LCD_HEIGHT);
+    } else {
+      if (shownMinute < 0 || shownMinute / 60 != minuteOfDay / 60) {
+        ok = writeLarge(glyphs, CLOCK_LARGE_HOURS_ROW, CLOCK_LARGE_DIGIT_ROWS);
+      }
+      ok = ok && writeLarge(glyphs, CLOCK_LARGE_MINUTES_ROW, CLOCK_LARGE_DIGIT_ROWS) &&
+           writeLarge(glyphs, CLOCK_LARGE_STRIP_ROW, CLOCK_SIDE_ROWS);
+    }
+  } else {
+    if (!SETTINGS.coverShowClock) {
+      for (int8_t& g : glyphs) g = CLOCK_GLYPH_BLANK;
+    }
+    for (int row = 0; row < CLOCK_BAND_ROWS; ++row) {
+      clock_band_line(glyphs, sideLeft, sideRight, row, &bandLines[row * CLOCK_LCD_ROW_BYTES]);
+    }
+    ok = coverDisplay.writeRows(CLOCK_BAND_FIRST_ROW, CLOCK_BAND_ROWS, bandLines);
   }
-  if (coverDisplay.writeRows(CLOCK_BAND_FIRST_ROW, CLOCK_BAND_ROWS, bandLines)) shownMinute = minuteOfDay;
+  if (ok) shownMinute = minuteOfDay;
 }
 }  // namespace
 
@@ -104,9 +162,10 @@ void takeBus() {
   running = ulpStarted();
   ulp_main_owns_bus = 1;
   // ulp_drawing is set before the ULP checks main_owns_bus, so once it reads 0
-  // here the ULP will leave the pins alone. A band takes tens of milliseconds.
+  // here the ULP will leave the pins alone. A band takes tens of milliseconds,
+  // the large clock's hours and minutes a few times that.
   const unsigned long start = millis();
-  while (ulp_drawing != 0 && millis() - start < 200) delay(1);
+  while (ulp_drawing != 0 && millis() - start < 500) delay(1);
   for (const gpio_num_t pin : LCD_PINS) rtc_gpio_deinit(pin);  // back to the digital matrix for SPI
   panelSelectHold(false);
 }
@@ -115,8 +174,11 @@ bool begin() {
   halClock.setMinuteUpdate(true);
   running = ulpStarted();
   // Layouts without a clock leave the ULP unstarted (spec FW-07). One started
-  // earlier keeps counting, with its band switched off.
-  if (!running && !bandEnabled()) return true;
+  // earlier keeps counting, drawing nothing.
+  if (!running && clockMode() == CLOCK_MODE_OFF) {
+    drawNow();
+    return true;
+  }
   if (!running) {
     // The ULP's GPIO wake, as in Espressif's ulp_riscv gpio_interrupt example:
     // a low-level wake on the RTC's open-drain INT (10k pull-up on the board).
@@ -140,7 +202,7 @@ bool begin() {
     running = true;
     LOG_INF("CLK", "ULP clock started (%u bytes)", static_cast<unsigned>(ulpMainBinEnd - ulpMainBinStart));
   }
-  ulp_band_enabled = bandEnabled() ? 1 : 0;
+  ulp_clock_mode = clockMode();
   drawNow();
   return true;
 }
@@ -149,16 +211,16 @@ bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic
 
 void loop() {
   uint16_t minute = 0;
-  if (running && bandEnabled() && localMinute(minute) && minute != shownMinute) drawMinute(minute);
+  if (drawsAnything() && localMinute(minute) && minute != shownMinute) drawMinute(minute, false);
 }
 
 void drawNow() {
-  if (!bandEnabled()) return;
+  if (!drawsAnything()) return;
   uint16_t minute = 0;
   if (localMinute(minute)) {
-    drawMinute(minute);
+    drawMinute(minute, true);
   } else if (running) {
-    drawMinute(static_cast<uint16_t>(ulp_minute_of_day));
+    drawMinute(static_cast<uint16_t>(ulp_minute_of_day), true);
   }
 }
 
@@ -173,25 +235,23 @@ void handBack() {
 }
 
 void releaseBus() {
-  if (!running) {
-    handBack();
-    return;
-  }
   // Local time for the ULP to count on from. If its minute pulse lands while
   // this runs, the RTC has moved on too: read again so the two agree.
   uint16_t minute = 0;
-  const uint32_t ticksBefore = ulp_tick_count;
-  if (localMinute(minute)) {
-    if (ulp_tick_count != ticksBefore) localMinute(minute);
-    ulp_minute_of_day = minute;
-    if (coverDisplay.ready() && bandEnabled() && minute != shownMinute) drawMinute(minute);
+  const uint32_t ticksBefore = running ? ulp_tick_count : 0;
+  bool haveTime = localMinute(minute);
+  if (haveTime && running && ulp_tick_count != ticksBefore) haveTime = localMinute(minute);
+  // The items may have changed within the minute (a charger plugged in).
+  if (haveTime && coverDisplay.ready() && drawsAnything()) drawMinute(minute, false);
+  if (running) {
+    if (haveTime) ulp_minute_of_day = minute;
+    ulp_clock_mode = clockMode();
+    ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
+    // The side items stay as they are until the next wake (hourly at least, FW-19).
+    composeSides();
+    copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_left), sideLeft);
+    copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_right), sideRight);
   }
-  ulp_band_enabled = bandEnabled() ? 1 : 0;
-  ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
-  // The side items stay as they are until the next wake (hourly at least, FW-19).
-  composeSides();
-  copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_left), sideLeft);
-  copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_right), sideRight);
   handBack();
 }
 

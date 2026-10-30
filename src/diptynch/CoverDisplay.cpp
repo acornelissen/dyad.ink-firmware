@@ -69,6 +69,25 @@ void showFrame(const std::string& path) {
   cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
 }
 
+bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+
+// The layout's whole picture: Clock (large) is drawn by cover_clock alone.
+void showLayout() {
+  if (clockPage()) {
+    cover_clock::drawNow();
+    lastRewriteTick = cover_clock::ticks();
+    return;
+  }
+  const std::string path = layoutFrame();
+  if (path.empty()) {
+    // No frame yet (no book opened since power-on): white, not the last layout.
+    coverDisplay.clear();
+    cover_clock::drawNow();
+    return;
+  }
+  showFrame(path);
+}
+
 uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
 uint8_t burstOut[sharp_lcd::burstBytes(LINES_PER_BURST)];
 
@@ -170,24 +189,28 @@ void showBook(const Epub& epub) {
   const std::string book = cover_art::framePath(epub, cover_frame::Fit::Fill);
   if (!store(bookFramePath, sizeof(bookFramePath), book)) return;
   lastFrameMagic = FRAME_MAGIC;
-  showFrame(layoutFrame());
+  showLayout();
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
 }
 
 void loop() {
+  // The layout and the band's items: a change can start the ULP clock, or add
+  // or remove the band (the clock and progress items are its only content
+  // besides the battery).
   static int applied = -1;
-  if (applied == SETTINGS.coverLayout) return;
+  const int wanted = SETTINGS.coverLayout << 3 | (SETTINGS.coverShowClock ? 4 : 0) |
+                     (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
+  if (applied == wanted) return;
   const bool first = applied < 0;
-  applied = SETTINGS.coverLayout;
+  applied = wanted;
+  // cover_clock::begin() drew the large clock's page at boot.
+  if (first && clockPage()) lastRewriteTick = cover_clock::ticks();
   if (first || !coverDisplay.ready()) return;
-  // The layout changed in settings: redraw now, and start the ULP clock if the
-  // new layout has one.
   cover_clock::begin();
-  showFrame(layoutFrame());
+  showLayout();
 }
 
 void timerWakeMaintenance() {
-  if (lastFrameMagic != FRAME_MAGIC) return;
   // Count in the ULP's minute ticks; no RTC read needed to decide.
   if (cover_clock::ulpStarted() && cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
   halClock.begin();
@@ -196,12 +219,15 @@ void timerWakeMaintenance() {
   // the settings, the book's progress from the app state.
   SETTINGS.loadFromFile();
   APP_STATE.loadFromFile();
-  SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
-  if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-      coverDisplay.writeFrameFile(lastFramePath)) {
-    lastRewriteTick = cover_clock::ticks();
-    cover_clock::drawNow();
-    LOG_INF("LCD", "Hourly cover rewrite");
+  if (clockPage() || lastFrameMagic == FRAME_MAGIC) {
+    SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
+    // begin() draws the large clock's whole page, or the band before the frame.
+    if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
+        (clockPage() || coverDisplay.writeFrameFile(lastFramePath))) {
+      lastRewriteTick = cover_clock::ticks();
+      if (!clockPage()) cover_clock::drawNow();
+      LOG_INF("LCD", "Hourly cover rewrite");
+    }
   }
   Storage.prepareForDeepSleep();
 }

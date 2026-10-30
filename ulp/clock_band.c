@@ -7,6 +7,10 @@
 #define CLOCK_GLYPH_TOP ((CLOCK_BAND_ROWS - CLOCK_GLYPH_ROWS) / 2)
 #define CLOCK_SIDE_TOP ((CLOCK_BAND_ROWS - CLOCK_SIDE_ROWS) / 2)
 
+// clock_band.h sizes the large digits without the atlas; they must agree.
+typedef char clock_large_rows_match[CLOCK_LARGE_DIGIT_ROWS == CLOCK_LARGE_SCALE * CLOCK_GLYPH_ROWS ? 1 : -1];
+typedef char clock_large_bytes_match[CLOCK_LARGE_DIGIT_BYTES == CLOCK_LARGE_SCALE * CLOCK_DIGIT_BYTES ? 1 : -1];
+
 void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]) {
   if (minuteOfDay >= 1440) minuteOfDay = 0;
   int hour = minuteOfDay / 60;
@@ -45,6 +49,25 @@ void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t*
       for (int b = 0; b < bytes; ++b) out[at + b] = src[b];  // ink is white on the black band
     }
     at += bytes;
+  }
+}
+
+void clock_large_line(int8_t first, int8_t second, int row, uint8_t out[CLOCK_LCD_ROW_BYTES]) {
+  for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) out[b] = 0xFF;  // white page
+  if (row < 0 || row >= CLOCK_LARGE_DIGIT_ROWS) return;
+  const int glyphRow = row / CLOCK_LARGE_SCALE;
+  const int8_t cells[2] = {first, second};
+  for (int cell = 0; cell < 2; ++cell) {
+    if (cells[cell] < 0 || cells[cell] > 9) continue;
+    const uint8_t* src = &clock_digit_glyphs[cells[cell]][glyphRow * CLOCK_DIGIT_BYTES];
+    uint8_t* to = &out[CLOCK_LARGE_LEFT + cell * CLOCK_LARGE_DIGIT_BYTES];
+    for (int b = 0; b < CLOCK_DIGIT_BYTES; ++b) {
+      uint32_t wide = 0;  // each source pixel three wide, MSB first
+      for (int bit = 7; bit >= 0; --bit) wide = (wide << 3) | (((src[b] >> bit) & 1) ? 7u : 0u);
+      to[3 * b] = (uint8_t)~(wide >> 16);  // ink is black on the white page
+      to[3 * b + 1] = (uint8_t)~(wide >> 8);
+      to[3 * b + 2] = (uint8_t)~wide;
+    }
   }
 }
 

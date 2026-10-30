@@ -280,10 +280,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_LAYOUT_COVER_CLOCK = 0,
     COVER_LAYOUT_COVER_ONLY = 1,
     COVER_LAYOUT_CUSTOM = 2,
+    COVER_LAYOUT_CLOCK_LARGE = 3,
     COVER_LAYOUT_COUNT
   };
   uint8_t coverLayout = COVER_LAYOUT_COVER_CLOCK;
-  // FW-05: the clock band's side items (1 = shown).
+  // FW-05: the clock band's items (1 = shown). Clock (large) always shows the time.
+  uint8_t coverShowClock = 1;
   uint8_t coverShowProgress = 1;
   uint8_t coverShowBattery = 1;
   uint8_t coverShowCharging = 1;

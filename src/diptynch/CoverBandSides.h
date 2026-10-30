@@ -60,4 +60,15 @@ inline void battery(const int percent, const bool charging, uint8_t out[IMAGE_BY
   detail::draw(percent, charging, true, out);
 }
 
+// Clock (large): row `y` of the strip under the digits, a white line with the
+// items in black ink at the digit block's edges. Either image may be null.
+inline void largeStripLine(const uint8_t* left, const uint8_t* right, const int y, uint8_t out[CLOCK_LCD_ROW_BYTES]) {
+  memset(out, 0xFF, CLOCK_LCD_ROW_BYTES);
+  constexpr int rightAt = CLOCK_LARGE_LEFT + 2 * CLOCK_LARGE_DIGIT_BYTES - CLOCK_SIDE_BYTES;
+  for (int b = 0; b < CLOCK_SIDE_BYTES; ++b) {
+    if (left) out[CLOCK_LARGE_LEFT + b] = static_cast<uint8_t>(~left[y * CLOCK_SIDE_BYTES + b]);
+    if (right) out[rightAt + b] = static_cast<uint8_t>(~right[y * CLOCK_SIDE_BYTES + b]);
+  }
+}
+
 }  // namespace cover_band_sides

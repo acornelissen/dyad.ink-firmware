@@ -1,6 +1,8 @@
 // Diptynch cover display clock band (FW-07), the code the ULP runs.
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+
 #include "../../ulp/clock_atlas.h"
 #include "../../ulp/clock_band.h"
 #include "diptynch/SharpLcd.h"
@@ -73,6 +75,45 @@ TEST(ClockBand, DigitsAreWhiteInkCentredInTheBand) {
     for (int x = 0; x < 336; ++x) whites += white(line, x);
   }
   EXPECT_GT(whites, 0);
+}
+
+TEST(ClockLarge, BlockIsCentredAndClearOfTheEdges) {
+  EXPECT_EQ(CLOCK_LARGE_DIGIT_ROWS, CLOCK_LARGE_SCALE * CLOCK_GLYPH_ROWS);
+  EXPECT_EQ(CLOCK_LARGE_DIGIT_BYTES, CLOCK_LARGE_SCALE * CLOCK_DIGIT_BYTES);
+  const int bottom = CLOCK_LARGE_STRIP_ROW + CLOCK_SIDE_ROWS;
+  EXPECT_GT(CLOCK_LARGE_HOURS_ROW, 0);
+  EXPECT_LE(bottom, CLOCK_LCD_HEIGHT);
+  EXPECT_LE(std::abs(CLOCK_LARGE_HOURS_ROW - (CLOCK_LCD_HEIGHT - bottom)), 1);
+  EXPECT_GE(CLOCK_LARGE_MINUTES_ROW, CLOCK_LARGE_HOURS_ROW + CLOCK_LARGE_DIGIT_ROWS);
+  EXPECT_EQ(CLOCK_LARGE_LEFT * 2 + 2 * CLOCK_LARGE_DIGIT_BYTES, CLOCK_LCD_ROW_BYTES);
+}
+
+TEST(ClockLarge, DigitsAreTheAtlasAtThreeTimesInBlackInk) {
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  for (int row = 0; row < CLOCK_LARGE_DIGIT_ROWS; ++row) {
+    clock_large_line(4, 7, row, line);
+    const uint8_t* src4 = &clock_digit_glyphs[4][(row / 3) * CLOCK_DIGIT_BYTES];
+    const uint8_t* src7 = &clock_digit_glyphs[7][(row / 3) * CLOCK_DIGIT_BYTES];
+    for (int x = 0; x < 336; ++x) {
+      const int dx = x - CLOCK_LARGE_LEFT * 8;
+      bool ink = false;
+      if (dx >= 0 && dx < 2 * CLOCK_LARGE_DIGIT_BYTES * 8) {
+        const uint8_t* src = dx < CLOCK_LARGE_DIGIT_BYTES * 8 ? src4 : src7;
+        const int sx = (dx % (CLOCK_LARGE_DIGIT_BYTES * 8)) / 3;
+        ink = (src[sx / 8] >> (7 - sx % 8)) & 1;
+      }
+      ASSERT_EQ(white(line, x), !ink) << "row " << row << " x " << x;
+    }
+  }
+}
+
+TEST(ClockLarge, BlankCellIsWhite) {
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  clock_large_line(CLOCK_GLYPH_BLANK, 8, CLOCK_LARGE_DIGIT_ROWS / 2, line);  // 12-hour " 8"
+  for (int b = 0; b < CLOCK_LARGE_LEFT + CLOCK_LARGE_DIGIT_BYTES; ++b) EXPECT_EQ(line[b], 0xFF) << b;
+  bool someInk = false;
+  for (int b = CLOCK_LARGE_LEFT + CLOCK_LARGE_DIGIT_BYTES; b < CLOCK_LCD_ROW_BYTES; ++b) someInk |= line[b] != 0xFF;
+  EXPECT_TRUE(someInk);
 }
 
 TEST(ClockBand, HeaderMatchesTheSharpEncoder) {

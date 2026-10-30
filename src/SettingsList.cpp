@@ -382,11 +382,14 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          StrId::STR_CUSTOMISE_STATUS_BAR)
            .withHelp(StrId::STR_HELP_CLOCK_FORMAT));
 #if FREEINK_DEVICE_DIPTYNCH
-  emit(SettingInfo::Enum(
-           StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
-           {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM},
-           "coverLayout", StrId::STR_CAT_DISPLAY)
+  emit(SettingInfo::Enum(StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
+                         {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY,
+                          StrId::STR_COVER_LAYOUT_CUSTOM, StrId::STR_COVER_LAYOUT_CLOCK_LARGE},
+                         "coverLayout", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_LAYOUT));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CLOCK, &CrossPointSettings::coverShowClock, "coverShowClock",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_SHOW_CLOCK));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_PROGRESS, &CrossPointSettings::coverShowProgress, "coverShowProgress",
                            StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_SHOW_PROGRESS));

@@ -17,9 +17,9 @@
 volatile uint32_t tick_count = 0;
 volatile uint32_t minute_of_day = 0;  // local time; the main core sets it before sleeping
 volatile uint32_t twelve_hour = 0;
-volatile uint32_t band_enabled = 0;   // the cover display layout shows the clock band
-volatile uint32_t main_owns_bus = 1;  // the main core is awake and owns the SPI pins
-volatile uint32_t drawing = 0;        // this program is driving the display
+volatile uint32_t clock_mode = CLOCK_MODE_OFF;  // what the cover display layout has the ULP redraw
+volatile uint32_t main_owns_bus = 1;            // the main core is awake and owns the SPI pins
+volatile uint32_t drawing = 0;                  // this program is driving the display
 // FW-05: the band's side items as the main core last composed them.
 // Words, so the main core fills them with 32-bit writes; read here as bytes.
 #define SIDE_WORDS ((CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES + 3) / 4)
@@ -42,29 +42,59 @@ static void send_byte(uint8_t byte) {
   }
 }
 
-// One multi-line update burst over the band (LD-29205C figure 6-7).
-static void draw_band(void) {
-  int8_t glyphs[5];
-  uint8_t header[2];
-  uint8_t line[CLOCK_LCD_ROW_BYTES];
-  clock_band_glyphs((uint16_t)minute_of_day, (int)twelve_hour, glyphs);
+static void begin_burst(void) {
   take_pin(LCD_SCLK);
   take_pin(LCD_MOSI);
   take_pin(LCD_SCS);
   ulp_riscv_gpio_output_level(LCD_SCS, 1);
   ulp_riscv_delay_us(3);  // tsSCS
-  for (int row = 0; row < CLOCK_BAND_ROWS; ++row) {
-    clock_band_header(CLOCK_BAND_FIRST_ROW + row, row == 0, header);
-    send_byte(header[0]);
-    send_byte(header[1]);
-    clock_band_line(glyphs, (const uint8_t*)side_left, (const uint8_t*)side_right, row, line);
-    for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) send_byte(line[b]);
-  }
+}
+
+static void send_line(int row, int first, const uint8_t line[CLOCK_LCD_ROW_BYTES]) {
+  uint8_t header[2];
+  clock_band_header(row, first, header);
+  send_byte(header[0]);
+  send_byte(header[1]);
+  for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) send_byte(line[b]);
+}
+
+static void end_burst(void) {
   send_byte(0x00);  // 16 dummy clocks after the last line
   send_byte(0x00);
   ulp_riscv_delay_us(1);  // thSCS
   ulp_riscv_gpio_output_level(LCD_SCS, 0);
   ulp_riscv_gpio_output_level(LCD_MOSI, 0);  // idle low, as the panel asks
+}
+
+// One multi-line update burst over the band (LD-29205C figure 6-7).
+static void draw_band(const int8_t glyphs[5]) {
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  begin_burst();
+  for (int row = 0; row < CLOCK_BAND_ROWS; ++row) {
+    clock_band_line(glyphs, (const uint8_t*)side_left, (const uint8_t*)side_right, row, line);
+    send_line(CLOCK_BAND_FIRST_ROW + row, row == 0, line);
+  }
+  end_burst();
+}
+
+// Clock (large): the minutes every minute, the hours only when they change.
+static void draw_large(const int8_t glyphs[5]) {
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  begin_burst();
+  int first = 1;
+  if (minute_of_day % 60 == 0) {
+    for (int row = 0; row < CLOCK_LARGE_DIGIT_ROWS; ++row) {
+      clock_large_line(glyphs[0], glyphs[1], row, line);
+      send_line(CLOCK_LARGE_HOURS_ROW + row, first, line);
+      first = 0;
+    }
+  }
+  for (int row = 0; row < CLOCK_LARGE_DIGIT_ROWS; ++row) {
+    clock_large_line(glyphs[3], glyphs[4], row, line);
+    send_line(CLOCK_LARGE_MINUTES_ROW + row, first, line);
+    first = 0;
+  }
+  end_burst();
 }
 
 int main(void) {
@@ -73,7 +103,15 @@ int main(void) {
   // Flag first, then check: the main core sets main_owns_bus and then waits for
   // drawing to clear, so the two never drive the pins together.
   drawing = 1;
-  if (!main_owns_bus && band_enabled) draw_band();
+  if (!main_owns_bus && clock_mode != CLOCK_MODE_OFF) {
+    int8_t glyphs[5];
+    clock_band_glyphs((uint16_t)minute_of_day, (int)twelve_hour, glyphs);
+    if (clock_mode == CLOCK_MODE_LARGE) {
+      draw_large(glyphs);
+    } else {
+      draw_band(glyphs);
+    }
+  }
   drawing = 0;
   // The wake is level-triggered: outlast the 15.6 ms pulse so one minute is one
   // tick, as Espressif's GPIO example does, then re-arm.
