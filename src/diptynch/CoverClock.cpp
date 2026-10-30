@@ -62,10 +62,16 @@ uint8_t sideLeft[cover_band_sides::IMAGE_BYTES];
 uint8_t sideRight[cover_band_sides::IMAGE_BYTES];
 
 // FW-05: book progress and battery beside the time, as the settings ask.
+// The book's progress costs an epub metadata load from the SD card, so it is
+// read on full redraws and before sleep (refreshProgress), not every minute.
+int bookProgress = -1;
+bool sidesComposed = false;  // this boot, with the settings loaded: the ULP gets them
+
+void readProgress() { bookProgress = APP_STATE.openEpubPath.empty() ? -1 : loadBookProgress(APP_STATE.openEpubPath); }
+
 void composeSides() {
-  const int progress =
-      SETTINGS.coverShowProgress && !APP_STATE.openEpubPath.empty() ? loadBookProgress(APP_STATE.openEpubPath) : -1;
-  cover_band_sides::progress(progress, sideLeft);
+  sidesComposed = true;
+  cover_band_sides::progress(SETTINGS.coverShowProgress ? bookProgress : -1, sideLeft);
   int battery = -1;
   bool charging = false;
   if (SETTINGS.coverShowBattery) {
@@ -135,6 +141,7 @@ bool writeLarge(const int8_t glyphs[5], const int first, const int count) {
 void drawMinute(const uint16_t minuteOfDay, const bool full) {
   int8_t glyphs[5];
   clock_band_glyphs(minuteOfDay, SETTINGS.clockFormat == 1, glyphs);
+  if (full) readProgress();
   composeSides();
   bool ok = true;
   if (large()) {
@@ -232,6 +239,11 @@ void handBack() {
   coverDisplay.prepareForDeepSleep();
   esp_sleep_enable_timer_wakeup(60ULL * 60 * 1000 * 1000);
   if (!running) return;
+  // The side items stay as they are until the next wake (hourly at least, FW-19).
+  if (sidesComposed) {
+    copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_left), sideLeft);
+    copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_right), sideRight);
+  }
   panelSelectHold(true);  // the panels ignore the ULP's traffic on SCLK and MOSI
   ulp_main_owns_bus = 0;
 }
@@ -249,13 +261,12 @@ void releaseBus() {
     if (haveTime) ulp_minute_of_day = minute;
     ulp_clock_mode = clockMode();
     ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
-    // The side items stay as they are until the next wake (hourly at least, FW-19).
     composeSides();
-    copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_left), sideLeft);
-    copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_right), sideRight);
   }
   handBack();
 }
+
+void refreshProgress() { readProgress(); }
 
 uint32_t ticks() { return ulp_tick_count; }
 

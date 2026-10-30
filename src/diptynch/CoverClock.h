@@ -32,8 +32,12 @@ void releaseBus();
 
 // Before sleeping from an early wake (charger, timer, lid) that never loaded
 // the settings: arms the hourly wake, holds the panel selects high and hands
-// the bus back to the ULP, leaving what it draws as the last full boot set it.
+// the bus back to the ULP, with the side items if this boot drew them (the
+// hourly rewrite loads the settings) and its mode as the last full boot set it.
 void handBack();
+
+// Re-reads the open book's progress for the band and strip (SD card needed).
+void refreshProgress();
 
 // Whether the ULP clock has been running since an earlier boot (no I2C needed).
 bool ulpStarted();

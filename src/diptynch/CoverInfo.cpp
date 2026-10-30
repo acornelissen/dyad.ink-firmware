@@ -29,8 +29,7 @@ constexpr int TEXT_BOTTOM = CLOCK_BAND_FIRST_ROW;  // the band covers the rest
 constexpr int BAR_HEIGHT = 14;
 
 // Each line centred across the page, which is narrower than the renderer's screen.
-int drawLines(const int fontId, const std::string& text, const int maxLines, const EpdFontFamily::Style style,
-              int y) {
+int drawLines(const int fontId, const std::string& text, const int maxLines, const EpdFontFamily::Style style, int y) {
   const int lineHeight = renderer.getLineHeight(fontId);
   for (const auto& line : renderer.wrappedText(fontId, text.c_str(), TEXT_WIDTH, maxLines, style)) {
     const int width = renderer.getTextWidth(fontId, line.c_str(), style);

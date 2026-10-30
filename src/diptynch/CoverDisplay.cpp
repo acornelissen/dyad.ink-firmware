@@ -220,7 +220,8 @@ void loop() {
 }
 
 void beforeSleep() {
-  // Book info carries the progress, which only changes while awake.
+  // The progress only changes while awake; the band and Book info show it.
+  cover_clock::refreshProgress();
   if (coverDisplay.ready() && SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) showLayout();
 }
 

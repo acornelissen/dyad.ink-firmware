@@ -52,7 +52,7 @@ void showBook(const Epub& epub);
 void loop();
 
 // On the way to sleep, with the SD card still up and the reader closed:
-// redraws the layouts that show the book's progress.
+// re-reads the book's progress and redraws Book info, which shows it.
 void beforeSleep();
 
 // FW-19: a timer wake rewrites the last cover frame if it is due (the panel
