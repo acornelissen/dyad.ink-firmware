@@ -17,6 +17,7 @@
 #include "CoverArt.h"
 #include "CoverClock.h"
 #include "CrossPointSettings.h"
+#include "CrossPointState.h"
 #include "SharpLcd.h"
 
 HalCoverDisplay coverDisplay;
@@ -191,6 +192,10 @@ void timerWakeMaintenance() {
   if (cover_clock::ulpStarted() && cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
   halClock.begin();
   if (!Storage.begin()) return;
+  // This runs before setup() loads them: the layout and band items come from
+  // the settings, the book's progress from the app state.
+  SETTINGS.loadFromFile();
+  APP_STATE.loadFromFile();
   SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
   if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
       coverDisplay.writeFrameFile(lastFramePath)) {

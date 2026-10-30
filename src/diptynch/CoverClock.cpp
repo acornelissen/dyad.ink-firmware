@@ -101,6 +101,7 @@ void drawMinute(const uint16_t minuteOfDay) {
 }  // namespace
 
 void takeBus() {
+  running = ulpStarted();
   ulp_main_owns_bus = 1;
   // ulp_drawing is set before the ULP checks main_owns_bus, so once it reads 0
   // here the ULP will leave the pins alone. A band takes tens of milliseconds.
@@ -161,12 +162,21 @@ void drawNow() {
   }
 }
 
-void releaseBus() {
+void handBack() {
   // Every sleep path: keep the cover display on, and wake within the hour to
   // rewrite its frame (FW-19; the charger may ask for a sooner wake after this).
   coverDisplay.prepareForDeepSleep();
   esp_sleep_enable_timer_wakeup(60ULL * 60 * 1000 * 1000);
   if (!running) return;
+  panelSelectHold(true);  // the panels ignore the ULP's traffic on SCLK and MOSI
+  ulp_main_owns_bus = 0;
+}
+
+void releaseBus() {
+  if (!running) {
+    handBack();
+    return;
+  }
   // Local time for the ULP to count on from. If its minute pulse lands while
   // this runs, the RTC has moved on too: read again so the two agree.
   uint16_t minute = 0;
@@ -182,8 +192,7 @@ void releaseBus() {
   composeSides();
   copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_left), sideLeft);
   copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_right), sideRight);
-  panelSelectHold(true);  // the panels ignore the ULP's traffic on SCLK and MOSI
-  ulp_main_owns_bus = 0;
+  handBack();
 }
 
 uint32_t ticks() { return ulp_tick_count; }

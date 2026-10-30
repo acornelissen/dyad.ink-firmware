@@ -594,6 +594,9 @@ void setup() {
   BoardConfig::holdPowerRails();
 #if FREEINK_DEVICE_DIPTYNCH
   cover_clock::takeBus();
+  // Early wakes sleep again before the settings load; setupDisplayAndFonts()
+  // swaps in releaseBus once they have.
+  powerManager.setBeforeDeepSleep(cover_clock::handBack);
 #endif
 
 #ifdef ENABLE_SERIAL_LOG

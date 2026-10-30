@@ -26,9 +26,14 @@ void loop();
 // Redraws the band now (after the cover is rewritten under it).
 void drawNow();
 
-// On every deep-sleep path: syncs the ULP's time to local time, draws the band,
-// holds the panel selects high and hands the bus to the ULP.
+// Before sleeping from a full boot (settings loaded): syncs the ULP's time to
+// local time, draws the band, updates what the ULP draws, then hands back.
 void releaseBus();
+
+// Before sleeping from an early wake (charger, timer, lid) that never loaded
+// the settings: arms the hourly wake, holds the panel selects high and hands
+// the bus back to the ULP, leaving what it draws as the last full boot set it.
+void handBack();
 
 // Whether the ULP clock has been running since an earlier boot (no I2C needed).
 bool ulpStarted();
