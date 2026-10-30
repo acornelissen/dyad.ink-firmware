@@ -2175,7 +2175,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // B/W pass and text keeps its usual anti-aliasing.
   const bool imageGrayscale = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW;
 #if FREEINK_DEVICE_DIPTYNCH
-  // Spreads are B/W on both panels until panel B can run the grayscale passes.
+  // Spreads dither their images in the B/W pass on both panels; text gets each
+  // panel's grey pass in turn (renderSpreadGrayscale).
   const bool spreadBw = dual_panel::spreadActive(renderer);
 #else
   constexpr bool spreadBw = false;
@@ -2234,8 +2235,14 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     // Panel B's page is already in its framebuffer: refresh both together, on
     // the reader's usual HALF/FAST cadence.
     const bool cleanup = pagesUntilFullRefresh <= 1;
-    dual_panel::displayBoth(cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+    const auto mode = cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
     pagesUntilFullRefresh = cleanup ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
+    if (needsTextGrayscale && grayscale.stripUploads && grayscale.asyncBase) {
+      dual_panel::startBoth(mode);
+      renderSpreadGrayscale(*page, fontId, orientedMarginTop, orientedMarginLeft);
+    } else {
+      dual_panel::displayBoth(mode);
+    }
     LOG_DBG("ERS", "Spread render: prewarm=%lums bw_render=%lums display=%lums", tPrewarm - t0, tBwRender - tPrewarm,
             millis() - tBwRender);
     return;
@@ -2452,6 +2459,65 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
     }
   }
   dual_panel::copyFromPanelA();
+}
+
+void EpubReaderActivity::renderSpreadGrayscale(Page& left, const int fontId, const int orientedMarginTop,
+                                               const int orientedMarginLeft) {
+  constexpr int STRIP_ROWS = 80;
+  const int gh = renderer.getDisplayHeight();
+  const int gwBytes = renderer.getDisplayWidthBytes();
+  const size_t planeBytes = static_cast<size_t>(gwBytes) * gh;
+  // One pair of planes, used for panel A and then for panel B.
+  auto lsb = makeUniqueNoThrow<uint8_t[]>(planeBytes);
+  auto msb = lsb ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
+  if (!msb) {
+    LOG_ERR("ERS", "OOM: spread grey planes (2 x %u bytes); B/W this spread", static_cast<unsigned>(planeBytes));
+    renderer.cleanupGrayscaleWithFrameBuffer();
+    dual_panel::finishPanelB();
+    return;
+  }
+  auto renderPlanes = [&](Page& page) {
+    for (const bool lsbPlane : {true, false}) {
+      uint8_t* const buf = lsbPlane ? lsb.get() : msb.get();
+      renderer.setRenderMode(lsbPlane ? GfxRenderer::GRAYSCALE_LSB : GfxRenderer::GRAYSCALE_MSB);
+      for (int y = 0; y < gh; y += STRIP_ROWS) {
+        const int rows = std::min(STRIP_ROWS, gh - y);
+        renderer.beginStripTarget(buf + static_cast<size_t>(y) * gwBytes, y, rows);
+        renderer.clearScreen(0x00);
+        page.render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        renderer.endStripTarget();
+      }
+    }
+    renderer.setRenderMode(GfxRenderer::BW);
+  };
+
+  // Panel A's planes while both B/W bases refresh.
+  const auto t0 = millis();
+  renderPlanes(left);
+  renderer.waitRefreshComplete();
+  renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
+  renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
+  renderer.displayGrayBuffer();
+  renderer.cleanupGrayscaleWithFrameBuffer();
+  const auto tA = millis();
+
+  // Panel B's page again, in its own glyph prewarm: panel A's has served.
+  const int leftPage = section->currentPage;
+  std::unique_ptr<Page> right;
+  if (spread::hasRightPage(static_cast<uint16_t>(leftPage), section->pageCount))
+    right = section->loadPage(leftPage + 1);
+  if (!right) {
+    dual_panel::finishPanelB();
+    return;
+  }
+  {
+    auto scope = renderer.getFontCacheManager()->createPrewarmScope();
+    right->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);  // scan only: nothing is drawn
+    scope.endScanAndPrewarm();
+    renderPlanes(*right);
+  }
+  dual_panel::showGrayPlanes(lsb.get(), msb.get());
+  LOG_DBG("ERS", "Spread grey: panel A %lums, panel B %lums", tA - t0, millis() - tA);
 }
 #endif
 

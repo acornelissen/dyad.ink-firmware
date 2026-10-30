@@ -221,6 +221,10 @@ class EpubReaderActivity final : public ReaderActivity {
   // Draws the spread's right page with this renderer and copies it to panel B
   // (FW-02); panel B stays blank when the chapter ends on the left page.
   void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);
+  // Text anti-aliasing on both panels of a spread whose B/W refreshes
+  // dual_panel::startBoth() began: panel A's grey pass, then panel B's, its
+  // planes drawn by this renderer into the same buffers (dip-7cg.11).
+  void renderSpreadGrayscale(Page& left, int fontId, int orientedMarginTop, int orientedMarginLeft);
   bool coverDisplayShown = false;
 #endif
   void applyOrientation(uint8_t orientation);

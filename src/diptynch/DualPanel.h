@@ -27,6 +27,19 @@ bool present();
 // framebuffers must be drawn first and left alone until this returns.
 void displayBoth(HalDisplay::RefreshMode mode);
 
+// Starts both refreshes and returns while they run, for a grey pass on each
+// panel next (dip-7cg.11). Panel A's is finished by its own grey pass; panel
+// B's by showGrayPlanes() or finishPanelB().
+void startBoth(HalDisplay::RefreshMode mode);
+
+// Panel B's grey pass over the B/W base startBoth() began: waits it out,
+// sends the planes (drawn by panel A's renderer, which holds the fonts),
+// shows them and reseeds the differential baseline.
+void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb);
+
+// Ends panel B's startBoth() refresh with no grey pass.
+void finishPanelB();
+
 // Whether the reader shows spreads (FW-02): panel B is there and the reader is
 // in portrait, the panels' native page shape.
 bool spreadActive(const GfxRenderer& renderer);

@@ -69,6 +69,26 @@ void displayBoth(const HalDisplay::RefreshMode mode) {
   rendererB.cleanupGrayscaleWithFrameBuffer();
 }
 
+void startBoth(const HalDisplay::RefreshMode mode) {
+  settle();
+  renderer.displayBufferAsync(mode);
+  if (panelBPresent) rendererB.displayBufferAsync(mode);
+}
+
+void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
+  if (!panelBPresent) return;
+  rendererB.waitRefreshComplete();
+  const int rows = rendererB.getDisplayHeight();
+  rendererB.writeGrayscalePlaneStrip(true, lsb, 0, rows);
+  rendererB.writeGrayscalePlaneStrip(false, msb, 0, rows);
+  rendererB.displayGrayBuffer();
+  rendererB.cleanupGrayscaleWithFrameBuffer();
+}
+
+void finishPanelB() {
+  if (panelBPresent) rendererB.cleanupGrayscaleWithFrameBuffer();  // waits, reseeds its baseline
+}
+
 bool spreadActive(const GfxRenderer& r) { return panelBPresent && r.getOrientation() == GfxRenderer::Portrait; }
 
 void copyFromPanelA() {
