@@ -51,6 +51,10 @@ void showBook(const Epub& epub);
 // While awake: applies a cover display layout changed in settings (FW-04).
 void loop();
 
+// On the way to sleep, with the SD card still up and the reader closed:
+// redraws the layouts that show the book's progress.
+void beforeSleep();
+
 // FW-19: a timer wake rewrites the last cover frame if it is due (the panel
 // asks for static images to be rewritten within 2 hours; this keeps it under
 // one), with the clock band over it, before the board sleeps again. Brings up

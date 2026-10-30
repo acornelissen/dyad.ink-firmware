@@ -43,7 +43,9 @@ bool large() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_C
 // any of its items is switched on.
 bool bandShown() {
   const uint8_t layout = SETTINGS.coverLayout;
-  if (layout != CrossPointSettings::COVER_LAYOUT_COVER_CLOCK) return false;
+  if (layout != CrossPointSettings::COVER_LAYOUT_COVER_CLOCK && layout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
+    return false;
+  }
   return SETTINGS.coverShowClock || SETTINGS.coverShowProgress || SETTINGS.coverShowBattery;
 }
 

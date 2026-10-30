@@ -500,6 +500,9 @@ void enterDeepSleep(bool fromTimeout = false) {
   }
 #endif
   activityManager.goToSleep(fromTimeout);
+#if FREEINK_DEVICE_DIPTYNCH
+  cover_display::beforeSleep();  // after the reader has saved its progress
+#endif
 
   if (isQuickResumeSleep) {
     saveSleepFrameBuffer();

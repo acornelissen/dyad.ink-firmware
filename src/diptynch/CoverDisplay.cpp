@@ -16,6 +16,7 @@
 
 #include "CoverArt.h"
 #include "CoverClock.h"
+#include "CoverInfo.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "SharpLcd.h"
@@ -37,6 +38,7 @@ const auto DISP = static_cast<gpio_num_t>(BoardConfig::DIPTYNCH_LCD_DISP);
 constexpr uint32_t FRAME_MAGIC = 0x4652414D;  // 'FRAM'
 RTC_NOINIT_ATTR uint32_t lastFrameMagic;
 RTC_NOINIT_ATTR char lastFramePath[128];
+RTC_NOINIT_ATTR uint32_t bookFrameMagic;
 RTC_NOINIT_ATTR char bookFramePath[128];   // the open book's own cover, kept across layout changes
 RTC_NOINIT_ATTR uint32_t lastRewriteTick;  // cover_clock::ticks() at the last write
 constexpr uint32_t REWRITE_MINUTES = 55;
@@ -53,14 +55,18 @@ void rememberFrame(const std::string& path) {
   lastRewriteTick = cover_clock::ticks();
 }
 
-// The frame the layout asks for: /cover.bmp for the custom layout (falling
-// back to the book), the book's cover otherwise. Empty when there is neither.
+// The frame the layout asks for: the book info page, /cover.bmp for the
+// custom layout (falling back to the book), the book's cover otherwise. Empty
+// when there is none.
 std::string layoutFrame() {
-  std::string custom;
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(custom)) {
-    return custom;
+  std::string frame;
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
+    return cover_info::buildFrame(frame) ? frame : std::string();
   }
-  return lastFrameMagic == FRAME_MAGIC ? std::string(bookFramePath) : std::string();
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
+    return frame;
+  }
+  return bookFrameMagic == FRAME_MAGIC ? std::string(bookFramePath) : std::string();
 }
 
 void showFrame(const std::string& path) {
@@ -185,10 +191,13 @@ namespace cover_display {
 void showBook(const Epub& epub) {
   if (!coverDisplay.ready()) return;
   const unsigned long start = millis();
-  if (!cover_art::ensureFrame(epub, cover_frame::Fit::Fill)) return;
-  const std::string book = cover_art::framePath(epub, cover_frame::Fit::Fill);
-  if (!store(bookFramePath, sizeof(bookFramePath), book)) return;
-  lastFrameMagic = FRAME_MAGIC;
+  // The cover is kept for the cover layouts even while another is chosen.
+  const bool haveCover =
+      cover_art::ensureFrame(epub, cover_frame::Fit::Fill) &&
+      store(bookFramePath, sizeof(bookFramePath), cover_art::framePath(epub, cover_frame::Fit::Fill));
+  bookFrameMagic = haveCover ? FRAME_MAGIC : 0;
+  // A book without a cover leaves the cover layouts as they were.
+  if (!haveCover && SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO && !clockPage()) return;
   showLayout();
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
 }
@@ -208,6 +217,11 @@ void loop() {
   if (first || !coverDisplay.ready()) return;
   cover_clock::begin();
   showLayout();
+}
+
+void beforeSleep() {
+  // Book info carries the progress, which only changes while awake.
+  if (coverDisplay.ready() && SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) showLayout();
 }
 
 void timerWakeMaintenance() {

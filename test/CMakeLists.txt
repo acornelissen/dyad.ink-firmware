@@ -111,6 +111,7 @@ add_subdirectory(diptynch_chord)
 add_subdirectory(diptynch_sharp_lcd)
 add_subdirectory(diptynch_clock_band)
 add_subdirectory(diptynch_band_sides)
+add_subdirectory(diptynch_cover_info)
 add_subdirectory(diptynch_battery_policy)
 
 add_test(NAME selection_buttons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_selection_buttons.py)
