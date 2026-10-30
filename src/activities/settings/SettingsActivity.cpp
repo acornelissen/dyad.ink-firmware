@@ -64,6 +64,11 @@ bool showOnDevice(const SettingInfo& setting) {
       SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::FOOTNOTES) {
     return false;
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  // No power key: the lid wakes the board, and Sleep is in the quick panel (MENU + SELECT).
+  if (setting.key && strcmp(setting.key, "shortPwrBtn") == 0) return false;
+  if (setting.valuePtr == &CrossPointSettings::pwrBtnFootnoteBack) return false;
+#endif
   return true;
 }
 
