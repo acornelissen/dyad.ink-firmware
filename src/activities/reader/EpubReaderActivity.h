@@ -224,7 +224,12 @@ class EpubReaderActivity final : public ReaderActivity {
   // Text anti-aliasing on both panels of a spread whose B/W refreshes
   // dual_panel::startBoth() began: panel A's grey pass, then panel B's, its
   // planes drawn by this renderer into the same buffers (dip-7cg.11).
-  void renderSpreadGrayscale(Page& left, int fontId, int orientedMarginTop, int orientedMarginLeft);
+  void renderSpreadGrayscale(Page& left, bool textAntiAliasing, bool imagesInGrey, int fontId, int orientedMarginTop,
+                             int orientedMarginLeft);
+  // Spread images get the grey pass, as on a single page, when the panels can
+  // run it; otherwise both panels dither them in the B/W pass.
+  bool spreadImagesInGrey() const;
+  bool spreadRightHasImages = false;  // the last renderSpreadRightPage() page
   bool coverDisplayShown = false;
 #endif
   void applyOrientation(uint8_t orientation);

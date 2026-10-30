@@ -2175,17 +2175,19 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // B/W pass and text keeps its usual anti-aliasing.
   const bool imageGrayscale = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW;
 #if FREEINK_DEVICE_DIPTYNCH
-  // Spreads dither their images in the B/W pass on both panels; text gets each
-  // panel's grey pass in turn (renderSpreadGrayscale).
+  // Spreads run each panel's grey pass in turn (renderSpreadGrayscale); where
+  // the panels cannot, their images dither in the B/W pass.
   const bool spreadBw = dual_panel::spreadActive(renderer);
+  const bool spreadDithers = spreadBw && !spreadImagesInGrey();
 #else
   constexpr bool spreadBw = false;
+  constexpr bool spreadDithers = false;
 #endif
   struct DitherScope {
     GfxRenderer& renderer;
     ~DitherScope() { renderer.setDitherImagesInBw(false); }
   } ditherScope{renderer};
-  renderer.setDitherImagesInBw(!imageGrayscale || spreadBw);
+  renderer.setDitherImagesInBw(!imageGrayscale || spreadDithers);
   const bool pageHasImages = imageGrayscale && page->hasImages();
   const bool pageHasImagesNeedingDecode = pageHasImages && page->hasImagesNeedingDecode();
   const bool manualRefreshPending = forcedRefreshPending;
@@ -2237,9 +2239,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     const bool cleanup = pagesUntilFullRefresh <= 1;
     const auto mode = cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
     pagesUntilFullRefresh = cleanup ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
-    if (needsTextGrayscale && grayscale.stripUploads && grayscale.asyncBase) {
+    const bool spreadImages = !spreadDithers && (pageHasImages || (imageGrayscale && spreadRightHasImages));
+    // As on a single page, a grey image leaves ghosting the next turn cleans up.
+    if (spreadImages) pagesUntilFullRefresh = 1;
+    if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {
       dual_panel::startBoth(mode);
-      renderSpreadGrayscale(*page, fontId, orientedMarginTop, orientedMarginLeft);
+      renderSpreadGrayscale(*page, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId, orientedMarginTop,
+                            orientedMarginLeft);
     } else {
       dual_panel::displayBoth(mode);
     }
@@ -2438,12 +2444,14 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, const int orientedMarginLeft) {
   const int left = section->currentPage;
   renderer.clearScreen();
+  spreadRightHasImages = false;
   if (spread::hasRightPage(static_cast<uint16_t>(left), section->pageCount)) {
     if (auto page = section->loadPage(left + 1)) {
       const int fontId = SETTINGS.getReaderFontId();
       // The status bar reads the section's current page: show panel B's own.
       section->currentPage = left + 1;
-      renderer.setDitherImagesInBw(true);
+      spreadRightHasImages = page->hasImages();
+      renderer.setDitherImagesInBw(!spreadImagesInGrey());
       {
         auto scope = renderer.getFontCacheManager()->createPrewarmScope();
         page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
@@ -2461,8 +2469,17 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   dual_panel::copyFromPanelA();
 }
 
-void EpubReaderActivity::renderSpreadGrayscale(Page& left, const int fontId, const int orientedMarginTop,
+bool EpubReaderActivity::spreadImagesInGrey() const {
+  if (SETTINGS.imageRendering == CrossPointSettings::IMAGES_DISPLAY_BW) return false;
+  const auto caps = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay);
+  return caps.stripUploads && caps.asyncBase;
+}
+
+void EpubReaderActivity::renderSpreadGrayscale(Page& left, const bool textAntiAliasing, const bool imagesInGrey,
+                                               const int fontId, const int orientedMarginTop,
                                                const int orientedMarginLeft) {
+  // A panel whose page has no grey to show skips its grey waveform.
+  const auto needsGrey = [&](const Page& page) { return textAntiAliasing || (imagesInGrey && page.hasImages()); };
   constexpr int STRIP_ROWS = 80;
   const int gh = renderer.getDisplayHeight();
   const int gwBytes = renderer.getDisplayWidthBytes();
@@ -2484,7 +2501,12 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const int fontId, con
         const int rows = std::min(STRIP_ROWS, gh - y);
         renderer.beginStripTarget(buf + static_cast<size_t>(y) * gwBytes, y, rows);
         renderer.clearScreen(0x00);
-        page.render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        // Without text anti-aliasing only the images carry grey, as on a single page.
+        if (textAntiAliasing) {
+          page.render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        } else {
+          page.renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        }
         renderer.endStripTarget();
       }
     }
@@ -2493,11 +2515,13 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const int fontId, con
 
   // Panel A's planes while both B/W bases refresh.
   const auto t0 = millis();
-  renderPlanes(left);
-  renderer.waitRefreshComplete();
-  renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
-  renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
-  renderer.displayGrayBuffer();
+  if (needsGrey(left)) {
+    renderPlanes(left);
+    renderer.waitRefreshComplete();
+    renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
+    renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
+    renderer.displayGrayBuffer();
+  }
   renderer.cleanupGrayscaleWithFrameBuffer();
   const auto tA = millis();
 
@@ -2506,7 +2530,7 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const int fontId, con
   std::unique_ptr<Page> right;
   if (spread::hasRightPage(static_cast<uint16_t>(leftPage), section->pageCount))
     right = section->loadPage(leftPage + 1);
-  if (!right) {
+  if (!right || !needsGrey(*right)) {
     dual_panel::finishPanelB();
     return;
   }
