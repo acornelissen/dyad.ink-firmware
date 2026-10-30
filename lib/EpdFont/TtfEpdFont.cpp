@@ -383,7 +383,7 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
   // presentation codepoints (whose glyphs commonly have no cmap entry at all).
   freeink::font::FtFont::GlyphId gid = f.ft->glyphId(cp);
   if (gid == 0 && cp >= 0xFB00u && cp <= 0xFB04u) gid = f.ligGid[cp - 0xFB00u];
-  if (gid == 0) return nullptr;
+  if (gid == 0 && cp != REPLACEMENT_GLYPH) return nullptr;
 
   const size_t faceIdx = static_cast<size_t>(&f - faces_);
   FaceLock lock(master_ ? master_ : this, faceIdx);
