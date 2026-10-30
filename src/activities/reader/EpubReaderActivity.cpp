@@ -62,6 +62,7 @@
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
+#include "util/PageTurn.h"
 #include "util/ScreenshotUtil.h"
 
 #if FREEINK_DEVICE_DIPTYNCH
@@ -1496,7 +1497,8 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
   }
 #endif
   if (isForwardTurn) {
-    if (section->currentPage < section->pageCount - 1 || section->isBuilding()) {
+    if (page_turn::forwardStaysInSection(section->currentPage, section->pageCount,
+                                         section->isBuilding() || section->isPartial())) {
       section->currentPage++;
       lastPageTurnTime = millis();
       return true;
