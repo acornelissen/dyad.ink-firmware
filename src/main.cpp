@@ -558,6 +558,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   dual_panel::begin(seamless);
   coverDisplay.begin(halClock.oneHzClockOut());
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
+  cover_display::restoreLastBook();
   powerManager.setBeforeDeepSleep(cover_clock::releaseBus);
   if (!seamless) dual_panel::showBringUpPattern();
 #endif

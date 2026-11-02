@@ -19,6 +19,7 @@
 #include "CoverInfo.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "RecentBooksStore.h"
 #include "SharpLcd.h"
 
 HalCoverDisplay coverDisplay;
@@ -200,6 +201,20 @@ void showBook(const Epub& epub) {
   if (!haveCover && SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO && !clockPage()) return;
   showLayout();
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
+}
+
+void restoreLastBook() {
+  // Deep sleep and soft resets keep the book's frame path in RTC memory; a
+  // power-on loses it, though the frame file stays in the book's cache.
+  if (!coverDisplay.ready() || esp_reset_reason() != ESP_RST_POWERON) return;
+  bookFrameMagic = 0;
+  const auto& books = RECENT_BOOKS.getBooks();
+  if (books.empty()) return;
+  const std::string frame = cover_art::cachedFrame(books.front().path, cover_frame::Fit::Fill);
+  if (frame.empty() || !store(bookFramePath, sizeof(bookFramePath), frame)) return;
+  bookFrameMagic = FRAME_MAGIC;
+  if (!clockPage()) showLayout();
+  LOG_INF("LCD", "Last book's cover restored");
 }
 
 void loop() {

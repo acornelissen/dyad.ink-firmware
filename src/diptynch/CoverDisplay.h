@@ -48,6 +48,11 @@ namespace cover_display {
 // for a book (cover decode and dither), so callers run it when idle.
 void showBook(const Epub& epub);
 
+// After a power-on, shows the most recent book's cover from its cached frame,
+// so the display is not left blank until a book is opened. A no-op after deep
+// sleep or a soft reset, which keep the display's image.
+void restoreLastBook();
+
 // While awake: applies a cover display layout changed in settings (FW-04).
 void loop();
 

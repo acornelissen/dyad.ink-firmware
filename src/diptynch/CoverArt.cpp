@@ -64,6 +64,12 @@ bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
   return buildFrame(epub.getCoverBmpPath(false), path, fit);
 }
 
+std::string cachedFrame(const std::string& bookPath, const cover_frame::Fit fit) {
+  // Constructing an Epub only derives its cache path; nothing is read.
+  const std::string path = framePath(Epub(bookPath, "/.crosspoint"), fit);
+  return frameCached(path) ? path : std::string();
+}
+
 bool ensureCustomFrame(std::string& outPath) {
   HalFile source;
   if (!Storage.openFileForRead("COV", CUSTOM_BMP, source)) return false;
