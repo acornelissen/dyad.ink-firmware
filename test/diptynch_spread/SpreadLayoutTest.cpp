@@ -287,3 +287,16 @@ TEST(SpreadLayout, IdleCleanupCleansPanelAWhenItMust) {
   EXPECT_TRUE(c.cleanB);
   EXPECT_EQ(c.skippedA, 0);
 }
+
+// dip-q1f.5: with the companion on panel B, a turn refreshes panel A alone.
+TEST(SpreadLayout, CompanionStaysOnPanelBAcrossTurns) {
+  const spread::Shown before{4, spread::COMPANION};
+  const spread::Shown after{5, spread::COMPANION};
+  EXPECT_EQ(refresh(before, after), spread::PANEL_A);
+  Render other;
+  other.bUntouched = false;  // something else drew on panel B
+  EXPECT_EQ(refresh(before, after, other), spread::BOTH);
+  Render chapter;
+  chapter.sameLayout = false;  // a new chapter: the map changes
+  EXPECT_EQ(refresh(before, (spread::Shown{0, spread::COMPANION}), chapter), spread::BOTH);
+}

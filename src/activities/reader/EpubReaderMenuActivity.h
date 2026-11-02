@@ -30,7 +30,8 @@ class EpubReaderMenuActivity final : public UiListActivity {
     GO_HOME,
     SYNC,
     DELETE_CACHE,
-    DICTIONARY
+    DICTIONARY,
+    COMPANION  // dip-q1f.5, Diptynch spreads
   };
 
   struct MenuItem {
@@ -57,7 +58,11 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // fixed-capacity array avoids any heap allocation for the row list. Labels
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
+#if FREEINK_DEVICE_DIPTYNCH
+  static constexpr size_t MAX_MENU_ITEMS = 20;  // with Companion panel (dip-q1f.5)
+#else
   static constexpr size_t MAX_MENU_ITEMS = 19;
+#endif
   freeink::ui::ListItem menuRowItems[MAX_MENU_ITEMS]{};
   void buildMenuRowItems();
 

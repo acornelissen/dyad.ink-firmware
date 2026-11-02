@@ -38,11 +38,12 @@ constexpr uint16_t buildTarget(const uint16_t left) { return static_cast<uint16_
 // panel: the one just read, while the other is being read. `page` is the
 // reading position. At a chapter's end the panel with no next page keeps the
 // page before rather than blanking; a chapter still opens on panel A.
-constexpr int NONE = -1;  // a blank panel
+constexpr int NONE = -1;       // a blank panel
+constexpr int COMPANION = -2;  // panel B shows the companion panel (dip-q1f.5)
 
 struct Shown {
   int a;  // page on panel A, or NONE
-  int b;  // page on panel B, or NONE
+  int b;  // page on panel B, NONE, or COMPANION
   constexpr bool operator==(const Shown& o) const { return a == o.a && b == o.b; }
 };
 

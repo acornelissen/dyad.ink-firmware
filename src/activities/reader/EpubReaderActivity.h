@@ -262,6 +262,12 @@ class EpubReaderActivity final : public ReaderActivity {
   bool spreadTurnPending = false;   // set by pageTurn(), taken by the next render
   bool spreadRenderIsTurn = false;  // this render follows a turn
   int pagesUntilFullRefreshB = 0;   // panel B's cleanup count; panel A's is pagesUntilFullRefresh
+  // dip-q1f.5: panel B shows the companion (chapter map, highlights) and the
+  // book is read one page at a time on panel A.
+  bool companionShown = false;
+  void drawCompanion() const;
+  // One page per turn: staggered turns, or the companion on panel B.
+  bool spreadOnePage() const;
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
   // this render (empty when not shown).
   reading_pace::Tracker paceTracker;

@@ -54,9 +54,11 @@
 #include "SilentRestart.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/TextSettingsActivity.h"
+#include "clippings/ClippingPreview.h"
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "diptynch/Companion.h"
 #include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
 #include "diptynch/PaceStore.h"
@@ -1267,6 +1269,14 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       openFootnoteSelect(true);
       break;
     }
+#if FREEINK_DEVICE_DIPTYNCH
+    case EpubReaderMenuActivity::MenuAction::COMPANION: {
+      // dip-q1f.5: panel B switches between the next page and the companion.
+      if (dual_panel::spreadActive(renderer)) companionShown = !companionShown;
+      requestUpdate();
+      break;
+    }
+#endif
     case EpubReaderMenuActivity::MenuAction::TEXT_SETTINGS: {
       startActivityForResult(std::make_unique<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry(),
                                                                     TextSettingsActivity::Tab::Family),
@@ -1519,7 +1529,7 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
   // turn one at a time (dip-q1f.1). Leaving it, the single-page branches below
   // do the chapter change from its edge page.
   if (dual_panel::spreadActive(renderer)) {
-    const bool staggered = SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED;
+    const bool staggered = spreadOnePage();
     const uint16_t page = static_cast<uint16_t>(std::max(0, section->currentPage));
     const uint16_t left = spread::leftPageOf(page);
     if (isForwardTurn ? spread::forwardStaysInSection(page, section->pageCount,
@@ -1992,7 +2002,7 @@ void EpubReaderActivity::renderBook() {
   spreadRenderIsTurn = spreadTurnPending;
   spreadTurnPending = false;
   if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
-    const bool staggered = SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED;
+    const bool staggered = spreadOnePage();
     // A resume, reposition or font change can land on a right-hand page.
     if (!staggered) section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
     const auto page = static_cast<uint16_t>(section->currentPage);
@@ -2007,7 +2017,8 @@ void EpubReaderActivity::renderBook() {
            static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered)) {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // the other panel keeps or blanks
     }
-    spreadPages = spread::shownPages(page, section->pageCount, staggered);
+    spreadPages = companionShown ? spread::Shown{page, spread::COMPANION}
+                                 : spread::shownPages(page, section->pageCount, staggered);
     // dip-q1f.10: the pages from the reading position to the chapter's end.
     spreadTimeLeft.clear();
     if (SETTINGS.statusBarTimeLeft) {
@@ -2345,8 +2356,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       LOG_DBG("ERS", "Spread render: no panel changed");
       return;
     }
-    const auto c = spread::cadence(panels, SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED,
-                                   pagesUntilFullRefresh, pagesUntilFullRefreshB, SETTINGS.getRefreshFrequency());
+    const auto c = spread::cadence(panels, spreadOnePage(), pagesUntilFullRefresh, pagesUntilFullRefreshB,
+                                   SETTINGS.getRefreshFrequency());
     pagesUntilFullRefresh = c.a;
     pagesUntilFullRefreshB = c.b;
     auto modeA = c.cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
@@ -2361,8 +2372,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     // dip-q1f.2: whole spreads with idle-panel cleanup give a due cleanup to
     // panel B, idle while panel A is read; staggered turns already clean only
     // the panel just finished.
-    if (SETTINGS.spreadTurns != CrossPointSettings::SPREAD_TURNS_STAGGERED &&
-        SETTINGS.spreadCleanup == CrossPointSettings::SPREAD_CLEANUP_IDLE) {
+    if (!spreadOnePage() && SETTINGS.spreadCleanup == CrossPointSettings::SPREAD_CLEANUP_IDLE) {
       const bool aMustClean =
           spread::panelAMustClean(spreadARendered, dual_panel::refreshCount(dual_panel::PANEL_A),
                                   spreadARefreshesAtRender, spreadCleanAPending, manualRefreshPending);
@@ -2385,7 +2395,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     spreadARefreshesAtRender = dual_panel::refreshCount(dual_panel::PANEL_A);
     // A panel left alone keeps the page and image it showed. Whole spreads
     // refresh both every time and need none of this.
-    if (SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED) recordSpreadShown(panels);
+    if (spreadOnePage()) recordSpreadShown(panels);
     LOG_DBG("ERS", "Spread render: panels=%u prewarm=%lums bw_render=%lums display=%lums", panels, tPrewarm - t0,
             tBwRender - tPrewarm, millis() - tBwRender);
     return;
@@ -2584,7 +2594,16 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   renderer.clearScreen();
   spreadRightHasImages = false;
   spreadRightVisibleOffset.reset();
-  if (right != spread::NONE) {
+  if (companionShown) {
+    // A turn leaves the companion as it is on panel B when nothing else has
+    // drawn there and the chapter is the same: keep its framebuffer and skip
+    // the redraw and its card reads.
+    const bool unchanged = spreadRenderIsTurn && spreadShown.valid && spreadShown.sectionSerial == sectionSerial &&
+                           spreadShown.spine == currentSpineIndex && spreadShown.b == spread::COMPANION &&
+                           dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB;
+    if (unchanged) return;
+    drawCompanion();
+  } else if (right >= 0) {
     if (auto page = section->loadPage(right)) {
       const int fontId = SETTINGS.getReaderFontId();
       // The status bar reads the section's current page and its bookmark flag:
@@ -2629,18 +2648,89 @@ void EpubReaderActivity::recordSpreadShown(const uint8_t panels) {
 }
 
 uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool imagesDrawn) const {
-  if (SETTINGS.spreadTurns != CrossPointSettings::SPREAD_TURNS_STAGGERED) return dual_panel::BOTH;
+  if (!spreadOnePage()) return dual_panel::BOTH;
   const bool sameLayout =
       spreadShown.valid && spreadShown.sectionSerial == sectionSerial && spreadShown.spine == currentSpineIndex;
   const auto sameImage = [&](const uint8_t panel, const uint32_t shown) {
     return imagesDrawn && dual_panel::imageHash(panel) == shown;
   };
-  return spread::panelsToRefresh(SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, spreadRenderIsTurn,
-                                 forced, sameLayout, spread::Shown{spreadShown.a, spreadShown.b}, spreadPages,
-                                 dual_panel::refreshCount(dual_panel::PANEL_A) == spreadShown.refreshesA,
-                                 dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB,
-                                 sameImage(dual_panel::PANEL_A, spreadShown.imageA),
-                                 sameImage(dual_panel::PANEL_B, spreadShown.imageB));
+  return spread::panelsToRefresh(
+      spreadOnePage(), spreadRenderIsTurn, forced, sameLayout, spread::Shown{spreadShown.a, spreadShown.b}, spreadPages,
+      dual_panel::refreshCount(dual_panel::PANEL_A) == spreadShown.refreshesA,
+      dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB,
+      sameImage(dual_panel::PANEL_A, spreadShown.imageA), sameImage(dual_panel::PANEL_B, spreadShown.imageB));
+}
+
+bool EpubReaderActivity::spreadOnePage() const {
+  return SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED || companionShown;
+}
+
+void EpubReaderActivity::drawCompanion() const {
+  // dip-q1f.5: the chapter map over the top, this chapter's highlights under
+  // it, in the UI fonts, into panel A's framebuffer for copying across.
+  constexpr int SIDE = 36;
+  constexpr int MAX_HIGHLIGHTS = 6;
+  const int width = renderer.getScreenWidth();
+  const int height = renderer.getScreenHeight();
+  const int textWidth = width - 2 * SIDE;
+  int y = 48;
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_COMPANION_CHAPTERS), true, EpdFontFamily::BOLD);
+  const int tocCount = epub->getTocItemsCount();
+  const int current = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  if (current >= 0) {
+    char position[32];
+    snprintf(position, sizeof(position), tr(STR_COMPANION_CHAPTER_OF), current + 1, tocCount);
+    const int w = renderer.getTextWidth(UI_10_FONT_ID, position);
+    renderer.drawText(UI_10_FONT_ID, width - SIDE - w, y + 4, position);
+  }
+  y += 48;
+  const int rowHeight = renderer.getLineHeight(UI_10_FONT_ID) + 6;
+  const int mapBottom = height * 11 / 20;
+  const auto window = companion::tocWindow(current, tocCount, std::max(0, (mapBottom - y) / rowHeight));
+  for (int i = window.first; i < window.first + window.count; ++i) {
+    const auto entry = epub->getTocItem(i);
+    const int indent = std::min(entry.level > 0 ? entry.level - 1 : 0, 3) * 14;
+    const bool here = i == current;
+    const auto style = here ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    if (here) renderer.fillRect(SIDE - 16, y + 6, 6, rowHeight - 14, true);
+    renderer.drawText(UI_10_FONT_ID, SIDE + indent, y,
+                      renderer.truncatedText(UI_10_FONT_ID, entry.title.c_str(), textWidth - indent, style).c_str(),
+                      true, style);
+    y += rowHeight;
+  }
+  y = std::max(y, mapBottom) + 8;
+  renderer.drawLine(SIDE, y, width - SIDE, y, true);
+  y += 24;
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_COMPANION_HIGHLIGHTS), true, EpdFontFamily::BOLD);
+  y += 48;
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const int bottom = height - 40;
+  int shown = 0;
+  for (size_t i = 0; i < CLIPPINGS.clippingCount() && shown < MAX_HIGHLIGHTS; ++i) {
+    const Clipping* clipping = CLIPPINGS.clippingAt(i);
+    if (!clipping || clipping->spineIndex != currentSpineIndex) continue;
+    const int room = (bottom - y) / lineHeight;
+    if (room <= 0) break;
+    char preview[clippingPreview::BUFFER_BYTES];  // the size the store asks for
+    size_t length = 0;
+    if (!CLIPPINGS.readClippingPreview(i, preview, sizeof(preview), length)) continue;
+    const std::string text(preview, std::min(length, sizeof(preview) - 1));
+    const auto lines = renderer.wrappedText(UI_10_FONT_ID, text.c_str(), textWidth - 14, std::min(3, room));
+    if (lines.empty()) continue;
+    renderer.fillRect(SIDE, y + 4, 3, static_cast<int>(lines.size()) * lineHeight - 8, true);
+    for (const auto& line : lines) {
+      renderer.drawText(UI_10_FONT_ID, SIDE + 14, y, line.c_str());
+      y += lineHeight;
+    }
+    y += 14;
+    ++shown;
+  }
+  if (shown == 0) {
+    for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, tr(STR_COMPANION_NO_HIGHLIGHTS), textWidth, 2)) {
+      renderer.drawText(UI_10_FONT_ID, SIDE, y, line.c_str());
+      y += lineHeight;
+    }
+  }
 }
 
 bool EpubReaderActivity::spreadImagesInGrey() const {
@@ -2707,7 +2797,7 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const uint8_t panels,
 
   // Panel B's page again, in its own glyph prewarm: panel A's has served.
   std::unique_ptr<Page> right;
-  if (spreadPages.b != spread::NONE) right = section->loadPage(spreadPages.b);
+  if (spreadPages.b >= 0) right = section->loadPage(spreadPages.b);
   if (!right || !needsGrey(*right)) {
     dual_panel::finishPanelB();
     return;
@@ -2890,7 +2980,8 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
   }
 
 #if FREEINK_DEVICE_DIPTYNCH
-  if (dual_panel::spreadActive(renderer)) {
+  // dip-q1f.5: with the companion on panel B, panel A carries the whole bar.
+  if (dual_panel::spreadActive(renderer) && !companionShown) {
     // dip-7cg.30: running heads, as in a printed book. Panel A carries the book
     // title, or a note in its place; panel B the chapter.
     std::string head;

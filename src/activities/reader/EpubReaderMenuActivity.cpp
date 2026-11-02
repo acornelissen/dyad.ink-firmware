@@ -1,5 +1,9 @@
 #include "EpubReaderMenuActivity.h"
 
+#if FREEINK_DEVICE_DIPTYNCH
+#include "diptynch/DualPanel.h"
+#endif
+
 #include <BlePageTurner.h>
 #include <GfxRenderer.h>
 #include <HalFrontlight.h>
@@ -77,6 +81,12 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (hasClippings) {
     items.push_back({MenuAction::VIEW_CLIPPINGS, StrId::STR_VIEW_CLIPPINGS});
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  // Spreads only: panel B there and the reader in portrait (dual_panel::spreadActive).
+  if (dual_panel::present() && SETTINGS.orientation == CrossPointSettings::PORTRAIT) {
+    items.push_back({MenuAction::COMPANION, StrId::STR_COMPANION_PANEL});
+  }
+#endif
   if (!slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE)) {
     items.push_back({MenuAction::NIGHT_MODE, StrId::STR_NIGHT_MODE});
   }
