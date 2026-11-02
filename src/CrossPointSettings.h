@@ -298,6 +298,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // first (panel B after a whole-spread turn) and on both when the lid closes.
   enum SPREAD_CLEANUP { SPREAD_CLEANUP_BOTH = 0, SPREAD_CLEANUP_IDLE = 1, SPREAD_CLEANUP_COUNT };
   uint8_t spreadCleanup = SPREAD_CLEANUP_BOTH;
+  // dip-q1f.10: the time left in the chapter at the reader's own pace, on the
+  // spread's status bar (1 = shown).
+  uint8_t statusBarTimeLeft = 0;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;
@@ -488,6 +491,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     uint8_t titleMode = HIDE_TITLE;  // STATUS_BAR_TITLE
     bool showBattery = false;
     bool showBatteryPercent = false;
+    bool showTimeLeft = false;                  // dip-q1f.10, Diptynch spreads
     uint8_t clockMode = STATUS_BAR_CLOCK_HIDE;  // STATUS_BAR_CLOCK_MODE
     bool clock12h = false;
     uint8_t progressBarMode = HIDE_PROGRESS;  // STATUS_BAR_PROGRESS_BAR
@@ -500,7 +504,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     // Visibility of the text lane. Clock hardware presence is the caller's
     // concern: pass halClock.isAvailable(), or true for layout reservation.
     bool textLaneVisible(bool clockAvailable) const {
-      return showChapterPageCount || showBookProgressPercent || showsTitle() || showBattery ||
+      return showChapterPageCount || showBookProgressPercent || showsTitle() || showBattery || showTimeLeft ||
              (showsClock() && clockAvailable);
     }
   };

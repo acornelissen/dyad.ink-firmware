@@ -19,6 +19,7 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
+#include "diptynch/ReadingPace.h"
 #include "diptynch/SpreadLayout.h"
 
 class EpubReaderActivity final : public ReaderActivity {
@@ -261,6 +262,14 @@ class EpubReaderActivity final : public ReaderActivity {
   bool spreadTurnPending = false;   // set by pageTurn(), taken by the next render
   bool spreadRenderIsTurn = false;  // this render follows a turn
   int pagesUntilFullRefreshB = 0;   // panel B's cleanup count; panel A's is pagesUntilFullRefresh
+  // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
+  // this render (empty when not shown).
+  reading_pace::Tracker paceTracker;
+  std::string spreadTimeLeft;
+  uint32_t lastReaderLoopMs = 0;
+  std::atomic<bool> paceRestartPending{false};  // set by the render task
+  // A gap between the reader's loops longer than this means another screen ran.
+  static constexpr uint32_t PACE_AWAY_MS = 1500;
   // dip-q1f.2, idle-panel cleanup in whole spreads: panel A's cleanups skipped
   // since it last cleaned up, and whether a grey image left it ghosting.
   int spreadCleanupsSkippedA = 0;
@@ -307,6 +316,8 @@ class EpubReaderActivity final : public ReaderActivity {
 
   void loop() override;
   void render(RenderLock&& lock) override;
+  void onEnter() override;
+  void onExit() override;
 
   bool pageTurn(bool isForward) override;
   bool skipPages(int amount) override;

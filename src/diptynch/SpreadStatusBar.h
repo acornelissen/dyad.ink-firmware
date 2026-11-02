@@ -24,6 +24,7 @@ struct Bar {
   std::string title;  // book title (or a note) on panel A, chapter title on panel B
   int titleYOffset;
   bool bookmarked;
+  std::string timeLeft;  // dip-q1f.10: panel B's time left in the chapter, or empty
 };
 
 void draw(const GfxRenderer& renderer, const Bar& bar);

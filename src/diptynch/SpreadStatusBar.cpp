@@ -74,6 +74,14 @@ void draw(const GfxRenderer& renderer, const Bar& bar) {
     outerUsed += w + estimateW;
   }
 
+  // dip-q1f.10: panel B's time left in the chapter, inside its folio.
+  if (!left && !bar.timeLeft.empty()) {
+    const int gap = outerUsed > 0 ? CLUSTER_GAP : 0;
+    const int w = renderer.getTextWidth(SMALL_FONT_ID, bar.timeLeft.c_str());
+    renderer.drawText(SMALL_FONT_ID, rightX - outerUsed - gap - w, textY, bar.timeLeft.c_str());
+    outerUsed += gap + w;
+  }
+
   // Next to the folio, toward the middle: this page's bookmark.
   if (bar.bookmarked && sb.textLaneVisible(halClock.isAvailable())) {
     const int gap = outerUsed > 0 ? BOOKMARK_GAP : 0;

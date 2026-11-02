@@ -59,6 +59,7 @@
 #include "components/UITheme.h"
 #include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
+#include "diptynch/PaceStore.h"
 #include "diptynch/SpreadLayout.h"
 #include "diptynch/SpreadStatusBar.h"
 #include "fontIds.h"
@@ -632,6 +633,23 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   });
 }
 
+void EpubReaderActivity::onEnter() {
+  ReaderActivity::onEnter();
+#if FREEINK_DEVICE_DIPTYNCH
+  // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
+  // shown; a pace saved earlier stays on the card until it is shown again.
+  if (SETTINGS.statusBarTimeLeft) paceTracker = reading_pace::Tracker(pace_store::load());
+  paceTracker.restart(millis());
+#endif
+}
+
+void EpubReaderActivity::onExit() {
+#if FREEINK_DEVICE_DIPTYNCH
+  if (SETTINGS.statusBarTimeLeft) pace_store::save(paceTracker.pace());
+#endif
+  ReaderActivity::onExit();
+}
+
 void EpubReaderActivity::openClippings() {
   if (!CLIPPINGS.hasClippings()) {
     requestUpdate();
@@ -664,6 +682,19 @@ void EpubReaderActivity::loop() {
   }
 
   rememberBookOnceRendered();
+
+#if FREEINK_DEVICE_DIPTYNCH
+  // dip-q1f.10: time on another screen (a menu, the chapter list) or under the
+  // toolbar is not reading: the next turn is timed from when the page is back.
+  {
+    const uint32_t now = millis();
+    if (now - lastReaderLoopMs > PACE_AWAY_MS || overlay != Overlay::None) paceTracker.restart(now);
+    // A chapter laid out by a render: timing starts once that render is done
+    // and its page shows.
+    if (!RenderLock::peek() && paceRestartPending.exchange(false)) paceTracker.restart(now);
+    lastReaderLoopMs = now;
+  }
+#endif
 
   // The radio stopped for a chapter build: once the render task has let go of the lock, that page
   // is on screen; once the build tick below has finished the chapter, no parser is left alive and
@@ -1499,11 +1530,19 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
       } else {
         section->currentPage = isForwardTurn ? left + 2 : left - 2;
       }
+      // dip-q1f.10: a forward turn read one page (staggered) or the spread's
+      // two; anything else restarts the timing. Auto turns keep their own rate.
+      if (isForwardTurn && !automaticPageTurnActive && SETTINGS.statusBarTimeLeft) {
+        paceTracker.turned(millis(), staggered ? 1 : 2);
+      } else {
+        paceTracker.restart(millis());
+      }
       spreadTurnPending = true;
       lastPageTurnTime = millis();
       return true;
     }
     section->currentPage = isForwardTurn ? section->pageCount - 1 : 0;
+    paceTracker.restart(millis());  // leaving the chapter
   }
 #endif
   if (isForwardTurn) {
@@ -1544,6 +1583,9 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
 
 bool EpubReaderActivity::skipPages(int amount) {
   if (!section) return false;
+#if FREEINK_DEVICE_DIPTYNCH
+  paceTracker.restart(millis());
+#endif
   bleturner::acknowledgeLinkNote();
   if (amount > 0) {
     RenderLock lock;
@@ -1739,6 +1781,9 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
     ++sectionSerial;
+#if FREEINK_DEVICE_DIPTYNCH
+    paceRestartPending = true;  // dip-q1f.10: laying it out is not reading
+#endif
     partialRebuildStartFailed = false;
 
     const bool cacheLoaded = section->loadSectionFile(renderSpec);
@@ -1963,6 +2008,21 @@ void EpubReaderActivity::renderBook() {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // the other panel keeps or blanks
     }
     spreadPages = spread::shownPages(page, section->pageCount, staggered);
+    // dip-q1f.10: the pages from the reading position to the chapter's end.
+    spreadTimeLeft.clear();
+    if (SETTINGS.statusBarTimeLeft) {
+      const int minutes =
+          reading_pace::minutesLeft(paceTracker.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
+      if (minutes >= 0) {
+        char text[24];
+        if (minutes >= 60) {
+          snprintf(text, sizeof(text), tr(STR_TIME_LEFT_HOURS), minutes / 60, minutes % 60);
+        } else {
+          snprintf(text, sizeof(text), tr(STR_TIME_LEFT_MINUTES), std::max(1, minutes));
+        }
+        spreadTimeLeft = text;
+      }
+    }
     renderSpreadRightPage(orientedMarginTop, orientedMarginLeft);
     // Panel A's page goes through the single-page path below. Staggered, that
     // can be the page after the reading position, which comes back before the
@@ -2848,10 +2908,11 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
     const float barProgress = sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS
                                   ? (epub ? epub->calculateProgress(currentSpineIndex, spreadChapterProg) * 100 : 0)
                                   : spreadChapterProg * 100;
-    spread_status::draw(renderer, {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
-                                   static_cast<int>(pageCount), section ? section->isBuilding() : false,
-                                   static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress),
-                                   std::move(head), textYOffset, currentPageBookmarked});
+    spread_status::draw(renderer,
+                        {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
+                         static_cast<int>(pageCount), section ? section->isBuilding() : false,
+                         static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress), std::move(head),
+                         textYOffset, currentPageBookmarked, spreadRight ? spreadTimeLeft : std::string()});
     return;
   }
 #endif
