@@ -60,8 +60,9 @@ constexpr uint64_t CHARGE_WINDOW_SLEEP_US = 15ULL * 60 * 1000 * 1000;
 
 void applyChargeWindowLogged() {
   bool allowed = false;
-  if (BatteryMonitor::applyChargeWindow(&allowed)) {
-    LOG_DBG("PWR", "Charge window: charging %s", allowed ? "allowed" : "off");
+  uint8_t stat0 = 0, stat1 = 0;
+  if (BatteryMonitor::applyChargeWindow(&allowed, &stat0, &stat1)) {
+    LOG_DBG("PWR", "Charge window: charging %s (STAT0 %02X STAT1 %02X)", allowed ? "allowed" : "off", stat0, stat1);
   } else if (BoardConfig::isDiptynch()) {
     LOG_ERR("PWR", "Charge window not applied");
   }
