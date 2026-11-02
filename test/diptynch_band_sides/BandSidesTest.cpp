@@ -1,11 +1,13 @@
-// Diptynch cover band side items (FW-05): book progress at the left edge,
-// battery and charging at the right, composed by the main core for the ULP.
+// Diptynch cover band side items (FW-05, dip-7cg.28): a book and the progress
+// at the left edge, the charge and a battery icon at the right, composed by the
+// main core for the ULP.
 #include <gtest/gtest.h>
 
 #include "diptynch/CoverBandSides.h"
 
+using cover_band_sides::WIDTH;
+
 namespace {
-constexpr int WIDTH = CLOCK_SIDE_BYTES * 8;
 
 bool ink(const uint8_t* image, const int x, const int y) {
   return (image[y * CLOCK_SIDE_BYTES + x / 8] >> (7 - x % 8)) & 1;
@@ -26,46 +28,86 @@ std::pair<int, int> inkColumns(const uint8_t* image) {
   return {first, last};
 }
 
-int textWidth(const char* digits, const bool bolt) {
-  int w = cover_band_font::GLYPHS[cover_band_font::PERCENT].width;
+int digitsWidth(const char* digits) {
+  int w = 0;
   for (const char* c = digits; *c; ++c) w += cover_band_font::GLYPHS[*c - '0'].width;
-  if (bolt) w += cover_band_font::GLYPHS[cover_band_font::BOLT].width;
   return w;
+}
+
+// Ink pixels inside [x0, x0 + w) x [y0, y0 + h).
+int inkIn(const uint8_t* image, const int x0, const int y0, const int w, const int h) {
+  int n = 0;
+  for (int y = y0; y < y0 + h; ++y)
+    for (int x = x0; x < x0 + w; ++x) n += ink(image, x, y);
+  return n;
 }
 }  // namespace
 
-TEST(BandSides, FontFitsTheSideSlot) {
+// The icons say which number is which, so neither side carries a % sign, and
+// the widest of each (100) fits the 72 px slot the ULP copies.
+TEST(BandSides, WidestItemsFitTheSideSlot) {
+  using namespace cover_band_sides;
   EXPECT_EQ(cover_band_font::ROWS, CLOCK_SIDE_ROWS);
-  EXPECT_LE(textWidth("100", true), WIDTH);  // the widest battery item
+  EXPECT_LE(EDGE_PX + BOOK_W + ICON_GAP_PX + digitsWidth("100"), WIDTH);
+  EXPECT_LE(digitsWidth("100") + ICON_GAP_PX + BATTERY_W + EDGE_PX, WIDTH);
 }
 
-TEST(BandSides, ProgressStartsNearTheLeftEdge) {
-  uint8_t image[cover_band_sides::IMAGE_BYTES];
-  cover_band_sides::progress(62, image);
+TEST(BandSides, ProgressIsABookThenTheNumberFromTheLeftEdge) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  progress(62, image);
   const auto [first, last] = inkColumns(image);
-  EXPECT_GE(first, cover_band_sides::EDGE_PX);
-  EXPECT_LT(last, cover_band_sides::EDGE_PX + textWidth("62", false));
-  EXPECT_LT(first, cover_band_sides::EDGE_PX + 4);  // the 6 starts at once
+  EXPECT_EQ(first, EDGE_PX);  // the book's outline
+  EXPECT_GT(inkIn(image, EDGE_PX, 0, BOOK_W, CLOCK_SIDE_ROWS), 0);
+  const int digitsAt = EDGE_PX + BOOK_W + ICON_GAP_PX;
+  EXPECT_EQ(inkIn(image, EDGE_PX + BOOK_W, 0, ICON_GAP_PX, CLOCK_SIDE_ROWS), 0);  // air before the number
+  EXPECT_GT(inkIn(image, digitsAt, 0, digitsWidth("62"), CLOCK_SIDE_ROWS), 0);
+  EXPECT_LT(last, digitsAt + digitsWidth("62"));  // no % after it
 }
 
-TEST(BandSides, BatteryEndsNearTheRightEdge) {
-  uint8_t image[cover_band_sides::IMAGE_BYTES];
-  cover_band_sides::battery(82, false, image);
+TEST(BandSides, BatteryIsTheNumberThenAnIconAtTheRightEdge) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  battery(82, false, image);
   const auto [first, last] = inkColumns(image);
-  EXPECT_LE(last, WIDTH - 1 - cover_band_sides::EDGE_PX);
-  EXPECT_GE(first, WIDTH - cover_band_sides::EDGE_PX - textWidth("82", false));
-  EXPECT_GT(last, WIDTH - cover_band_sides::EDGE_PX - 6);  // the % ends at the edge
+  EXPECT_EQ(last, WIDTH - 1 - EDGE_PX);  // the icon's nub
+  EXPECT_GE(first, WIDTH - EDGE_PX - BATTERY_W - ICON_GAP_PX - digitsWidth("82"));
 }
 
-TEST(BandSides, ChargingAddsTheBoltAndStillFitsAtFull) {
-  uint8_t plain[cover_band_sides::IMAGE_BYTES], charging[cover_band_sides::IMAGE_BYTES];
-  cover_band_sides::battery(100, false, plain);
-  cover_band_sides::battery(100, true, charging);
-  const auto [plainFirst, plainLast] = inkColumns(plain);
-  const auto [chargingFirst, chargingLast] = inkColumns(charging);
-  EXPECT_LT(chargingFirst, plainFirst);  // the bolt goes before the number
-  EXPECT_GE(chargingFirst, 0);
-  EXPECT_LE(chargingLast, WIDTH - 1);
+TEST(BandSides, BatteryFillTracksTheCharge) {
+  using namespace cover_band_sides;
+  uint8_t empty[IMAGE_BYTES], half[IMAGE_BYTES], full[IMAGE_BYTES];
+  battery(0, false, empty);
+  battery(50, false, half);
+  battery(100, false, full);
+  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
+  const auto fill = [&](const uint8_t* image) { return inkIn(image, iconAt + 3, ICON_TOP + 3, BATTERY_FILL_W, 6); };
+  EXPECT_EQ(fill(empty), 0);
+  EXPECT_GT(fill(half), 0);
+  EXPECT_LT(fill(half), fill(full));
+  EXPECT_EQ(fill(full), BATTERY_FILL_W * 6);
+  uint8_t low[IMAGE_BYTES];
+  battery(1, false, low);
+  EXPECT_GT(fill(low), 0);  // any charge shows some fill
+}
+
+TEST(BandSides, ChargingPutsTheBoltInsideTheIconAndFitsAtFull) {
+  using namespace cover_band_sides;
+  uint8_t plain[IMAGE_BYTES], charging[IMAGE_BYTES];
+  for (const int percent : {0, 47, 100}) {
+    battery(percent, false, plain);
+    battery(percent, true, charging);
+    EXPECT_EQ(inkColumns(charging), inkColumns(plain)) << percent;  // nothing added outside the icon
+    const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
+    for (int y = 0; y < CLOCK_SIDE_ROWS; ++y) {
+      for (int x = 0; x < WIDTH; ++x) {
+        const bool insideBody =
+            x >= iconAt + 2 && x < iconAt + BATTERY_BODY_W - 2 && y >= ICON_TOP + 2 && y < ICON_TOP + BATTERY_H - 2;
+        if (!insideBody) ASSERT_EQ(ink(charging, x, y), ink(plain, x, y)) << percent << " x " << x << " y " << y;
+      }
+    }
+    EXPECT_NE(0, memcmp(plain, charging, IMAGE_BYTES)) << percent;  // the bolt replaces the fill, even when empty
+  }
 }
 
 TEST(BandSides, UnknownValuesLeaveTheSideBlank) {

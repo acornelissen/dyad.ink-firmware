@@ -12,52 +12,126 @@ namespace cover_band_sides {
 
 constexpr int IMAGE_BYTES = CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES;
 constexpr int WIDTH = CLOCK_SIDE_BYTES * 8;
-constexpr int EDGE_PX = 4;  // air to the display edge, given up when an item would not fit
+constexpr int EDGE_PX = 4;  // air to the display edge
 static_assert(cover_band_font::ROWS == CLOCK_SIDE_ROWS, "regenerate CoverBandFont.h for the band's side rows");
 
+// dip-7cg.28: an icon beside each number says which is which, so neither
+// carries a % sign (with one, 100 and its icon would not fit the 72 px slot).
+// The icons sit on the digits' ink rows, 0 to 15.
+constexpr int ICON_GAP_PX = 3;
+constexpr int ICON_TOP = 2;
+// An open book, pages dipping to the spine, two lines of text on each.
+constexpr int BOOK_W = 19;
+constexpr int BOOK_H = 13;
+constexpr const char* BOOK[BOOK_H] = {
+    "#####.........#####",  //
+    "#######.....#######",  //
+    "##...####.####...##",  //
+    "##.....#####.....##",  //
+    "##.......#.......##",  //
+    "##.####..#..####.##",  //
+    "##.......#.......##",  //
+    "##.####..#..####.##",  //
+    "##.......#.......##",  //
+    "##.......#.......##",  //
+    "#####....#....#####",  //
+    "#######.###.#######",  //
+    "###################",  //
+};
+// A battery: a 2 px outline, a nub, and a fill inside 1 px of air.
+constexpr int BATTERY_BODY_W = 21;
+constexpr int BATTERY_H = 12;
+constexpr int BATTERY_W = BATTERY_BODY_W + 2;
+constexpr int BATTERY_FILL_W = BATTERY_BODY_W - 6;
+
 namespace detail {
+inline void set(const int x, const int y, uint8_t out[IMAGE_BYTES]) {
+  if (x >= 0 && x < WIDTH && y >= 0 && y < CLOCK_SIDE_ROWS)
+    out[y * CLOCK_SIDE_BYTES + x / 8] |= static_cast<uint8_t>(0x80 >> (x % 8));
+}
+
+inline void fill(const int x0, const int y0, const int w, const int h, uint8_t out[IMAGE_BYTES]) {
+  for (int y = y0; y < y0 + h; ++y)
+    for (int x = x0; x < x0 + w; ++x) set(x, y, out);
+}
+
+// A 2 px outline.
+inline void frame(const int x0, const int y0, const int w, const int h, uint8_t out[IMAGE_BYTES]) {
+  fill(x0, y0, w, 2, out);
+  fill(x0, y0 + h - 2, w, 2, out);
+  fill(x0, y0, 2, h, out);
+  fill(x0 + w - 2, y0, 2, h, out);
+}
+
 inline void blit(const cover_band_font::Glyph& glyph, const int x0, uint8_t out[IMAGE_BYTES]) {
   for (int y = 0; y < CLOCK_SIDE_ROWS; ++y) {
     for (int x = 0; x < glyph.width; ++x) {
-      if (!((glyph.bits[y * glyph.rowBytes + x / 8] >> (7 - x % 8)) & 1)) continue;
-      const int to = x0 + x;
-      if (to >= 0 && to < WIDTH) out[y * CLOCK_SIDE_BYTES + to / 8] |= static_cast<uint8_t>(0x80 >> (to % 8));
+      if ((glyph.bits[y * glyph.rowBytes + x / 8] >> (7 - x % 8)) & 1) set(x0 + x, y, out);
     }
   }
 }
 
-// "<percent>%", with a bolt first when `bolt`, left-aligned or right-aligned.
-inline void draw(int percent, const bool bolt, const bool alignRight, uint8_t out[IMAGE_BYTES]) {
-  memset(out, 0, IMAGE_BYTES);
-  if (percent < 0) return;
-  if (percent > 100) percent = 100;
-  int glyphs[5];
+// The digits of percent (0 to 100), and their width when out is null.
+inline int digits(const int percent, int x, uint8_t* out) {
+  int glyphs[3];
   int count = 0;
-  if (bolt) glyphs[count++] = cover_band_font::BOLT;
   if (percent >= 100) glyphs[count++] = 1;
   if (percent >= 10) glyphs[count++] = percent / 10 % 10;
   glyphs[count++] = percent % 10;
-  glyphs[count++] = cover_band_font::PERCENT;
-  int width = 0;
-  for (int i = 0; i < count; ++i) width += cover_band_font::GLYPHS[glyphs[i]].width;
-  int edge = WIDTH - width;
-  if (edge > EDGE_PX) edge = EDGE_PX;
-  if (edge < 0) edge = 0;
-  int x = alignRight ? WIDTH - edge - width : edge;
+  const int start = x;
   for (int i = 0; i < count; ++i) {
-    blit(cover_band_font::GLYPHS[glyphs[i]], x, out);
+    if (out) blit(cover_band_font::GLYPHS[glyphs[i]], x, out);
     x += cover_band_font::GLYPHS[glyphs[i]].width;
   }
+  return x - start;
 }
+
+inline void pixels(const char* const* rows, const int h, const int x0, const int y0, uint8_t out[IMAGE_BYTES]) {
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; rows[y][x]; ++x)
+      if (rows[y][x] == '#') set(x0 + x, y0 + y, out);
+}
+
+// While charging the battery shows this bolt in place of its fill; the number
+// beside it still gives the level.
+constexpr int BOLT_W = 6;
+constexpr int BOLT_H = 8;
+constexpr const char* BOLT[BOLT_H] = {"...###", "..###.", ".###..", "######", "..###.", ".###..", "###...", "##...."};
+
+inline void batteryIcon(const int x0, const int y0, const int percent, const bool charging, uint8_t out[IMAGE_BYTES]) {
+  frame(x0, y0, BATTERY_BODY_W, BATTERY_H, out);
+  fill(x0 + BATTERY_BODY_W, y0 + 3, 2, BATTERY_H - 6, out);  // the nub
+  if (charging) {
+    pixels(BOLT, BOLT_H, x0 + (BATTERY_BODY_W - BOLT_W) / 2, y0 + (BATTERY_H - BOLT_H) / 2, out);
+    return;
+  }
+  int fillW = (BATTERY_FILL_W * percent + 50) / 100;
+  if (percent > 0 && fillW == 0) fillW = 1;
+  fill(x0 + 3, y0 + 3, fillW, BATTERY_H - 6, out);
+}
+
+inline int clampPercent(const int percent) { return percent > 100 ? 100 : percent; }
 }  // namespace detail
 
-// Book progress at the band's left edge; blank for a negative (unknown) percent.
-inline void progress(const int percent, uint8_t out[IMAGE_BYTES]) { detail::draw(percent, false, false, out); }
+// Book progress at the band's left edge, after a book; blank for a negative
+// (unknown) percent.
+inline void progress(const int percent, uint8_t out[IMAGE_BYTES]) {
+  memset(out, 0, IMAGE_BYTES);
+  if (percent < 0) return;
+  detail::pixels(BOOK, BOOK_H, EDGE_PX, ICON_TOP, out);
+  detail::digits(detail::clampPercent(percent), EDGE_PX + BOOK_W + ICON_GAP_PX, out);
+}
 
-// Battery at the right edge, with a bolt before it while charging; blank for a
-// negative (unknown) percent.
+// The charge at the right edge, then a battery whose fill tracks it, with a bolt
+// inside while charging; blank for a negative (unknown) percent.
 inline void battery(const int percent, const bool charging, uint8_t out[IMAGE_BYTES]) {
-  detail::draw(percent, charging, true, out);
+  memset(out, 0, IMAGE_BYTES);
+  if (percent < 0) return;
+  const int value = detail::clampPercent(percent);
+  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
+  const int numberW = detail::digits(value, 0, nullptr);
+  detail::digits(value, iconAt - ICON_GAP_PX - numberW, out);
+  detail::batteryIcon(iconAt, ICON_TOP, value, charging, out);
 }
 
 // Clock (large): row `y` of the strip under the digits, a white line with the
