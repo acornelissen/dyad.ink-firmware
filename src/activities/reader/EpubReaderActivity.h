@@ -19,6 +19,7 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
+#include "diptynch/SpreadLayout.h"
 
 class EpubReaderActivity final : public ReaderActivity {
   std::shared_ptr<Epub> epub;
@@ -219,20 +220,49 @@ class EpubReaderActivity final : public ReaderActivity {
   // `spreadRight`: the bar is for panel B's page of a spread (dip-7cg.30).
   void renderStatusBar(bool spreadRight = false) const;
 #if FREEINK_DEVICE_DIPTYNCH
-  // Draws the spread's right page with this renderer and copies it to panel B
-  // (FW-02); panel B stays blank when the chapter ends on the left page.
+  // Draws panel B's page of the spread (spreadPages.b) with this renderer and
+  // copies it to panel B (FW-02); a blank panel B for spread::NONE.
   void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);
-  // Text anti-aliasing on both panels of a spread whose B/W refreshes
-  // dual_panel::startBoth() began: panel A's grey pass, then panel B's, its
+  // Text anti-aliasing on the panels of a spread whose B/W refreshes
+  // dual_panel::startPanels() began: panel A's grey pass, then panel B's, its
   // planes drawn by this renderer into the same buffers (dip-7cg.11).
-  void renderSpreadGrayscale(Page& left, bool textAntiAliasing, bool imagesInGrey, int fontId, int orientedMarginTop,
-                             int orientedMarginLeft);
+  void renderSpreadGrayscale(Page& left, uint8_t panels, bool textAntiAliasing, bool imagesInGrey, int fontId,
+                             int orientedMarginTop, int orientedMarginLeft);
   // Spread images get the grey pass, as on a single page, when the panels can
   // run it; otherwise both panels dither them in the B/W pass.
   bool spreadImagesInGrey() const;
-  bool spreadRightHasImages = false;  // the last renderSpreadRightPage() page
+  // dip-q1f.1: the panels to refresh for this render, as a dual_panel mask (see
+  // spread::panelsToRefresh). `imagesDrawn`: both framebuffers hold this
+  // render's final image, so an unchanged one can be left alone.
+  uint8_t spreadPanelsToRefresh(bool forced, bool imagesDrawn) const;
+  // Notes what a staggered spread render left on the panels it refreshed.
+  void recordSpreadShown(uint8_t panels);
+  bool spreadRightHasImages = false;                 // the last renderSpreadRightPage() page
+  std::optional<uint32_t> spreadRightVisibleOffset;  // its text offset, for progress and bookmarks
   bool coverDisplayShown = false;
+  spread::Shown spreadPages{0, spread::NONE};  // this render's pages, panel A and panel B
+  // Staggered, panel A can show the page after the reading position: renderBook()
+  // holds the reading position here while section->currentPage is panel A's.
+  int spreadReadingPage = -1;
+  // What the last spread render refreshed, and each panel's refresh count after
+  // it: a panel whose count has moved since was drawn over by something else.
+  struct SpreadShown {
+    bool valid = false;
+    uint32_t sectionSerial = 0;
+    int spine = -1;
+    int a = spread::NONE;
+    int b = spread::NONE;
+    uint32_t refreshesA = 0;
+    uint32_t refreshesB = 0;
+    uint32_t imageA = 0;  // spread::frameHash of what each panel shows
+    uint32_t imageB = 0;
+  };
+  SpreadShown spreadShown;
+  bool spreadTurnPending = false;   // set by pageTurn(), taken by the next render
+  bool spreadRenderIsTurn = false;  // this render follows a turn
+  int pagesUntilFullRefreshB = 0;   // panel B's cleanup count; panel A's is pagesUntilFullRefresh
 #endif
+  uint32_t sectionSerial = 0;  // bumped for every new Section: a re-layout
   void applyOrientation(uint8_t orientation);
   void applyInitialOrientation() override;
   // The orientation the current layout was built for. The control center's

@@ -8,6 +8,7 @@
 #include <HalDisplay.h>
 
 #include "RecentBooksStore.h"
+#include "SpreadLayout.h"
 
 // Diptynch panel B: the second SSD1677 on panel A's bus (BoardConfig displayB).
 extern HalDisplay displayB;
@@ -36,6 +37,20 @@ void startBoth(HalDisplay::RefreshMode mode);
 // sends the planes (drawn by panel A's renderer, which holds the fonts),
 // shows them and reseeds the differential baseline.
 void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb);
+
+// dip-q1f.1: the same for one panel or both, as a mask of PANEL_A and PANEL_B.
+// A panel left out keeps its image and its framebuffer is not sent.
+using spread::BOTH;
+using spread::PANEL_A;
+using spread::PANEL_B;
+void displayPanels(HalDisplay::RefreshMode mode, uint8_t panels);
+void startPanels(HalDisplay::RefreshMode mode, uint8_t panels);
+
+// Refreshes started on PANEL_A or PANEL_B so far, by anyone.
+uint32_t refreshCount(uint8_t panel);
+
+// spread::frameHash of PANEL_A's or PANEL_B's framebuffer as it is now.
+uint32_t imageHash(uint8_t panel);
 
 // Ends panel B's startBoth() refresh with no grey pass.
 void finishPanelB();

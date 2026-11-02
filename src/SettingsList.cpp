@@ -54,6 +54,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           StrId::STR_PAGES_30, StrId::STR_NEVER},
                          "refreshFrequency", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_REFRESH_FREQ));
+#if FREEINK_DEVICE_DIPTYNCH
+  emit(SettingInfo::Enum(StrId::STR_SPREAD_TURNS, &CrossPointSettings::spreadTurns,
+                         {StrId::STR_SPREAD_TURNS_WHOLE, StrId::STR_SPREAD_TURNS_STAGGERED}, "spreadTurns",
+                         StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_SPREAD_TURNS));
+#endif
   emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
                          StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_UI_THEME));

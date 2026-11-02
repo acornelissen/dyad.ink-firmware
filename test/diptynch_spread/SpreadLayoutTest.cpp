@@ -39,3 +39,194 @@ TEST(SpreadLayout, BackwardTurnFromTheChapterStartLandsOnTheLastSpread) {
 }
 
 TEST(SpreadLayout, BuildTargetCoversTheRightPage) { EXPECT_EQ(spread::buildTarget(4), 5); }
+
+// dip-q1f.1, staggered turns: each turn moves the reading position one page and
+// changes one panel, so the refresh lands on the panel already read.
+namespace {
+spread::Shown staggered(const uint16_t page, const uint16_t pageCount) {
+  return spread::shownPages(page, pageCount, true);
+}
+spread::Shown whole(const uint16_t page, const uint16_t pageCount) {
+  return spread::shownPages(page, pageCount, false);
+}
+}  // namespace
+
+TEST(SpreadLayout, WholeSpreadsShowTheLeftPageAndTheNext) {
+  EXPECT_EQ(whole(0, 5), (spread::Shown{0, 1}));
+  EXPECT_EQ(whole(3, 5), (spread::Shown{2, 3}));
+  EXPECT_EQ(whole(4, 5), (spread::Shown{4, spread::NONE}));  // an odd last page leaves panel B blank
+  EXPECT_EQ(whole(0, 1), (spread::Shown{0, spread::NONE}));
+}
+
+TEST(SpreadLayout, StaggeredKeepsEvenPagesOnAAndOddPagesOnB) {
+  EXPECT_EQ(staggered(0, 6), (spread::Shown{0, 1}));
+  EXPECT_EQ(staggered(1, 6), (spread::Shown{2, 1}));  // reading B; A already shows the next page
+  EXPECT_EQ(staggered(2, 6), (spread::Shown{2, 3}));
+  EXPECT_EQ(staggered(3, 6), (spread::Shown{4, 3}));
+}
+
+TEST(SpreadLayout, StaggeredTurnsChangeOnePanelAtATime) {
+  for (const uint16_t count : {2, 3, 4, 5, 8, 9}) {
+    for (uint16_t page = 0; page + 1 < count; ++page) {
+      const auto before = staggered(page, count);
+      const auto after = staggered(page + 1, count);
+      const int changed = (before.a != after.a) + (before.b != after.b);
+      EXPECT_LE(changed, 1) << "pages " << count << ", turn from " << page;
+      // The panel that changes is never the one being read after the turn.
+      if (before.a != after.a) EXPECT_EQ(after.b, page + 1) << count << ":" << page;
+      if (before.b != after.b) EXPECT_EQ(after.a, page + 1) << count << ":" << page;
+    }
+  }
+}
+
+TEST(SpreadLayout, StaggeredAlwaysShowsTheReadingPage) {
+  for (const uint16_t count : {1, 2, 3, 4, 5, 8, 9}) {
+    for (uint16_t page = 0; page < count; ++page) {
+      const auto s = staggered(page, count);
+      EXPECT_TRUE(s.a == page || s.b == page) << count << ":" << page;
+    }
+  }
+}
+
+TEST(SpreadLayout, StaggeredChapterEndKeepsTheLastPagesRatherThanBlanking) {
+  EXPECT_EQ(staggered(3, 4), (spread::Shown{2, 3}));  // last page on B: A keeps the page before
+  EXPECT_EQ(staggered(4, 5), (spread::Shown{4, 3}));  // last page on A: B keeps the page before
+  EXPECT_EQ(staggered(0, 1), (spread::Shown{0, spread::NONE}));
+}
+
+TEST(SpreadLayout, StaggeredTurnsMoveOnePageWithinTheChapter) {
+  EXPECT_TRUE(spread::forwardStaysInSection(3, 5, false, true));
+  EXPECT_FALSE(spread::forwardStaysInSection(4, 5, false, true));
+  EXPECT_TRUE(spread::forwardStaysInSection(4, 5, true, true));  // still paginating
+  EXPECT_TRUE(spread::backwardStaysInSection(1, true));
+  EXPECT_FALSE(spread::backwardStaysInSection(0, true));
+  EXPECT_EQ(spread::buildTarget(3, true), 4);  // whether A's next page exists decides the layout
+  EXPECT_EQ(spread::buildTarget(4, false), 5);
+}
+
+// dip-q1f.1: which panels a render refreshes.
+namespace {
+constexpr spread::Shown AB01{0, 1};
+constexpr spread::Shown AB21{2, 1};
+struct Render {
+  bool staggered = true;
+  bool turn = true;
+  bool forced = false;
+  bool sameLayout = true;
+  bool aUntouched = true;
+  bool bUntouched = true;
+  bool aSameImage = true;
+  bool bSameImage = true;
+};
+uint8_t refresh(const spread::Shown last, const spread::Shown now, const Render r = {}) {
+  return spread::panelsToRefresh(r.staggered, r.turn, r.forced, r.sameLayout, last, now, r.aUntouched, r.bUntouched,
+                                 r.aSameImage, r.bSameImage);
+}
+}  // namespace
+
+TEST(SpreadLayout, WholeSpreadsAlwaysRefreshBothPanels) {
+  Render whole;
+  whole.staggered = false;
+  EXPECT_EQ(refresh(AB01, AB01, whole), spread::BOTH);
+  whole.turn = false;
+  EXPECT_EQ(refresh(AB01, AB01, whole), spread::BOTH);
+}
+
+TEST(SpreadLayout, StaggeredTurnRefreshesOnlyThePanelThatChanged) {
+  EXPECT_EQ(refresh(AB01, AB21), spread::PANEL_A);
+  EXPECT_EQ(refresh(AB21, (spread::Shown{2, 3})), spread::PANEL_B);
+}
+
+TEST(SpreadLayout, StaggeredTurnLeavesTheReadingPanelAloneEvenWithAStaleStatusBar) {
+  Render r;
+  r.bSameImage = false;  // panel B's clock or progress bar moved; B is being read
+  EXPECT_EQ(refresh(AB01, AB21, r), spread::PANEL_A);
+}
+
+TEST(SpreadLayout, StaggeredTurnOntoAPageAlreadyShowingRefreshesNothing) {
+  EXPECT_EQ(refresh((spread::Shown{4, 3}), (spread::Shown{4, 3})), 0);
+}
+
+TEST(SpreadLayout, StaggeredRedrawRefreshesThePanelsWhoseImageChanged) {
+  Render r;
+  r.turn = false;
+  EXPECT_EQ(refresh(AB21, AB21, r), 0);  // a background re-render that changes nothing
+  r.bSameImage = false;                  // a bookmark mark on panel B's page
+  EXPECT_EQ(refresh(AB21, AB21, r), spread::PANEL_B);
+  r.aUntouched = false;  // with the toolbar drawn over panel A as well
+  EXPECT_EQ(refresh(AB21, AB21, r), spread::BOTH);
+}
+
+TEST(SpreadLayout, StaggeredForcedRefreshDoesBothPanels) {
+  Render r;
+  r.turn = false;
+  r.forced = true;
+  EXPECT_EQ(refresh(AB21, AB21, r), spread::BOTH);
+}
+
+TEST(SpreadLayout, StaggeredRefreshesAPanelSomethingElseDrewOn) {
+  Render r;
+  r.bUntouched = false;  // panel B's context screen
+  EXPECT_EQ(refresh(AB01, AB21, r), spread::BOTH);
+  r = Render{};
+  r.aUntouched = false;  // a menu on panel A
+  EXPECT_EQ(refresh(AB21, (spread::Shown{2, 3}), r), spread::BOTH);
+}
+
+TEST(SpreadLayout, StaggeredReLayoutRefreshesBoth) {
+  Render r;
+  r.sameLayout = false;
+  EXPECT_EQ(refresh(AB01, AB21, r), spread::BOTH);
+}
+
+TEST(SpreadLayout, StaggeredTwoCoalescedTurnsRefreshBoth) {
+  EXPECT_EQ(refresh(AB01, (spread::Shown{2, 3})), spread::BOTH);
+}
+
+TEST(SpreadLayout, FrameHashTellsImagesApart) {
+  uint8_t a[64] = {};
+  uint8_t b[64] = {};
+  EXPECT_EQ(spread::frameHash(a, sizeof(a)), spread::frameHash(b, sizeof(b)));
+  b[63] = 0x80;
+  EXPECT_NE(spread::frameHash(a, sizeof(a)), spread::frameHash(b, sizeof(b)));
+}
+
+// Cleanup (HALF refresh) cadence.
+TEST(SpreadLayout, WholeSpreadCadenceIsUnchanged) {
+  auto c = spread::cadence(spread::BOTH, false, 2, 7, 5);
+  EXPECT_FALSE(c.cleanup);
+  EXPECT_EQ(c.a, 1);
+  c = spread::cadence(spread::BOTH, false, c.a, c.b, 5);
+  EXPECT_TRUE(c.cleanup);
+  EXPECT_EQ(c.a, 5);
+  EXPECT_EQ(c.b, 7);  // whole spreads never touch panel B's count
+}
+
+TEST(SpreadLayout, StaggeredCleanupsReachBothPanels) {
+  for (const int frequency : {1, 2, 4, 5, 15}) {
+    int a = frequency, b = frequency, cleanupsA = 0, cleanupsB = 0;
+    for (int turn = 0; turn < 8 * frequency + 8; ++turn) {
+      const uint8_t panel = turn % 2 == 0 ? spread::PANEL_A : spread::PANEL_B;
+      const auto c = spread::cadence(panel, true, a, b, frequency);
+      if (c.cleanup) (panel == spread::PANEL_A ? cleanupsA : cleanupsB)++;
+      a = c.a;
+      b = c.b;
+    }
+    EXPECT_GT(cleanupsA, 0) << frequency;
+    EXPECT_GT(cleanupsB, 0) << frequency;
+  }
+}
+
+TEST(SpreadLayout, StaggeredBothPanelsCleanUpWhenEitherIsDue) {
+  const auto c = spread::cadence(spread::BOTH, true, 4, 1, 5);
+  EXPECT_TRUE(c.cleanup);
+  EXPECT_EQ(c.a, 5);
+  EXPECT_EQ(c.b, 5);
+}
+
+TEST(SpreadLayout, StaggeredCadenceLeavesTheOtherPanelsCount) {
+  const auto c = spread::cadence(spread::PANEL_B, true, 3, 4, 5);
+  EXPECT_FALSE(c.cleanup);
+  EXPECT_EQ(c.a, 3);
+  EXPECT_EQ(c.b, 3);
+}

@@ -71,22 +71,36 @@ void begin(const bool seamless) {
 
 bool present() { return panelBPresent; }
 
-void displayBoth(const HalDisplay::RefreshMode mode) {
+void displayBoth(const HalDisplay::RefreshMode mode) { displayPanels(mode, BOTH); }
+
+void displayPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) {
   settle();
   if (!panelBPresent) {
-    renderer.displayBuffer(mode);
+    if (panels & PANEL_A) renderer.displayBuffer(mode);
     return;
   }
-  renderer.displayBufferAsync(mode);
-  rendererB.displayBufferAsync(mode);
-  renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
-  rendererB.cleanupGrayscaleWithFrameBuffer();
+  if (panels & PANEL_A) renderer.displayBufferAsync(mode);
+  if (panels & PANEL_B) rendererB.displayBufferAsync(mode);
+  if (panels & PANEL_A) renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
+  if (panels & PANEL_B) rendererB.cleanupGrayscaleWithFrameBuffer();
 }
 
-void startBoth(const HalDisplay::RefreshMode mode) {
+void startBoth(const HalDisplay::RefreshMode mode) { startPanels(mode, BOTH); }
+
+void startPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) {
   settle();
-  renderer.displayBufferAsync(mode);
-  if (panelBPresent) rendererB.displayBufferAsync(mode);
+  if (panels & PANEL_A) renderer.displayBufferAsync(mode);
+  if (panelBPresent && (panels & PANEL_B)) rendererB.displayBufferAsync(mode);
+}
+
+uint32_t refreshCount(const uint8_t panel) {
+  return panel == PANEL_B ? displayB.refreshCount() : display.refreshCount();
+}
+
+uint32_t imageHash(const uint8_t panel) {
+  const GfxRenderer& r = panel == PANEL_B ? rendererB : renderer;
+  const uint8_t* const frame = r.getFrameBuffer();
+  return frame ? spread::frameHash(frame, r.getBufferSize()) : 0;
 }
 
 void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {

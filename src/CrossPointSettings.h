@@ -290,6 +290,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t coverShowProgress = 1;
   uint8_t coverShowBattery = 1;
   uint8_t coverShowCharging = 1;
+  // dip-q1f.1: Diptynch spreads turn as a whole, or one panel at a time so the
+  // refresh lands on the panel just read.
+  enum SPREAD_TURNS { SPREAD_TURNS_WHOLE = 0, SPREAD_TURNS_STAGGERED = 1, SPREAD_TURNS_COUNT };
+  uint8_t spreadTurns = SPREAD_TURNS_WHOLE;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

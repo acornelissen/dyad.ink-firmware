@@ -1484,14 +1484,22 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
     clearDeferredReposition();
   }
 #if FREEINK_DEVICE_DIPTYNCH
-  // Spreads (FW-02): turn by two within the chapter. Leaving it, the
-  // single-page branches below do the chapter change from its edge page.
+  // Spreads (FW-02): turn by two within the chapter, or by one when the panels
+  // turn one at a time (dip-q1f.1). Leaving it, the single-page branches below
+  // do the chapter change from its edge page.
   if (dual_panel::spreadActive(renderer)) {
-    const uint16_t left = spread::leftPageOf(static_cast<uint16_t>(std::max(0, section->currentPage)));
-    if (isForwardTurn
-            ? spread::forwardStaysInSection(left, section->pageCount, section->isBuilding() || section->isPartial())
-            : spread::backwardStaysInSection(left)) {
-      section->currentPage = isForwardTurn ? left + 2 : left - 2;
+    const bool staggered = SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED;
+    const uint16_t page = static_cast<uint16_t>(std::max(0, section->currentPage));
+    const uint16_t left = spread::leftPageOf(page);
+    if (isForwardTurn ? spread::forwardStaysInSection(page, section->pageCount,
+                                                      section->isBuilding() || section->isPartial(), staggered)
+                      : spread::backwardStaysInSection(page, staggered)) {
+      if (staggered) {
+        section->currentPage = isForwardTurn ? page + 1 : page - 1;
+      } else {
+        section->currentPage = isForwardTurn ? left + 2 : left - 2;
+      }
+      spreadTurnPending = true;
       lastPageTurnTime = millis();
       return true;
     }
@@ -1730,6 +1738,7 @@ void EpubReaderActivity::renderBook() {
     const auto filepath = epub->getSpineItem(currentSpineIndex).href;
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
+    ++sectionSerial;
     partialRebuildStartFailed = false;
 
     const bool cacheLoaded = section->loadSectionFile(renderSpec);
@@ -1934,21 +1943,34 @@ void EpubReaderActivity::renderBook() {
   applyDeferredReposition();
 
 #if FREEINK_DEVICE_DIPTYNCH
+  spreadReadingPage = -1;
+  spreadRenderIsTurn = spreadTurnPending;
+  spreadTurnPending = false;
   if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
+    const bool staggered = SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED;
     // A resume, reposition or font change can land on a right-hand page.
-    section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
-    // Panel B's page counts as reached: past a suspended build's partial cache,
-    // resume the build as the single-page path above does for panel A's.
+    if (!staggered) section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
+    const auto page = static_cast<uint16_t>(section->currentPage);
+    // The other panel's page counts as reached: past a suspended build's partial
+    // cache, resume the build as the single-page path above does for panel A's.
     if (section->isPartial() && !section->isBuilding() &&
-        static_cast<int>(section->pageCount) <= spread::buildTarget(section->currentPage) &&
-        makeRoomForChapterBuild() && !section->startBuild(renderSpec)) {
-      LOG_ERR("ERS", "Spread: could not resume the build for panel B");
+        static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered) && makeRoomForChapterBuild() &&
+        !section->startBuild(renderSpec)) {
+      LOG_ERR("ERS", "Spread: could not resume the build for the other panel");
     }
     while (section->isBuilding() && !section->isBuildComplete() &&
-           static_cast<int>(section->pageCount) <= spread::buildTarget(section->currentPage)) {
-      if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // panel B stays blank
+           static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered)) {
+      if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // the other panel keeps or blanks
     }
+    spreadPages = spread::shownPages(page, section->pageCount, staggered);
     renderSpreadRightPage(orientedMarginTop, orientedMarginLeft);
+    // Panel A's page goes through the single-page path below. Staggered, that
+    // can be the page after the reading position, which comes back before the
+    // progress save.
+    if (spreadPages.a != page) {
+      spreadReadingPage = page;
+      section->currentPage = spreadPages.a;
+    }
   }
 #endif
 
@@ -2036,6 +2058,16 @@ void EpubReaderActivity::renderBook() {
     lastRenderCompleteMs = millis();
     markPageRendered();
   }
+
+#if FREEINK_DEVICE_DIPTYNCH
+  if (spreadReadingPage >= 0) {
+    // Progress and bookmarks take the reading page's text offset, not panel A's.
+    // Panel A shows another page only when the reading page is panel B's.
+    section->currentPage = spreadReadingPage;
+    currentPageVisibleOffset = spreadRightVisibleOffset;
+    spreadReadingPage = -1;
+  }
+#endif
 
   if (currentSpineIndex != lastSavedSpineIndex || section->currentPage != lastSavedPage ||
       section->pageCount != lastSavedPageCount) {
@@ -2224,7 +2256,15 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
   };
 
+#if FREEINK_DEVICE_DIPTYNCH
+  // dip-q1f.1: the placeholder pass below refreshes panel A, so a staggered
+  // turn that leaves panel A alone skips it. Decided before panel A's page is
+  // drawn, so its image is taken as changed.
+  const bool placeholdersOnA = !spreadBw || (spreadPanelsToRefresh(manualRefreshPending, false) & dual_panel::PANEL_A);
+  if (pageHasImagesNeedingDecode && placeholdersOnA) {
+#else
   if (pageHasImagesNeedingDecode) {
+#endif
     page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     renderStatusBar();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
@@ -2238,23 +2278,37 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 
 #if FREEINK_DEVICE_DIPTYNCH
   if (spreadBw) {
-    // Panel B's page is already in its framebuffer: refresh both together, on
-    // the reader's usual HALF/FAST cadence.
-    const bool cleanup = pagesUntilFullRefresh <= 1;
-    const auto mode = cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
-    pagesUntilFullRefresh = cleanup ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
-    const bool spreadImages = !spreadDithers && (pageHasImages || (imageGrayscale && spreadRightHasImages));
-    // As on a single page, a grey image leaves ghosting the next turn cleans up.
-    if (spreadImages) pagesUntilFullRefresh = 1;
-    if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {
-      dual_panel::startBoth(mode);
-      renderSpreadGrayscale(*page, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId, orientedMarginTop,
-                            orientedMarginLeft);
-    } else {
-      dual_panel::displayBoth(mode);
+    // Panel B's page is already in its framebuffer: refresh the panels whose
+    // page changed (dip-q1f.1), on the reader's usual HALF/FAST cadence.
+    const uint8_t panels = spreadPanelsToRefresh(manualRefreshPending, true);
+    if (panels == 0) {
+      LOG_DBG("ERS", "Spread render: no panel changed");
+      return;
     }
-    LOG_DBG("ERS", "Spread render: prewarm=%lums bw_render=%lums display=%lums", tPrewarm - t0, tBwRender - tPrewarm,
-            millis() - tBwRender);
+    const auto c = spread::cadence(panels, SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED,
+                                   pagesUntilFullRefresh, pagesUntilFullRefreshB, SETTINGS.getRefreshFrequency());
+    pagesUntilFullRefresh = c.a;
+    pagesUntilFullRefreshB = c.b;
+    const auto mode = c.cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+    const bool imagesA = !spreadDithers && pageHasImages && (panels & dual_panel::PANEL_A);
+    const bool imagesB = !spreadDithers && imageGrayscale && spreadRightHasImages && (panels & dual_panel::PANEL_B);
+    const bool spreadImages = imagesA || imagesB;
+    // As on a single page, a grey image leaves ghosting the next turn cleans up.
+    if (panels == dual_panel::BOTH && spreadImages) pagesUntilFullRefresh = pagesUntilFullRefreshB = 1;
+    if (panels != dual_panel::BOTH && imagesA) pagesUntilFullRefresh = 1;
+    if (panels != dual_panel::BOTH && imagesB) pagesUntilFullRefreshB = 1;
+    if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {
+      dual_panel::startPanels(mode, panels);
+      renderSpreadGrayscale(*page, panels, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId,
+                            orientedMarginTop, orientedMarginLeft);
+    } else {
+      dual_panel::displayPanels(mode, panels);
+    }
+    // A panel left alone keeps the page and image it showed. Whole spreads
+    // refresh both every time and need none of this.
+    if (SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED) recordSpreadShown(panels);
+    LOG_DBG("ERS", "Spread render: panels=%u prewarm=%lums bw_render=%lums display=%lums", panels, tPrewarm - t0,
+            tBwRender - tPrewarm, millis() - tBwRender);
     return;
   }
 #endif
@@ -2447,16 +2501,19 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 #if FREEINK_DEVICE_DIPTYNCH
 void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, const int orientedMarginLeft) {
   const int left = section->currentPage;
+  const int right = spreadPages.b;
   renderer.clearScreen();
   spreadRightHasImages = false;
-  if (spread::hasRightPage(static_cast<uint16_t>(left), section->pageCount)) {
-    if (auto page = section->loadPage(left + 1)) {
+  spreadRightVisibleOffset.reset();
+  if (right != spread::NONE) {
+    if (auto page = section->loadPage(right)) {
       const int fontId = SETTINGS.getReaderFontId();
       // The status bar reads the section's current page and its bookmark flag:
       // show panel B's own. renderBook() sets panel A's flag after this.
-      section->currentPage = left + 1;
+      section->currentPage = right;
       updateBookmarkFlag();
       spreadRightHasImages = page->hasImages();
+      spreadRightVisibleOffset = page->visibleTextOffset;
       renderer.setDitherImagesInBw(!spreadImagesInGrey());
       {
         auto scope = renderer.getFontCacheManager()->createPrewarmScope();
@@ -2469,10 +2526,42 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
       renderer.setDitherImagesInBw(false);
       section->currentPage = left;
     } else {
-      LOG_ERR("ERS", "Spread: could not load page %d for panel B", left + 1);
+      LOG_ERR("ERS", "Spread: could not load page %d for panel B", right);
+      spreadPages.b = spread::NONE;  // panel B shows blank, not that page
     }
   }
   dual_panel::copyFromPanelA();
+}
+
+void EpubReaderActivity::recordSpreadShown(const uint8_t panels) {
+  spreadShown.valid = true;
+  spreadShown.sectionSerial = sectionSerial;
+  spreadShown.spine = currentSpineIndex;
+  if (panels & dual_panel::PANEL_A) {
+    spreadShown.a = spreadPages.a;
+    spreadShown.imageA = dual_panel::imageHash(dual_panel::PANEL_A);
+  }
+  if (panels & dual_panel::PANEL_B) {
+    spreadShown.b = spreadPages.b;
+    spreadShown.imageB = dual_panel::imageHash(dual_panel::PANEL_B);
+  }
+  spreadShown.refreshesA = dual_panel::refreshCount(dual_panel::PANEL_A);
+  spreadShown.refreshesB = dual_panel::refreshCount(dual_panel::PANEL_B);
+}
+
+uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool imagesDrawn) const {
+  if (SETTINGS.spreadTurns != CrossPointSettings::SPREAD_TURNS_STAGGERED) return dual_panel::BOTH;
+  const bool sameLayout =
+      spreadShown.valid && spreadShown.sectionSerial == sectionSerial && spreadShown.spine == currentSpineIndex;
+  const auto sameImage = [&](const uint8_t panel, const uint32_t shown) {
+    return imagesDrawn && dual_panel::imageHash(panel) == shown;
+  };
+  return spread::panelsToRefresh(SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, spreadRenderIsTurn,
+                                 forced, sameLayout, spread::Shown{spreadShown.a, spreadShown.b}, spreadPages,
+                                 dual_panel::refreshCount(dual_panel::PANEL_A) == spreadShown.refreshesA,
+                                 dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB,
+                                 sameImage(dual_panel::PANEL_A, spreadShown.imageA),
+                                 sameImage(dual_panel::PANEL_B, spreadShown.imageB));
 }
 
 bool EpubReaderActivity::spreadImagesInGrey() const {
@@ -2481,9 +2570,12 @@ bool EpubReaderActivity::spreadImagesInGrey() const {
   return caps.stripUploads && caps.asyncBase;
 }
 
-void EpubReaderActivity::renderSpreadGrayscale(Page& left, const bool textAntiAliasing, const bool imagesInGrey,
-                                               const int fontId, const int orientedMarginTop,
+void EpubReaderActivity::renderSpreadGrayscale(Page& left, const uint8_t panels, const bool textAntiAliasing,
+                                               const bool imagesInGrey, const int fontId, const int orientedMarginTop,
                                                const int orientedMarginLeft) {
+  // `panels`: the ones startPanels() began; the others are left alone.
+  const bool panelA = panels & dual_panel::PANEL_A;
+  const bool panelB = panels & dual_panel::PANEL_B;
   // A panel whose page has no grey to show skips its grey waveform.
   const auto needsGrey = [&](const Page& page) { return textAntiAliasing || (imagesInGrey && page.hasImages()); };
   constexpr int STRIP_ROWS = 80;
@@ -2495,8 +2587,8 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const bool textAntiAl
   auto msb = lsb ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
   if (!msb) {
     LOG_ERR("ERS", "OOM: spread grey planes (2 x %u bytes); B/W this spread", static_cast<unsigned>(planeBytes));
-    renderer.cleanupGrayscaleWithFrameBuffer();
-    dual_panel::finishPanelB();
+    if (panelA) renderer.cleanupGrayscaleWithFrameBuffer();
+    if (panelB) dual_panel::finishPanelB();
     return;
   }
   auto renderPlanes = [&](Page& page) {
@@ -2521,21 +2613,22 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const bool textAntiAl
 
   // Panel A's planes while both B/W bases refresh.
   const auto t0 = millis();
-  if (needsGrey(left)) {
-    renderPlanes(left);
-    renderer.waitRefreshComplete();
-    renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
-    renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
-    renderer.displayGrayBuffer();
+  if (panelA) {
+    if (needsGrey(left)) {
+      renderPlanes(left);
+      renderer.waitRefreshComplete();
+      renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
+      renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
+      renderer.displayGrayBuffer();
+    }
+    renderer.cleanupGrayscaleWithFrameBuffer();
   }
-  renderer.cleanupGrayscaleWithFrameBuffer();
   const auto tA = millis();
+  if (!panelB) return;
 
   // Panel B's page again, in its own glyph prewarm: panel A's has served.
-  const int leftPage = section->currentPage;
   std::unique_ptr<Page> right;
-  if (spread::hasRightPage(static_cast<uint16_t>(leftPage), section->pageCount))
-    right = section->loadPage(leftPage + 1);
+  if (spreadPages.b != spread::NONE) right = section->loadPage(spreadPages.b);
   if (!right || !needsGrey(*right)) {
     dual_panel::finishPanelB();
     return;
@@ -2731,9 +2824,7 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
     }
     // The bar shows progress to the spread's last page on both panels, so its
     // halves meet at the hinge.
-    const bool rightFollows = !spreadRight && section &&
-                              spread::hasRightPage(static_cast<uint16_t>(section->currentPage), section->pageCount);
-    const float spreadEnd = static_cast<float>(rightFollows ? currentPage + 1 : currentPage);
+    const float spreadEnd = static_cast<float>(std::max(spreadPages.a, spreadPages.b) + 1);
     const float spreadChapterProg = pageCount > 0 ? std::min(1.0f, spreadEnd / pageCount) : 0;
     const float barProgress = sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS
                                   ? (epub ? epub->calculateProgress(currentSpineIndex, spreadChapterProg) * 100 : 0)

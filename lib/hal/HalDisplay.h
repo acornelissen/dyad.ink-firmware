@@ -68,6 +68,9 @@ class HalDisplay {
   // grayscale pass. X3 needs its controller-specific grayscale base waveform.
   bool supportsAsyncGrayscaleBase() const;
   void refreshDisplay(RefreshMode mode = RefreshMode::FAST_REFRESH, bool turnOffScreen = false);
+  // How many refreshes this panel has started. A caller that leaves a panel
+  // alone can tell from it whether anything else has drawn there since.
+  uint32_t refreshCount() const { return refreshes; }
 
   // Output polarity. The framebuffer remains in normal polarity; inversion is
   // applied by the display driver while sending it to the panel.
@@ -131,6 +134,7 @@ class HalDisplay {
 
  private:
   EInkDisplay einkDisplay;
+  uint32_t refreshes = 0;
 };
 
 extern HalDisplay display;
