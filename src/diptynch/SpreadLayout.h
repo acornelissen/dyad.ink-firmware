@@ -123,4 +123,32 @@ constexpr Cadence cadence(const uint8_t panels, const bool staggered, const int 
   return Cadence{cleanup, next(refreshA, a), next(refreshB, b)};
 }
 
+// dip-q1f.2, whole spreads with idle-panel cleanup: a due cleanup (HALF
+// refresh) goes to panel B, idle while panel A is read, and panel A takes the
+// fast refresh so reading can start at once. Panel A still cleans up on every
+// (maxSkips + 1)th cleanup, or at once when it must (a grey image left
+// ghosting on it, or a refresh was asked for).
+struct IdleCleanup {
+  bool cleanA;
+  bool cleanB;
+  int skippedA;  // panel A's cleanups skipped since it last cleaned up
+};
+
+constexpr IdleCleanup idleCleanup(const bool cleanup, const bool aMustClean, const int skippedA, const int maxSkips) {
+  if (!cleanup) return IdleCleanup{false, false, skippedA};
+  const bool cleanA = aMustClean || skippedA >= maxSkips;
+  return IdleCleanup{cleanA, true, cleanA ? 0 : skippedA + 1};
+}
+constexpr int IDLE_CLEANUP_MAX_SKIPS = 2;
+
+// Panel A must clean up at a due cleanup when the reader has not rendered a
+// spread on it yet (`rendered` false: entering from Home or a menu), anything
+// else has refreshed it since the last spread render (a popup or menu; its
+// refresh count moved), a grey image left ghosting on it, or a refresh was
+// asked for.
+constexpr bool panelAMustClean(const bool rendered, const uint32_t refreshes, const uint32_t refreshesAtRender,
+                               const bool greyGhost, const bool forced) {
+  return !rendered || refreshes != refreshesAtRender || greyGhost || forced;
+}
+
 }  // namespace spread

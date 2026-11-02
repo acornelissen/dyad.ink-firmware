@@ -73,24 +73,35 @@ bool present() { return panelBPresent; }
 
 void displayBoth(const HalDisplay::RefreshMode mode) { displayPanels(mode, BOTH); }
 
-void displayPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) {
+void displayPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) { displayPanels(mode, mode, panels); }
+
+void displayPanels(const HalDisplay::RefreshMode modeA, const HalDisplay::RefreshMode modeB, const uint8_t panels) {
   settle();
   if (!panelBPresent) {
-    if (panels & PANEL_A) renderer.displayBuffer(mode);
+    if (panels & PANEL_A) renderer.displayBuffer(modeA);
     return;
   }
-  if (panels & PANEL_A) renderer.displayBufferAsync(mode);
-  if (panels & PANEL_B) rendererB.displayBufferAsync(mode);
+  if (panels & PANEL_A) renderer.displayBufferAsync(modeA);
+  if (panels & PANEL_B) rendererB.displayBufferAsync(modeB);
   if (panels & PANEL_A) renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
   if (panels & PANEL_B) rendererB.cleanupGrayscaleWithFrameBuffer();
 }
 
 void startBoth(const HalDisplay::RefreshMode mode) { startPanels(mode, BOTH); }
 
-void startPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) {
+void startPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) { startPanels(mode, mode, panels); }
+
+void startPanels(const HalDisplay::RefreshMode modeA, const HalDisplay::RefreshMode modeB, const uint8_t panels) {
   settle();
-  if (panels & PANEL_A) renderer.displayBufferAsync(mode);
-  if (panelBPresent && (panels & PANEL_B)) rendererB.displayBufferAsync(mode);
+  if (panels & PANEL_A) renderer.displayBufferAsync(modeA);
+  if (panelBPresent && (panels & PANEL_B)) rendererB.displayBufferAsync(modeB);
+}
+
+void cleanForSleep() {
+  if (!panelBPresent) return;
+  settle();
+  rendererB.displayBufferAsync(HalDisplay::HALF_REFRESH);
+  refreshPending = true;
 }
 
 uint32_t refreshCount(const uint8_t panel) {

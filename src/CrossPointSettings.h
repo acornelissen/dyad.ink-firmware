@@ -294,6 +294,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // refresh lands on the panel just read.
   enum SPREAD_TURNS { SPREAD_TURNS_WHOLE = 0, SPREAD_TURNS_STAGGERED = 1, SPREAD_TURNS_COUNT };
   uint8_t spreadTurns = SPREAD_TURNS_WHOLE;
+  // dip-q1f.2: ghost cleanups on both panels at once, or on the idle panel
+  // first (panel B after a whole-spread turn) and on both when the lid closes.
+  enum SPREAD_CLEANUP { SPREAD_CLEANUP_BOTH = 0, SPREAD_CLEANUP_IDLE = 1, SPREAD_CLEANUP_COUNT };
+  uint8_t spreadCleanup = SPREAD_CLEANUP_BOTH;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

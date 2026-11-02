@@ -230,3 +230,60 @@ TEST(SpreadLayout, StaggeredCadenceLeavesTheOtherPanelsCount) {
   EXPECT_EQ(c.a, 3);
   EXPECT_EQ(c.b, 3);
 }
+
+// dip-q1f.2: whole spreads with idle-panel cleanup. The reader passes
+// IDLE_CLEANUP_MAX_SKIPS: panel A cleans on every third cleanup.
+static_assert(spread::IDLE_CLEANUP_MAX_SKIPS == 2, "panel A cleans every third cleanup");
+TEST(SpreadLayout, IdleCleanupGoesToPanelBWhilePanelAIsRead) {
+  const auto c = spread::idleCleanup(true, false, 0, 2);
+  EXPECT_FALSE(c.cleanA);
+  EXPECT_TRUE(c.cleanB);
+  EXPECT_EQ(c.skippedA, 1);
+}
+
+TEST(SpreadLayout, IdleCleanupNothingDueCleansNothing) {
+  const auto c = spread::idleCleanup(false, false, 1, 2);
+  EXPECT_FALSE(c.cleanA);
+  EXPECT_FALSE(c.cleanB);
+  EXPECT_EQ(c.skippedA, 1);
+}
+
+TEST(SpreadLayout, IdleCleanupStillReachesPanelAEveryThirdCleanup) {
+  int skipped = 0;
+  for (int cleanup = 1; cleanup <= 9; ++cleanup) {
+    const auto c = spread::idleCleanup(true, false, skipped, 2);
+    EXPECT_TRUE(c.cleanB);
+    EXPECT_EQ(c.cleanA, cleanup % 3 == 0) << "cleanup " << cleanup;
+    skipped = c.skippedA;
+  }
+}
+
+TEST(SpreadLayout, IdleCleanupRestartsPanelACountAfterAForcedClean) {
+  auto c = spread::idleCleanup(true, false, 0, 2);     // skipped 1
+  c = spread::idleCleanup(true, true, c.skippedA, 2);  // forced: A cleans, count restarts
+  EXPECT_TRUE(c.cleanA);
+  c = spread::idleCleanup(true, false, c.skippedA, 2);
+  EXPECT_FALSE(c.cleanA);
+  c = spread::idleCleanup(true, false, c.skippedA, 2);
+  EXPECT_FALSE(c.cleanA);
+  c = spread::idleCleanup(true, false, c.skippedA, 2);
+  EXPECT_TRUE(c.cleanA);
+}
+
+TEST(SpreadLayout, PanelAMustCleanAfterAnythingElseDrewOnIt) {
+  // The reader's first render (from Home or a menu), a popup or menu on panel A,
+  // a grey image left on it, or a refresh asked for.
+  EXPECT_TRUE(spread::panelAMustClean(false, 7, 7, false, false));
+  EXPECT_TRUE(spread::panelAMustClean(true, 8, 7, false, false));
+  EXPECT_TRUE(spread::panelAMustClean(true, 7, 7, true, false));
+  EXPECT_TRUE(spread::panelAMustClean(true, 7, 7, false, true));
+  EXPECT_FALSE(spread::panelAMustClean(true, 7, 7, false, false));
+}
+
+TEST(SpreadLayout, IdleCleanupCleansPanelAWhenItMust) {
+  // A grey image left ghosting on panel A, or a refresh was asked for.
+  const auto c = spread::idleCleanup(true, true, 0, 2);
+  EXPECT_TRUE(c.cleanA);
+  EXPECT_TRUE(c.cleanB);
+  EXPECT_EQ(c.skippedA, 0);
+}

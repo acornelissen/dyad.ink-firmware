@@ -31,6 +31,12 @@
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
 
+#if FREEINK_DEVICE_DIPTYNCH
+#include <HalLid.h>
+
+#include "diptynch/DualPanel.h"
+#endif
+
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
 // 0xFC partials), matching the clean pass before absolute gray below.
@@ -1012,6 +1018,17 @@ void SleepActivity::renderCoverSleepScreen() const {
 void SleepActivity::renderLastScreenSleepScreen() const {
   const auto pageHeight = renderer.getScreenHeight();
   renderer.drawImage(MoonIcon, 0, pageHeight - MOONICON_HEIGHT, MOONICON_WIDTH, MOONICON_HEIGHT);
+#if FREEINK_DEVICE_DIPTYNCH
+  // dip-q1f.2: with the lid shut nobody sees the panels, so this sleep clears
+  // both pages' ghosting. The framebuffers hold only the B/W base, so the pages
+  // keep no grey until the reader repaints them on waking. Panel B's refresh
+  // runs alongside; dual_panel::deepSleep() settles it.
+  if (halLid.isClosed() && SETTINGS.spreadCleanup == CrossPointSettings::SPREAD_CLEANUP_IDLE) {
+    dual_panel::cleanForSleep();
+    renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+    return;
+  }
+#endif
   // Only the moon differs from the displayed frame, so a differential FAST
   // update adds it without the flashing clean pass (which sweeps the panel
   // through the inverse — a full white flash on a night-mode page).

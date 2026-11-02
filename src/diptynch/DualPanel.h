@@ -45,6 +45,13 @@ using spread::PANEL_A;
 using spread::PANEL_B;
 void displayPanels(HalDisplay::RefreshMode mode, uint8_t panels);
 void startPanels(HalDisplay::RefreshMode mode, uint8_t panels);
+// dip-q1f.2: the same with a refresh mode for each panel.
+void displayPanels(HalDisplay::RefreshMode modeA, HalDisplay::RefreshMode modeB, uint8_t panels);
+void startPanels(HalDisplay::RefreshMode modeA, HalDisplay::RefreshMode modeB, uint8_t panels);
+
+// dip-q1f.2: starts a ghost-clearing (HALF) refresh of what panel B shows, for
+// a sleep that keeps the pages on screen; deepSleep() settles it.
+void cleanForSleep();
 
 // Refreshes started on PANEL_A or PANEL_B so far, by anyone.
 uint32_t refreshCount(uint8_t panel);

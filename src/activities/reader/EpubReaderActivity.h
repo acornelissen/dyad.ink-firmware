@@ -261,6 +261,14 @@ class EpubReaderActivity final : public ReaderActivity {
   bool spreadTurnPending = false;   // set by pageTurn(), taken by the next render
   bool spreadRenderIsTurn = false;  // this render follows a turn
   int pagesUntilFullRefreshB = 0;   // panel B's cleanup count; panel A's is pagesUntilFullRefresh
+  // dip-q1f.2, idle-panel cleanup in whole spreads: panel A's cleanups skipped
+  // since it last cleaned up, and whether a grey image left it ghosting.
+  int spreadCleanupsSkippedA = 0;
+  bool spreadCleanAPending = false;
+  // Whether this reader has rendered a spread yet, and panel A's refresh count
+  // after the last one: anything else that refreshes panel A moves it.
+  bool spreadARendered = false;
+  uint32_t spreadARefreshesAtRender = 0;
 #endif
   uint32_t sectionSerial = 0;  // bumped for every new Section: a re-layout
   void applyOrientation(uint8_t orientation);

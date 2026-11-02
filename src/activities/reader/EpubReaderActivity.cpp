@@ -2289,7 +2289,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
                                    pagesUntilFullRefresh, pagesUntilFullRefreshB, SETTINGS.getRefreshFrequency());
     pagesUntilFullRefresh = c.a;
     pagesUntilFullRefreshB = c.b;
-    const auto mode = c.cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+    auto modeA = c.cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+    auto modeB = modeA;
     const bool imagesA = !spreadDithers && pageHasImages && (panels & dual_panel::PANEL_A);
     const bool imagesB = !spreadDithers && imageGrayscale && spreadRightHasImages && (panels & dual_panel::PANEL_B);
     const bool spreadImages = imagesA || imagesB;
@@ -2297,13 +2298,31 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     if (panels == dual_panel::BOTH && spreadImages) pagesUntilFullRefresh = pagesUntilFullRefreshB = 1;
     if (panels != dual_panel::BOTH && imagesA) pagesUntilFullRefresh = 1;
     if (panels != dual_panel::BOTH && imagesB) pagesUntilFullRefreshB = 1;
+    // dip-q1f.2: whole spreads with idle-panel cleanup give a due cleanup to
+    // panel B, idle while panel A is read; staggered turns already clean only
+    // the panel just finished.
+    if (SETTINGS.spreadTurns != CrossPointSettings::SPREAD_TURNS_STAGGERED &&
+        SETTINGS.spreadCleanup == CrossPointSettings::SPREAD_CLEANUP_IDLE) {
+      const bool aMustClean =
+          spread::panelAMustClean(spreadARendered, dual_panel::refreshCount(dual_panel::PANEL_A),
+                                  spreadARefreshesAtRender, spreadCleanAPending, manualRefreshPending);
+      const auto idle =
+          spread::idleCleanup(c.cleanup, aMustClean, spreadCleanupsSkippedA, spread::IDLE_CLEANUP_MAX_SKIPS);
+      modeA = idle.cleanA ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+      modeB = idle.cleanB ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+      spreadCleanupsSkippedA = idle.skippedA;
+      // A grey image on panel A leaves ghosting the next cleanup must clear there.
+      spreadCleanAPending = imagesA;
+    }
     if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {
-      dual_panel::startPanels(mode, panels);
+      dual_panel::startPanels(modeA, modeB, panels);
       renderSpreadGrayscale(*page, panels, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId,
                             orientedMarginTop, orientedMarginLeft);
     } else {
-      dual_panel::displayPanels(mode, panels);
+      dual_panel::displayPanels(modeA, modeB, panels);
     }
+    spreadARendered = true;
+    spreadARefreshesAtRender = dual_panel::refreshCount(dual_panel::PANEL_A);
     // A panel left alone keeps the page and image it showed. Whole spreads
     // refresh both every time and need none of this.
     if (SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED) recordSpreadShown(panels);

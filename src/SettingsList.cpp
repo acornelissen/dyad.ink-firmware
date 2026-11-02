@@ -59,6 +59,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          {StrId::STR_SPREAD_TURNS_WHOLE, StrId::STR_SPREAD_TURNS_STAGGERED}, "spreadTurns",
                          StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_SPREAD_TURNS));
+  emit(SettingInfo::Enum(StrId::STR_SPREAD_CLEANUP, &CrossPointSettings::spreadCleanup,
+                         {StrId::STR_SPREAD_CLEANUP_BOTH, StrId::STR_SPREAD_CLEANUP_IDLE}, "spreadCleanup",
+                         StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_SPREAD_CLEANUP));
 #endif
   emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
                          StrId::STR_CAT_DISPLAY)
