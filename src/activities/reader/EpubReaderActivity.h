@@ -216,7 +216,8 @@ class EpubReaderActivity final : public ReaderActivity {
   void renderContents(std::unique_ptr<Page> page, int orientedMarginTop, int orientedMarginRight,
                       int orientedMarginBottom, int orientedMarginLeft);
   void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
-  void renderStatusBar() const;
+  // `spreadRight`: the bar is for panel B's page of a spread (dip-7cg.30).
+  void renderStatusBar(bool spreadRight = false) const;
 #if FREEINK_DEVICE_DIPTYNCH
   // Draws the spread's right page with this renderer and copies it to panel B
   // (FW-02); panel B stays blank when the chapter ends on the left page.

@@ -106,6 +106,7 @@ add_subdirectory(ble_remote_turn_gate)
 add_subdirectory(${REPO_ROOT}/lib/BlePageTurner/test BlePageTurnerTests)
 # Diptynch fork
 add_subdirectory(diptynch_spread)
+add_subdirectory(diptynch_spread_status)
 add_subdirectory(diptynch_cover_frame)
 add_subdirectory(diptynch_chord)
 add_subdirectory(diptynch_sharp_lcd)

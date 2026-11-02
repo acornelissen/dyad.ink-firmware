@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -59,6 +60,7 @@
 #include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
 #include "diptynch/SpreadLayout.h"
+#include "diptynch/SpreadStatusBar.h"
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
@@ -2450,18 +2452,20 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   if (spread::hasRightPage(static_cast<uint16_t>(left), section->pageCount)) {
     if (auto page = section->loadPage(left + 1)) {
       const int fontId = SETTINGS.getReaderFontId();
-      // The status bar reads the section's current page: show panel B's own.
+      // The status bar reads the section's current page and its bookmark flag:
+      // show panel B's own. renderBook() sets panel A's flag after this.
       section->currentPage = left + 1;
+      updateBookmarkFlag();
       spreadRightHasImages = page->hasImages();
       renderer.setDitherImagesInBw(!spreadImagesInGrey());
       {
         auto scope = renderer.getFontCacheManager()->createPrewarmScope();
         page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
-        renderStatusBar();
+        renderStatusBar(true);
         scope.endScanAndPrewarm();
       }
       page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
-      renderStatusBar();
+      renderStatusBar(true);
       renderer.setDitherImagesInBw(false);
       section->currentPage = left;
     } else {
@@ -2668,14 +2672,24 @@ void EpubReaderActivity::drawClippingHighlights(const Page& page, const int font
           static_cast<unsigned>(chapterClippings), static_cast<unsigned>(highlightedWords), millis() - started);
 }
 
-void EpubReaderActivity::renderStatusBar() const {
+void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
   const int currentPage = section ? section->currentPage + 1 : 1;
   const float pageCount = section ? section->estimatedTotalPages() : 1;
   const float sectionChapterProg = (pageCount > 0) ? (static_cast<float>(currentPage) / pageCount) : 0;
   const float bookProgress = epub ? (epub->calculateProgress(currentSpineIndex, sectionChapterProg) * 100) : 0;
 
+  const auto chapterTitle = [this]() {
+    std::string chapter = tr(STR_UNNAMED);
+    if (epub) {
+      const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+      if (tocIndex != -1) chapter = epub->getTocItem(tocIndex).title;
+    }
+    return chapter;
+  };
+
   std::string title;
   int textYOffset = 0;
+  bool noteShown = true;  // a link note or auto-turn in the title's place
   const auto sb = SETTINGS.statusBarSpec();
 
   const auto note = linkNoteTitle.draw(sb.showsTitle(), bleturner::linkNote());
@@ -2694,18 +2708,43 @@ void EpubReaderActivity::renderStatusBar() const {
     if (statusBarHeight == 0 || statusBarHeight == UITheme::getInstance().getProgressBarHeight()) {
       textYOffset += UITheme::getInstance().getMetrics().statusBarVerticalMargin;
     }
-  } else if (sb.titleMode == CrossPointSettings::STATUS_BAR_TITLE::CHAPTER_TITLE) {
-    title = tr(STR_UNNAMED);
-    if (epub) {
-      const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
-      if (tocIndex != -1) {
-        const auto tocItem = epub->getTocItem(tocIndex);
-        title = tocItem.title;
-      }
+  } else {
+    noteShown = false;
+    if (sb.titleMode == CrossPointSettings::STATUS_BAR_TITLE::CHAPTER_TITLE) {
+      title = chapterTitle();
+    } else if (sb.titleMode == CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE) {
+      title = epub ? epub->getTitle() : "";
     }
-  } else if (sb.titleMode == CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE) {
-    title = epub ? epub->getTitle() : "";
   }
+
+#if FREEINK_DEVICE_DIPTYNCH
+  if (dual_panel::spreadActive(renderer)) {
+    // dip-7cg.30: running heads, as in a printed book. Panel A carries the book
+    // title, or a note in its place; panel B the chapter.
+    std::string head;
+    if (spreadRight) {
+      if (sb.showsTitle()) head = chapterTitle();
+    } else if (noteShown) {
+      head = title;
+    } else if (sb.showsTitle()) {
+      head = epub ? epub->getTitle() : "";
+    }
+    // The bar shows progress to the spread's last page on both panels, so its
+    // halves meet at the hinge.
+    const bool rightFollows = !spreadRight && section &&
+                              spread::hasRightPage(static_cast<uint16_t>(section->currentPage), section->pageCount);
+    const float spreadEnd = static_cast<float>(rightFollows ? currentPage + 1 : currentPage);
+    const float spreadChapterProg = pageCount > 0 ? std::min(1.0f, spreadEnd / pageCount) : 0;
+    const float barProgress = sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS
+                                  ? (epub ? epub->calculateProgress(currentSpineIndex, spreadChapterProg) * 100 : 0)
+                                  : spreadChapterProg * 100;
+    spread_status::draw(renderer, {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
+                                   static_cast<int>(pageCount), section ? section->isBuilding() : false,
+                                   static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress),
+                                   std::move(head), textYOffset, currentPageBookmarked});
+    return;
+  }
+#endif
 
   GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true, currentPageBookmarked,
                     section ? section->isBuilding() : false);
