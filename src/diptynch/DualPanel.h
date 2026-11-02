@@ -78,6 +78,15 @@ void deepSleep();
 // both panels, refreshed together, with the timing logged so the overlap shows.
 void showBringUpPattern();
 
+// dip-7cg.29: the hints for panel B's buttons (SELECT, R-PREV, R-NEXT). The
+// render loop calls beginHints() before each screen renders and syncHints()
+// after it; the theme's setHints() in between sets them, so a screen that
+// draws no hints leaves none. The context screens draw them before refreshing;
+// syncHints() refreshes panel B only when they changed since.
+void beginHints();
+void setHints(const char* select, const char* prev, const char* next);
+void syncHints();
+
 }  // namespace dual_panel
 
 #endif

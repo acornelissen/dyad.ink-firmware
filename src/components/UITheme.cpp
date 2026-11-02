@@ -17,6 +17,7 @@
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
+#include "diptynch/ButtonHints.h"
 
 UITheme UITheme::instance;
 
@@ -81,6 +82,12 @@ const ThemeMetrics& UITheme::getMetrics() const {
     if (touch) {
       adjustedMetrics.buttonHintsHeight = 0;
     }
+#if FREEINK_DEVICE_DIPTYNCH
+    // dip-7cg.29: no hint row along the bottom; MENU's hint hangs from the top
+    // edge instead, so headers start below it.
+    adjustedMetrics.buttonHintsHeight = 0;
+    adjustedMetrics.topPadding += diptynch_hints::TAB_H;
+#endif
     metricsForTouch = touch;
     metricsValid = true;
   }

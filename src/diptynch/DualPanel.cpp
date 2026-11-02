@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "ButtonHints.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
@@ -35,6 +36,19 @@ void settle() {
   if (!refreshPending) return;
   rendererB.cleanupGrayscaleWithFrameBuffer();
   refreshPending = false;
+}
+
+// Panel B's button hints: wanted, set while panel A renders, and shown, what
+// panel B's framebuffer holds, both as hintsKey().
+std::string hintSelect, hintPrev, hintNext;
+const std::string NO_HINTS = "\x1f\x1f";
+std::string shownHints = NO_HINTS;
+
+std::string hintsKey() { return hintSelect + '\x1f' + hintPrev + '\x1f' + hintNext; }
+
+void drawHints() {
+  diptynch_hints::drawPanelB(rendererB, hintSelect, hintPrev, hintNext);
+  shownHints = hintsKey();
 }
 }  // namespace
 
@@ -94,6 +108,7 @@ bool spreadActive(const GfxRenderer& r) { return panelBPresent && r.getOrientati
 void copyFromPanelA() {
   settle();
   shownKey = "\x01";
+  shownHints = NO_HINTS;
   uint8_t* const to = rendererB.getFrameBuffer();
   const uint8_t* const from = renderer.getFrameBuffer();
   if (!to || !from) return;
@@ -148,6 +163,7 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
       rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
     }
   }
+  drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
 }
@@ -179,6 +195,7 @@ void showSettingContext(const char* name, const std::string& value, const char* 
       y += 32;
     }
   }
+  drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
 }
@@ -223,6 +240,7 @@ void showReadingContext(const std::string& title, const std::string& author, con
   shownKey = "\x01";
   rendererB.clearScreen();
   drawBookDetails(title, author, chapter, percent);
+  drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
 }
@@ -231,6 +249,7 @@ void showSleepScreen(const std::string& bookPath) {
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
+  shownHints = NO_HINTS;
   rendererB.clearScreen();
   const RecentBook* book = nullptr;
   for (const auto& entry : RECENT_BOOKS.getBooks()) {
@@ -268,12 +287,33 @@ void drawPattern(const GfxRenderer& r, const int squares) {
 
 void showBringUpPattern() {
   shownKey = "\x01";
+  shownHints = NO_HINTS;
   // Panel A gets a 4x4 checkerboard, panel B 6x6, so a swapped select shows.
   drawPattern(renderer, 4);
   if (panelBPresent) drawPattern(rendererB, 6);
   const unsigned long start = millis();
   displayBoth(HalDisplay::FULL_REFRESH);
   LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
+}
+
+void beginHints() {
+  hintSelect.clear();
+  hintPrev.clear();
+  hintNext.clear();
+}
+
+void setHints(const char* select, const char* prev, const char* next) {
+  hintSelect = select ? select : "";
+  hintPrev = prev ? prev : "";
+  hintNext = next ? next : "";
+}
+
+void syncHints() {
+  if (!panelBPresent || hintsKey() == shownHints) return;
+  settle();
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
 }
 
 }  // namespace dual_panel

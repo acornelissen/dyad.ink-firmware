@@ -20,6 +20,7 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
 #include "diptynch/ChordDetector.h"
+#include "diptynch/DualPanel.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
@@ -88,7 +89,14 @@ void ActivityManager::renderTaskLoop() {
       // The sleep screen forces normal polarity itself (SleepActivity).
       display.setInverted(SETTINGS.screenInverted != 0);
       const uint32_t renderingVisit = screenVisit;
+#if FREEINK_DEVICE_DIPTYNCH
+      // Panel B's button hints are whatever this render sets (dip-7cg.29).
+      dual_panel::beginHints();
+#endif
       currentActivity->render(std::move(lock));
+#if FREEINK_DEVICE_DIPTYNCH
+      dual_panel::syncHints();
+#endif
       paintedVisit.store(renderingVisit, std::memory_order_release);
     }
     // Notify any task blocked in requestUpdateAndWait() that the render is done.

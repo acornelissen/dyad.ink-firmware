@@ -24,6 +24,7 @@
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
 #include "components/icons/wifi.h"
+#include "diptynch/ButtonHints.h"
 #include "fontIds.h"
 
 // Internal constants
@@ -112,6 +113,10 @@ void LyraTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
   if (gpio.hasTouch()) {
     return;
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  diptynch_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
+  return;
+#endif
 
   const GfxRenderer::Orientation orig_orientation = renderer.getOrientation();
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
@@ -156,6 +161,10 @@ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
   if (gpio.hasTouch()) {
     return;
   }
+#if FREEINK_DEVICE_DIPTYNCH
+  diptynch_hints::drawSide(renderer, topBtn, bottomBtn);
+  return;
+#endif
 
   const int screenWidth = renderer.getScreenWidth();
   constexpr int buttonWidth = LyraMetrics::values.sideButtonHintsWidth;  // Width on screen (height when rotated)
