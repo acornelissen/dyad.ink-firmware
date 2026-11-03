@@ -54,7 +54,7 @@ class Activity {
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }
   virtual bool handleHomeGesture() { return false; }
-  // dip-q1f.16: a two-key chord, with the button chords setting on (Dyadix).
+  // dip-q1f.16: a two-key chord, with the button chords setting on (dyad.ink).
   // True when the screen acted on it.
   enum class ButtonChord { MenuSelect, BothNext, BothPrev };
   virtual bool onButtonChord(ButtonChord) { return false; }

@@ -1,0 +1,53 @@
+#pragma once
+
+#include <BoardConfig.h>
+
+#if FREEINK_DEVICE_DYADINK
+
+#include <string>
+
+// FW-04 Book info: the open book's title, author and progress as the cover
+// display's frame, on white, with the clock band over its bottom rows.
+namespace cover_info {
+
+// Draws the page for APP_STATE.openEpubPath into a frame file and names it in
+// outPath. False when no book is open or the draw or write fails. Takes the
+// render lock: panel A's renderer draws it, into scratch, not its framebuffer.
+bool buildFrame(std::string& outPath);
+
+// dip-q1f.11 Highlight: one of the open book's highlights, under its title, as
+// the cover display's frame. Falls back to Book info when none is saved for
+// the open book.
+bool buildHighlightFrame(std::string& outPath);
+
+// dip-q1f.14 If found: the owner's contact details from if_found::FILE on the
+// card, under a heading, as the cover display's frame; how to add them when
+// the file is missing or empty. Needs no open book.
+bool buildIfFoundFrame(std::string& outPath);
+
+// dip-q1f.15: the charging screen's words, drawn in the reader's language
+// into a sheet at CHARGING_LABELS_PATH (charging_page's label bands), for the
+// charger's wakes to draw the screen from without the renderer.
+constexpr char CHARGING_LABELS_PATH[] = "/.crosspoint/cover_charging.bin";
+bool buildChargingLabels();
+
+// A book moved from `from` to `to` (Move finished books to Read folder): its
+// saved highlight and last line follow it.
+void bookMoved(const std::string& from, const std::string& to);
+
+// Keeps `text` (a highlight's text) for `bookPath`; empty text removes the
+// saved one. Book and highlight text are untrusted: tidied and capped.
+void saveHighlight(const std::string& bookPath, const std::string& text);
+// dip-q1f.9 Last line read: the last sentence read before the reader's place,
+// under the book's title, as the cover display's frame. Falls back to Book
+// info when no line was saved for the open book (a chapter's first page).
+bool buildLastLineFrame(std::string& outPath);
+
+// Keeps the line for `bookPath` (the reader saves it each time it closes, the
+// way to sleep included); an empty line removes it. Book text is untrusted:
+// the line is capped.
+void saveLastLine(const std::string& bookPath, const std::string& line);
+
+}  // namespace cover_info
+
+#endif

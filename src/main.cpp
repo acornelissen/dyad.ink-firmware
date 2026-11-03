@@ -45,11 +45,11 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
-#include "dyadix/CoverClock.h"
-#include "dyadix/CoverDisplay.h"
-#include "dyadix/DualPanel.h"
-#include "dyadix/FrontlightWarmth.h"
-#include "dyadix/PowerOff.h"
+#include "dyadink/CoverClock.h"
+#include "dyadink/CoverDisplay.h"
+#include "dyadink/DualPanel.h"
+#include "dyadink/FrontlightWarmth.h"
+#include "dyadink/PowerOff.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/ButtonNavigator.h"
@@ -492,7 +492,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   APP_STATE.saveToFile();
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // FW-13: panel B's sleep screen, refreshing while panel A draws its own.
   // Quick Resume keeps both panels' frames; a Blank sleep screen blanks both.
   if (!isQuickResumeSleep) {
@@ -501,7 +501,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   }
 #endif
   activityManager.goToSleep(fromTimeout);
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   cover_display::beforeSleep();  // after the reader has saved its progress
 #endif
 
@@ -530,7 +530,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   halTiltSensor.deepSleep();
   display.deepSleep();
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   dual_panel::deepSleep();
 #endif
   Storage.prepareForDeepSleep();
@@ -555,7 +555,7 @@ void setupDisplayAndFonts(bool seamless = false) {
 
   display.begin(seamless);
   renderer.begin();
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   dual_panel::begin(seamless);
   coverDisplay.begin(halClock.oneHzClockOut());
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
@@ -581,7 +581,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // Panel B draws its own UI text (FW-03). The Ubuntu UI fonts are uncompressed,
   // so they need no font cache; registering them only adds map entries.
   rendererB.insertFont(UI_10_FONT_ID, ui10FontFamily);
@@ -597,7 +597,7 @@ void setupDisplayAndFonts(bool seamless = false) {
 
 void setup() {
   BoardConfig::holdPowerRails();
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   cover_clock::takeBus();
   // Early wakes sleep again before the settings load; setupDisplayAndFonts()
   // swaps in releaseBus once they have.
@@ -651,11 +651,11 @@ void setup() {
   // applied the window; sleep again before anything starts, unless the lid
   // moved meanwhile.
   if (powerManager.wokeForCharger() && !halLid.changedSinceSleep()) {
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
     cover_clock::noteChargerWake();  // dip-q1f.13: time on the cable is not drain
     const bool timerWake = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
     cover_display::chargerWakeMaintenance(timerWake);
-    if (timerWake) dyadix_power::checkOnTimerWake();
+    if (timerWake) dyadink_power::checkOnTimerWake();
 #endif
     LOG_DBG("MAIN", "Charger wake, sleeping again");
     powerManager.startDeepSleep(gpio);
@@ -757,7 +757,7 @@ void setup() {
                               : slideSwitchOwnsLight()
                                   ? gpio.isToggleSwitchOn()
                                   : (SETTINGS.frontlightOn != 0 && SETTINGS.frontlightRestoreOnWake != 0);
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   Frontlight.begin(SETTINGS.frontlightBrightness, frontlight_warmth::now(SETTINGS.frontlightWarmth), restoreLightOn);
 #else
   Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, restoreLightOn);
@@ -780,7 +780,7 @@ void setup() {
       // Most devices return to sleep after a USB-powered cold boot.
       LOG_DBG("MAIN", "Wakeup reason: After USB Power");
 #if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_PAPERMONO || FREEINK_DEVICE_EEGO_A4 || \
-    FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_DYADIX
+    FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_PICCO || FREEINK_DEVICE_DYADINK
       // X4 Pro must stay awake so USB Serial/JTAG remains available after leaving
       // USB Drive and reconnecting the cable. Paper Mono has no armable GPIO wake
       // (its button is behind the PMIC). Metalio also needs native USB available
@@ -788,7 +788,7 @@ void setup() {
       // POWERON (native-USB), so a flash would otherwise be misclassified as a
       // USB-power cold boot and sleep. Sleeping any of these here would strand
       // the device in a USB-replug boot loop (or sleep right after a flash).
-      // Dyadix keeps native USB up for flashing; its lid sleeps it.
+      // dyad.ink keeps native USB up for flashing; its lid sleeps it.
       break;
 #else
       Storage.prepareForDeepSleep();
@@ -1079,12 +1079,12 @@ void loop() {
   }
 
   powerManager.serviceChargeWindow();
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   cover_clock::loop();
   cover_display::loop();
   frontlight_warmth::loop();  // dip-q1f.20
-  dyadix_power::loop();
-  if (dyadix_power::takeSleepRequest()) {
+  dyadink_power::loop();
+  if (dyadink_power::takeSleepRequest()) {
     LOG_DBG("SLP", "Quick panel: sleeping");
     enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start

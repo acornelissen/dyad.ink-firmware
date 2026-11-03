@@ -1,5 +1,5 @@
 // The cover display's clock band (FW-07), shared by the ULP (ulp/main.c), the
-// main core (dyadix/CoverClock) and the host tests: plain C that also builds
+// main core (dyadink/CoverClock) and the host tests: plain C that also builds
 // as C++. Rows and bytes are the Sharp LS032B7DD02's: 42 bytes a line, 1 = white.
 #pragma once
 
@@ -18,7 +18,7 @@ extern "C" {
 #define CLOCK_GLYPH_COLON 10
 // FW-05: two side items, white ink, vertically centred on the band at its
 // edges: book progress at the left, battery at the right. The main core
-// composes them (dyadix/CoverBandSides.h); the ULP only copies them.
+// composes them (dyadink/CoverBandSides.h); the ULP only copies them.
 #define CLOCK_SIDE_ROWS 17
 #define CLOCK_SIDE_BYTES 9
 

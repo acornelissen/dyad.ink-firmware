@@ -1,0 +1,430 @@
+#include "DualPanel.h"
+
+#if FREEINK_DEVICE_DYADINK
+
+#include <Bitmap.h>
+#include <HalStorage.h>
+#include <I18n.h>
+#include <Logging.h>
+
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+#include "ButtonHints.h"
+#include "CrossPointSettings.h"
+#include "components/UITheme.h"
+#include "components/themes/BaseTheme.h"
+#include "fontIds.h"
+#include "util/BookProgress.h"
+
+extern GfxRenderer renderer;
+
+HalDisplay displayB;
+GfxRenderer rendererB(displayB);
+
+namespace dual_panel {
+
+namespace {
+bool panelBPresent = false;
+
+// A background refresh of panel B from showBookContext(). Every path that next
+// draws on panel B settles it first: that waits for the waveform and reseeds
+// the differential baseline the async path skips.
+bool refreshPending = false;
+// What showBookContext() last put on panel B; reset when anything else draws there.
+std::string shownKey = "\x01";
+
+void settle() {
+  if (!refreshPending) return;
+  rendererB.cleanupGrayscaleWithFrameBuffer();
+  refreshPending = false;
+}
+
+// Panel B's button hints: wanted, set while panel A renders, and shown, what
+// panel B's framebuffer holds, both as hintsKey().
+std::string hintSelect, hintPrev, hintNext;
+const std::string NO_HINTS = "\x1f\x1f";
+std::string shownHints = NO_HINTS;
+
+std::string hintsKey() { return hintSelect + '\x1f' + hintPrev + '\x1f' + hintNext; }
+
+void drawHints() {
+  dyadink_hints::drawPanelB(rendererB, hintSelect, hintPrev, hintNext);
+  shownHints = hintsKey();
+}
+}  // namespace
+
+void begin(const bool seamless) {
+  // With half B unplugged its BUSY floats, and every wait on panel B would run
+  // to its 30 s timeout. An idle SSD1677 drives BUSY low; pulled up, a missing
+  // one reads high.
+  const int8_t busy = BoardConfig::ACTIVE.displayB.busy;
+  pinMode(busy, INPUT_PULLUP);
+  delay(1);
+  panelBPresent = digitalRead(busy) == LOW;
+  if (!panelBPresent) {
+    LOG_ERR("DUAL", "Panel B not found (BUSY high): is half B connected?");
+    return;
+  }
+  displayB.setPanelB();
+  displayB.begin(seamless);
+  rendererB.begin();
+}
+
+bool present() { return panelBPresent; }
+
+void displayBoth(const HalDisplay::RefreshMode mode) { displayPanels(mode, BOTH); }
+
+void displayPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) { displayPanels(mode, mode, panels); }
+
+void displayPanels(const HalDisplay::RefreshMode modeA, const HalDisplay::RefreshMode modeB, const uint8_t panels) {
+  settle();
+  if (!panelBPresent) {
+    if (panels & PANEL_A) renderer.displayBuffer(modeA);
+    return;
+  }
+  if (panels & PANEL_A) renderer.displayBufferAsync(modeA);
+  if (panels & PANEL_B) rendererB.displayBufferAsync(modeB);
+  if (panels & PANEL_A) renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
+  if (panels & PANEL_B) rendererB.cleanupGrayscaleWithFrameBuffer();
+}
+
+void startBoth(const HalDisplay::RefreshMode mode) { startPanels(mode, BOTH); }
+
+void startPanels(const HalDisplay::RefreshMode mode, const uint8_t panels) { startPanels(mode, mode, panels); }
+
+void startPanels(const HalDisplay::RefreshMode modeA, const HalDisplay::RefreshMode modeB, const uint8_t panels) {
+  settle();
+  if (panels & PANEL_A) renderer.displayBufferAsync(modeA);
+  if (panelBPresent && (panels & PANEL_B)) rendererB.displayBufferAsync(modeB);
+}
+
+void cleanForSleep() {
+  if (!panelBPresent) return;
+  settle();
+  rendererB.displayBufferAsync(HalDisplay::HALF_REFRESH);
+  refreshPending = true;
+}
+
+uint32_t refreshCount(const uint8_t panel) {
+  return panel == PANEL_B ? displayB.refreshCount() : display.refreshCount();
+}
+
+uint32_t imageHash(const uint8_t panel) {
+  const GfxRenderer& r = panel == PANEL_B ? rendererB : renderer;
+  const uint8_t* const frame = r.getFrameBuffer();
+  return frame ? spread::frameHash(frame, r.getBufferSize()) : 0;
+}
+
+void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
+  if (!panelBPresent) return;
+  rendererB.waitRefreshComplete();
+  const int rows = rendererB.getDisplayHeight();
+  rendererB.writeGrayscalePlaneStrip(true, lsb, 0, rows);
+  rendererB.writeGrayscalePlaneStrip(false, msb, 0, rows);
+  rendererB.displayGrayBuffer();
+  rendererB.cleanupGrayscaleWithFrameBuffer();
+}
+
+void finishPanelB() {
+  if (panelBPresent) rendererB.cleanupGrayscaleWithFrameBuffer();  // waits, reseeds its baseline
+}
+
+bool spreadActive(const GfxRenderer& r) {
+  const auto o = r.getOrientation();
+  const bool landscape = o == GfxRenderer::LandscapeClockwise || o == GfxRenderer::LandscapeCounterClockwise;
+  return spread::spreadsShown(panelBPresent, o == GfxRenderer::Portrait, landscape, SETTINGS.tallMode != 0);
+}
+
+void copyFromPanelA() {
+  settle();
+  shownKey = "\x01";
+  shownHints = NO_HINTS;
+  uint8_t* const to = rendererB.getFrameBuffer();
+  const uint8_t* const from = renderer.getFrameBuffer();
+  if (!to || !from) return;
+  memcpy(to, from, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
+}
+
+void deepSleep() {
+  if (!panelBPresent) return;
+  settle();
+  displayB.deepSleep();
+}
+
+namespace {
+bool drawCover(const std::string& coverBmpPath, const int height, const Rect slot) {
+  if (coverBmpPath.empty() || height <= 0) return false;
+  HalFile file;
+  if (!Storage.openFileForRead("DUAL", UITheme::getCoverThumbPath(coverBmpPath, height), file)) return false;
+  Bitmap bitmap(file);
+  return bitmap.parseHeaders() == BmpReaderError::Ok && BaseTheme::drawCoverThumbFill(rendererB, bitmap, slot);
+}
+}  // namespace
+
+void showBookContext(const RecentBook* book, const int thumbHeight, const bool coversReady) {
+  if (!panelBPresent) return;
+  const std::string key = book ? book->path + (coversReady ? "|covers" : "") : std::string();
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  if (book) {
+    const int width = rendererB.getScreenWidth();
+    const Rect slot{40, 60, width - 80, 460};
+    if (!drawCover(book->coverBmpPath, 400, slot) && !drawCover(book->coverBmpPath, thumbHeight, slot)) {
+      BaseTheme::drawCoverPlaceholder(rendererB, Rect{(width - 240) / 2, 90, 240, 400});
+    }
+    const int textWidth = width - 60;
+    int y = 570;
+    rendererB.drawCenteredText(
+        UI_12_FONT_ID, y,
+        rendererB.truncatedText(UI_12_FONT_ID, book->title.c_str(), textWidth, EpdFontFamily::BOLD).c_str(), true,
+        EpdFontFamily::BOLD);
+    y += 40;
+    if (!book->author.empty()) {
+      rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                                 rendererB.truncatedText(UI_10_FONT_ID, book->author.c_str(), textWidth).c_str());
+    }
+    y += 44;
+    const int progress = loadBookProgress(book->path);
+    if (progress >= 0) {
+      char text[16];
+      snprintf(text, sizeof(text), "%d%%", progress);
+      rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
+    }
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showSettingContext(const char* name, const std::string& value, const char* help) {
+  if (!panelBPresent || !name) return;
+  const std::string key = std::string("\x02") + name + '\x1f' + value + '\x1f' + (help ? help : "");
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  const int width = rendererB.getScreenWidth();
+  const int textWidth = width - 80;
+  int y = 200;
+  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, name, textWidth, 2, EpdFontFamily::BOLD)) {
+    rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 40;
+  }
+  if (!value.empty()) {
+    y += 8;
+    rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                               rendererB.truncatedText(UI_10_FONT_ID, value.c_str(), textWidth).c_str());
+    y += 36;
+  }
+  if (help) {
+    y += 40;
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 10)) {
+      rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
+      y += 32;
+    }
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+namespace {
+// Title (up to three lines), author, chapter and a progress bar, centred on
+// panel B's framebuffer. `chapter` may be empty, `percent` negative for unknown.
+void drawBookDetails(const std::string& title, const std::string& author, const std::string& chapter,
+                     const int percent) {
+  const int width = rendererB.getScreenWidth();
+  const int textWidth = width - 80;
+  int y = 260;
+  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, title.c_str(), textWidth, 3, EpdFontFamily::BOLD)) {
+    rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 40;
+  }
+  y += 8;
+  if (!author.empty()) {
+    rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                               rendererB.truncatedText(UI_10_FONT_ID, author.c_str(), textWidth).c_str());
+  }
+  y += 70;
+  if (!chapter.empty()) {
+    rendererB.drawCenteredText(UI_10_FONT_ID, y,
+                               rendererB.truncatedText(UI_10_FONT_ID, chapter.c_str(), textWidth).c_str());
+    y += 44;
+  }
+  if (percent >= 0) {
+    BaseTheme::drawProgressBar(rendererB, Rect{80, y, width - 160, 12}, static_cast<size_t>(percent), 100);
+    y += 28;
+    char text[16];
+    snprintf(text, sizeof(text), "%d%%", percent);
+    rendererB.drawCenteredText(UI_10_FONT_ID, y, text);
+  }
+}
+}  // namespace
+
+void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter,
+                        const int percent) {
+  if (!panelBPresent) return;
+  settle();
+  shownKey = "\x01";
+  rendererB.clearScreen();
+  drawBookDetails(title, author, chapter, percent);
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showNote(const std::string& heading, const std::string& position, const std::string& text) {
+  if (!panelBPresent) return;
+  settle();
+  shownKey = "\x01";
+  rendererB.clearScreen();
+  const int width = rendererB.getScreenWidth();
+  const int height = rendererB.getScreenHeight();
+  constexpr int SIDE = 44;  // clear of the side button hints
+  const int textWidth = width - 2 * SIDE;
+  int y = dyadink_hints::TAB_H + 40;
+  // The position sits at the right of the heading's row; the heading gets the rest.
+  int positionWidth = 0;
+  if (!position.empty()) {
+    positionWidth = rendererB.getTextWidth(UI_10_FONT_ID, position.c_str());
+    rendererB.drawText(UI_10_FONT_ID, width - SIDE - positionWidth, y + 4, position.c_str());
+  }
+  const int headingWidth = textWidth - (positionWidth > 0 ? positionWidth + 16 : 0);
+  rendererB.drawText(UI_12_FONT_ID, SIDE, y,
+                     rendererB.truncatedText(UI_12_FONT_ID, heading.c_str(), headingWidth, EpdFontFamily::BOLD).c_str(),
+                     true, EpdFontFamily::BOLD);
+  y += 56;
+  const int lineHeight = rendererB.getLineHeight(UI_10_FONT_ID);
+  // MENU, on panel A, goes back; panel A keeps its page, so the way back is
+  // said here, at the foot of the note.
+  const int footY = height - 40 - lineHeight;
+  rendererB.drawText(UI_10_FONT_ID, SIDE, footY,
+                     rendererB.truncatedText(UI_10_FONT_ID, tr(STR_NOTE_CLOSE_HINT), textWidth).c_str());
+  const int maxLines = (footY - 16 - y) / lineHeight;
+  const std::string body = text.empty() ? std::string(tr(STR_NOTE_NOT_FOUND)) : text;
+  // Lay the note out first ("" is a half-line gap between paragraphs), so a
+  // note that runs past the panel ends in an ellipsis wherever it is cut.
+  std::vector<std::string> lines;
+  int used = 0;  // in half lines
+  bool cut = false;
+  for (size_t pos = 0; pos <= body.size() && !cut;) {
+    size_t end = body.find('\n', pos);
+    if (end == std::string::npos) end = body.size();
+    const std::string paragraph = body.substr(pos, end - pos);
+    pos = end + 1;
+    if (paragraph.empty()) {
+      if (!lines.empty() && !lines.back().empty()) {
+        lines.emplace_back();
+        used += 1;
+      }
+      continue;
+    }
+    const int room = (2 * maxLines - used) / 2;
+    if (room <= 0) {
+      cut = true;
+      break;
+    }
+    // One extra line tells whether the paragraph runs past the panel.
+    auto wrapped = rendererB.wrappedText(UI_10_FONT_ID, paragraph.c_str(), textWidth, room + 1);
+    if (static_cast<int>(wrapped.size()) > room) {
+      wrapped.resize(room);
+      cut = true;
+    }
+    for (auto& line : wrapped) lines.push_back(std::move(line));
+    used += 2 * static_cast<int>(wrapped.size());
+  }
+  while (!lines.empty() && lines.back().empty()) lines.pop_back();
+  if (cut && !lines.empty()) {
+    lines.back() = rendererB.truncatedText(UI_10_FONT_ID, (lines.back() + " \xE2\x80\xA6").c_str(), textWidth);
+  }
+  for (const auto& line : lines) {
+    if (line.empty()) {
+      y += lineHeight / 2;
+      continue;
+    }
+    rendererB.drawText(UI_10_FONT_ID, SIDE, y, line.c_str());
+    y += lineHeight;
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showSleepScreen(const std::string& bookPath) {
+  if (!panelBPresent) return;
+  settle();
+  shownKey = "\x01";
+  shownHints = NO_HINTS;
+  rendererB.clearScreen();
+  const RecentBook* book = nullptr;
+  for (const auto& entry : RECENT_BOOKS.getBooks()) {
+    if (!bookPath.empty() && entry.path == bookPath) {
+      book = &entry;
+      break;
+    }
+  }
+  if (book) {
+    const int width = rendererB.getScreenWidth();
+    drawBookDetails(book->title, book->author, std::string(), loadBookProgress(book->path));
+    const auto& metrics = UITheme::getInstance().getMetrics();
+    const int batteryX = (width - metrics.batteryWidth) / 2 - 20;
+    UITheme::getInstance().getTheme().drawBatteryLeft(
+        rendererB, Rect{batteryX, rendererB.getScreenHeight() - 70, metrics.batteryWidth, metrics.batteryHeight});
+  }
+  rendererB.displayBufferAsync(HalDisplay::FULL_REFRESH);
+  refreshPending = true;
+}
+
+namespace {
+void drawPattern(const GfxRenderer& r, const int squares) {
+  const int w = r.getScreenWidth();
+  const int h = r.getScreenHeight();
+  r.clearScreen();
+  r.drawRect(0, 0, w, h, 8, true);
+  const int size = 40;
+  for (int row = 0; row < squares; ++row) {
+    for (int col = 0; col < squares; ++col) {
+      if ((row + col) % 2 == 0) r.fillRect(40 + col * size, 40 + row * size, size, size, true);
+    }
+  }
+}
+}  // namespace
+
+void showBringUpPattern() {
+  shownKey = "\x01";
+  shownHints = NO_HINTS;
+  // Panel A gets a 4x4 checkerboard, panel B 6x6, so a swapped select shows.
+  drawPattern(renderer, 4);
+  if (panelBPresent) drawPattern(rendererB, 6);
+  const unsigned long start = millis();
+  displayBoth(HalDisplay::FULL_REFRESH);
+  LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
+}
+
+void beginHints() {
+  hintSelect.clear();
+  hintPrev.clear();
+  hintNext.clear();
+}
+
+void setHints(const char* select, const char* prev, const char* next) {
+  hintSelect = select ? select : "";
+  hintPrev = prev ? prev : "";
+  hintNext = next ? next : "";
+}
+
+void syncHints() {
+  if (!panelBPresent || hintsKey() == shownHints) return;
+  settle();
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+}  // namespace dual_panel
+
+#endif

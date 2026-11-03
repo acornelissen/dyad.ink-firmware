@@ -1,0 +1,4 @@
+add_executable(DyadinkBatteryPolicyTest BatteryPolicyTest.cpp)
+target_include_directories(DyadinkBatteryPolicyTest PRIVATE ../../src)
+target_link_libraries(DyadinkBatteryPolicyTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkBatteryPolicyTest)

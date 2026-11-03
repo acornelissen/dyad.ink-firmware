@@ -1,7 +1,7 @@
 #include "EpubReaderMenuActivity.h"
 
-#if FREEINK_DEVICE_DYADIX
-#include "dyadix/DualPanel.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
 #endif
 
 #include <BlePageTurner.h>
@@ -81,7 +81,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (hasClippings) {
     items.push_back({MenuAction::VIEW_CLIPPINGS, StrId::STR_VIEW_CLIPPINGS});
   }
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // Portrait spreads only: panel B there and the reader in portrait (tall mode's
   // landscape spreads show no companion).
   if (dual_panel::present() && SETTINGS.orientation == CrossPointSettings::PORTRAIT) {

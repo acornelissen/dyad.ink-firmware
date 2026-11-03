@@ -92,13 +92,13 @@ jobs:
         include:
           - env: default
             asset: firmware.bin
-          # Dyadix: the X4 baseline keeps upstream's path building; upstream
+          # dyad.ink: the X4 baseline keeps upstream's path building; upstream
           # builds the other seven.
-          - env: dyadix
-            asset: firmware-dyadix.bin
+          - env: dyadink
+            asset: firmware-dyadink.bin
     steps:
       - name: Free runner disk space
-        # The Dyadix env adds the hybrid core rebuild and the RISC-V ULP
+        # The dyad.ink env adds the hybrid core rebuild and the RISC-V ULP
         # toolchain, which ran the stock runner out of disk.
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

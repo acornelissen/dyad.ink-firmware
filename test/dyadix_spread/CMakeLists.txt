@@ -1,4 +1,0 @@
-add_executable(DyadixSpreadLayoutTest SpreadLayoutTest.cpp)
-target_include_directories(DyadixSpreadLayoutTest PRIVATE ../../src)
-target_link_libraries(DyadixSpreadLayoutTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DyadixSpreadLayoutTest)

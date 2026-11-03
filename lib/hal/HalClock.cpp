@@ -11,8 +11,8 @@ HalClock halClock;  // Singleton instance
 void HalClock::begin() {
   _available = _sdkRtc.begin();
   LOG_INF("CLK", _available ? "SDK RTC found" : "RTC not found");
-  // Dyadix's RV-3032 drives the cover display's EXTCOMIN from CLKOUT.
-  if (_available && BoardConfig::isDyadix() && !_sdkRtc.oneHzClockOut()) {
+  // dyad.ink's RV-3032 drives the cover display's EXTCOMIN from CLKOUT.
+  if (_available && BoardConfig::isDyadink() && !_sdkRtc.oneHzClockOut()) {
     LOG_ERR("CLK", "RTC CLKOUT not set to 1 Hz");
   }
 }

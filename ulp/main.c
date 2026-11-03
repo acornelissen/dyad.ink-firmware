@@ -1,4 +1,4 @@
-// Dyadix cover display clock (FW-07), on the ESP32-S3's RISC-V ULP. Woken by
+// dyad.ink cover display clock (FW-07), on the ESP32-S3's RISC-V ULP. Woken by
 // the RV-3032's minute pulse on RTC_INT (GPIO8, low for 15.6 ms), it advances
 // the time and, while the main core sleeps, redraws the clock band by bit-banging
 // the Sharp LS032B7DD02 on its SPI pins (all RTC GPIOs).
@@ -12,7 +12,7 @@
 #define LCD_MOSI GPIO_NUM_10
 #define LCD_SCS GPIO_NUM_11
 
-// Shared with the main core (dyadix/CoverClock.cpp), which reads these as
+// Shared with the main core (dyadink/CoverClock.cpp), which reads these as
 // ulp_<name>.
 volatile uint32_t tick_count = 0;
 volatile uint32_t minute_of_day = 0;  // local time; the main core sets it before sleeping

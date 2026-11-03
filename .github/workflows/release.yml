@@ -2,7 +2,7 @@ name: Compile Release
 
 # Build and attach firmware only after a release is published. The release tag
 # supplies both the source revision and the version in the asset name.
-# Dyadix: builds the dyadix env only, as dyadix-<version>.bin. Upstream's
+# dyad.ink: builds the dyadink env only, as dyadink-<version>.bin. Upstream's
 # eight device builds and their gh_release envs are not released from here.
 
 on:
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Free runner disk space
-        # As in ci.yml: the Dyadix env's core rebuild and RISC-V ULP
+        # As in ci.yml: the dyad.ink env's core rebuild and RISC-V ULP
         # toolchain ran the stock runner out of disk.
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -69,22 +69,22 @@ jobs:
           # Envs with custom_sdkconfig run a nested `pio run` from
           # ~/.platformio/penv. Keep that core on the same version as the outer core.
           # See https://github.com/pioarduino/platform-espressif32/issues/529
-          pio pkg install -e dyadix
+          pio pkg install -e dyadink
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
           ~/.platformio/penv/bin/pio --version
 
       # No FREEINK_LCP_RELEASE_KEY: that key is issued by upstream's LCP service
       # for its official releases. Without it the build only loses LCP.
-      - name: Build Dyadix
-        run: pio run -e dyadix -j1
+      - name: Build dyad.ink
+        run: pio run -e dyadink -j1
 
       - name: Prepare firmware asset
         id: asset
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          asset="dyadix-${RELEASE_TAG#v}.bin"
-          cp .pio/build/dyadix/firmware.bin "$asset"
+          asset="dyadink-${RELEASE_TAG#v}.bin"
+          cp .pio/build/dyadink/firmware.bin "$asset"
           echo "name=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Stage firmware asset
@@ -106,7 +106,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: dyadix-*.bin
+          pattern: dyadink-*.bin
           merge-multiple: true
 
       - name: Attach firmware asset
@@ -114,7 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          asset="dist/dyadix-${RELEASE_TAG#v}.bin"
+          asset="dist/dyadink-${RELEASE_TAG#v}.bin"
           test -f "$asset"
           gh release upload "$RELEASE_TAG" "$asset" \
             --repo "$GITHUB_REPOSITORY" --clobber

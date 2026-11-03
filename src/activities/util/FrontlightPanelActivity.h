@@ -40,7 +40,7 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // SliderRowProps embeds a StyleSet, so keep it off the render stack.
   freeink::ui::SliderRowProps rowProps;
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // Buttons only (spec 6.3): Up/Down, the left half's keys, move a focus
   // through the sliders and an action list under them; Left/Right, the right
   // half's, change the focused row; SELECT opens it (or toggles the light on a

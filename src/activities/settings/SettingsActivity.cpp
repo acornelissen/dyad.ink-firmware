@@ -39,8 +39,8 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
-#if FREEINK_DEVICE_DYADIX
-#include "dyadix/DualPanel.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
 #endif
 #include "util/PluginEvents.h"
 
@@ -64,7 +64,7 @@ bool showOnDevice(const SettingInfo& setting) {
       SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::FOOTNOTES) {
     return false;
   }
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // No power key: the lid wakes the board, and Sleep is in the quick panel (MENU + SELECT).
   if (setting.key && strcmp(setting.key, "shortPwrBtn") == 0) return false;
   if (setting.valuePtr == &CrossPointSettings::pwrBtnFootnoteBack) return false;
@@ -122,8 +122,8 @@ void SettingsActivity::rebuildSettings() {
   if (BoardConfig::hasHomeKey()) {
     addAction(SettingsSection::Controls, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
   }
-  // Dyadix: each key keeps its place's role (dip-q1f.17).
-  if (!BoardConfig::hasTouch() && !BoardConfig::isDyadix()) {
+  // dyad.ink: each key keeps its place's role (dip-q1f.17).
+  if (!BoardConfig::hasTouch() && !BoardConfig::isDyadink()) {
     addAction(SettingsSection::Controls, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
   }
 
@@ -561,7 +561,7 @@ void SettingsActivity::drawFooter() {
 void SettingsActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
   UiListActivity::render(std::move(lock));
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   const int selected = nav.selected;
   if (selected >= 0 && selected < static_cast<int>(settings.size())) {
     const auto& setting = settings[selected];

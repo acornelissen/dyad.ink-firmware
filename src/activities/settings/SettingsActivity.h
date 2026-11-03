@@ -57,7 +57,7 @@ struct SettingInfo {
 
   bool webHidden = false;  // Persisted normally, but omitted from the generic Web Settings API
 
-  // One-line explanation; Dyadix shows it on panel B for the focused row (FW-03).
+  // One-line explanation; dyad.ink shows it on panel B for the focused row (FW-03).
   StrId helpId = StrId::STR_NONE_OPT;
 
   // Direct char[] string fields (for settings stored in CrossPointSettings)

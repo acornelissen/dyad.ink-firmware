@@ -36,11 +36,11 @@ void HalPowerManager::begin() {
     pinMode(BoardConfig::ACTIVE.batteryAdc, INPUT);
   }
   // Board charger setup (Picco SGM41562: stock charge voltage and limits;
-  // Dyadix BQ25180: watchdog off, charge, OCP, UVLO and SYS limits); a no-op
+  // dyad.ink BQ25180: watchdog off, charge, OCP, UVLO and SYS limits); a no-op
   // on boards without a configurable charger.
   if (BatteryMonitor::configureCharger()) {
     LOG_INF("PWR", "Charger configured");
-  } else if (BoardConfig::isDyadix()) {
+  } else if (BoardConfig::isDyadink()) {
     LOG_ERR("PWR", "BQ25180 boot limits not applied");
   }
   // A gauge alert latched before boot (MAX17048: low SOC fires from power-up)
@@ -63,7 +63,7 @@ void applyChargeWindowLogged() {
   uint8_t stat0 = 0, stat1 = 0;
   if (BatteryMonitor::applyChargeWindow(&allowed, &stat0, &stat1)) {
     LOG_DBG("PWR", "Charge window: charging %s (STAT0 %02X STAT1 %02X)", allowed ? "allowed" : "off", stat0, stat1);
-  } else if (BoardConfig::isDyadix()) {
+  } else if (BoardConfig::isDyadink()) {
     LOG_ERR("PWR", "Charge window not applied");
   }
 }

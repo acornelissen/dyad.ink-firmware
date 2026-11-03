@@ -16,14 +16,14 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
 #include <Logging.h>
 
 #include <cstring>
 
-#include "dyadix/ComicSpread.h"
-#include "dyadix/DualPanel.h"
-#include "dyadix/SpreadStatusBar.h"
+#include "dyadink/ComicSpread.h"
+#include "dyadink/DualPanel.h"
+#include "dyadink/SpreadStatusBar.h"
 #endif
 
 bool XtcReaderActivity::loadBook() {
@@ -76,7 +76,7 @@ void XtcReaderActivity::renderBook() {
     return;
   }
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // Read once: page turns change currentPage on the main task.
   const uint32_t page = currentPage;
   if (dual_panel::spreadActive(renderer) && page < xtc->getPageCount()) {
@@ -315,7 +315,7 @@ void XtcReaderActivity::renderPage() {
   markPageRendered();
 }
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
 void XtcReaderActivity::renderSpreadStatusBar(GfxRenderer& renderer, const uint32_t page, const bool panelB,
                                               const uint32_t spreadEnd) const {
   const auto sb = SETTINGS.statusBarSpec();
@@ -470,7 +470,7 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
 
 bool XtcReaderActivity::pageTurn(bool isForward) {
   if (!xtc) return false;
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // dip-q1f.7: a spread at a time. Forward from the last spread is the end of
   // the book, as forward from the last page is on one panel.
   if (dual_panel::spreadActive(renderer)) {
@@ -497,7 +497,7 @@ bool XtcReaderActivity::pageTurn(bool isForward) {
 
 bool XtcReaderActivity::skipPages(int amount) {
   if (!xtc) return false;
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   if (dual_panel::spreadActive(renderer)) {
     const uint32_t to = comic_spread::skip(currentPage, amount, xtc->getPageCount());
     if (to == currentPage) return false;

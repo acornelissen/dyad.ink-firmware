@@ -1,4 +1,0 @@
-add_executable(DyadixClosingBookmarksTest ClosingBookmarksTest.cpp)
-target_include_directories(DyadixClosingBookmarksTest PRIVATE ../../src)
-target_link_libraries(DyadixClosingBookmarksTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DyadixClosingBookmarksTest)

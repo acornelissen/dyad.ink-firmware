@@ -1,4 +1,0 @@
-add_executable(DyadixBatteryPolicyTest BatteryPolicyTest.cpp)
-target_include_directories(DyadixBatteryPolicyTest PRIVATE ../../src)
-target_link_libraries(DyadixBatteryPolicyTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DyadixBatteryPolicyTest)

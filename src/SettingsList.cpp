@@ -54,7 +54,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           StrId::STR_PAGES_30, StrId::STR_NEVER},
                          "refreshFrequency", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_REFRESH_FREQ));
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   emit(SettingInfo::Enum(StrId::STR_SPREAD_TURNS, &CrossPointSettings::spreadTurns,
                          {StrId::STR_SPREAD_TURNS_WHOLE, StrId::STR_SPREAD_TURNS_STAGGERED}, "spreadTurns",
                          StrId::STR_CAT_DISPLAY)
@@ -181,8 +181,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          {StrId::STR_HAPTIC_LOW, StrId::STR_HAPTIC_MEDIUM, StrId::STR_HAPTIC_HIGH}, "hapticIntensity",
                          StrId::STR_CAT_CONTROLS));
 #endif
-#if !FREEINK_DEVICE_DYADIX
-  // Dyadix: either half turns pages, with no setting (dip-q1f.17).
+#if !FREEINK_DEVICE_DYADINK
+  // dyad.ink: either half turns pages, with no setting (dip-q1f.17).
   emit(SettingInfo::Enum(StrId::STR_SIDE_BTN_LAYOUT, &CrossPointSettings::sideButtonLayout,
                          {StrId::STR_PREV_NEXT, StrId::STR_NEXT_PREV, StrId::STR_DISABLED, StrId::STR_NEXT_NEXT,
                           StrId::STR_PREV_PREV},
@@ -227,8 +227,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           StrId::STR_LONG_PRESS_BEHAVIOR_ORIENTATION},
                          "longPressButtonBehavior", StrId::STR_CAT_CONTROLS)
            .withHelp(StrId::STR_HELP_LONG_PRESS_BEHAVIOR));
-#if !FREEINK_DEVICE_DYADIX
-  // Dyadix: holding SELECT is the frontlight (spec 6.3), so this never acts.
+#if !FREEINK_DEVICE_DYADINK
+  // dyad.ink: holding SELECT is the frontlight (spec 6.3), so this never acts.
   emit(buildLongPressMenuSetting());
 #else
   emit(SettingInfo::Toggle(StrId::STR_BUTTON_CHORDS, &CrossPointSettings::buttonChords, "buttonChords",
@@ -414,7 +414,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // ClockSettingsActivity under System settings).
   emit(SettingInfo::StaticEnum(StrId::STR_CLOCK, &CrossPointSettings::statusBarClock, STATUS_BAR_CLOCK_VALUES,
                                "statusBarClock", StrId::STR_CUSTOMISE_STATUS_BAR));
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   emit(SettingInfo::Toggle(StrId::STR_STATUS_TIME_LEFT, &CrossPointSettings::statusBarTimeLeft, "statusBarTimeLeft",
                            StrId::STR_CUSTOMISE_STATUS_BAR)
            .withHelp(StrId::STR_HELP_STATUS_TIME_LEFT));
@@ -428,7 +428,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          {StrId::STR_CLOCK_FORMAT_24H, StrId::STR_CLOCK_FORMAT_12H}, "clockFormat",
                          StrId::STR_CUSTOMISE_STATUS_BAR)
            .withHelp(StrId::STR_HELP_CLOCK_FORMAT));
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   emit(SettingInfo::Enum(
            StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
            {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,

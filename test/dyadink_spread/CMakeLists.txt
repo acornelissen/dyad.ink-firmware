@@ -1,0 +1,4 @@
+add_executable(DyadinkSpreadLayoutTest SpreadLayoutTest.cpp)
+target_include_directories(DyadinkSpreadLayoutTest PRIVATE ../../src)
+target_link_libraries(DyadinkSpreadLayoutTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkSpreadLayoutTest)

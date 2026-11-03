@@ -14,7 +14,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "dyadix/ClosingBookmarks.h"
+#include "dyadink/ClosingBookmarks.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;

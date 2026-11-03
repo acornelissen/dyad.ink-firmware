@@ -20,8 +20,8 @@
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
-#include "dyadix/ChordDetector.h"
-#include "dyadix/DualPanel.h"
+#include "dyadink/ChordDetector.h"
+#include "dyadink/DualPanel.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
@@ -90,12 +90,12 @@ void ActivityManager::renderTaskLoop() {
       // The sleep screen forces normal polarity itself (SleepActivity).
       display.setInverted(SETTINGS.screenInverted != 0);
       const uint32_t renderingVisit = screenVisit;
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
       // Panel B's button hints are whatever this render sets (dip-7cg.29).
       dual_panel::beginHints();
 #endif
       currentActivity->render(std::move(lock));
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
       dual_panel::syncHints();
 #endif
       paintedVisit.store(renderingVisit, std::memory_order_release);
@@ -126,7 +126,7 @@ void ActivityManager::loop() {
     return;
   }
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   {
     // Spec 6.3: MENU + SELECT held 3 s opens the quick panel. While the chord
     // is down the screens get no input, so neither key's own hold acts.

@@ -1,0 +1,4 @@
+add_executable(DyadinkChordDetectorTest ChordDetectorTest.cpp)
+target_include_directories(DyadinkChordDetectorTest PRIVATE ../../src)
+target_link_libraries(DyadinkChordDetectorTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkChordDetectorTest)

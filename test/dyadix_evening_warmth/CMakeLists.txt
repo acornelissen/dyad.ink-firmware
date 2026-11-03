@@ -1,4 +1,0 @@
-add_executable(DyadixEveningWarmthTest EveningWarmthTest.cpp)
-target_include_directories(DyadixEveningWarmthTest PRIVATE ../../src)
-target_link_libraries(DyadixEveningWarmthTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DyadixEveningWarmthTest)

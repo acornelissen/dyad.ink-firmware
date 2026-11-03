@@ -20,7 +20,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "dyadix/DualPanel.h"
+#include "dyadink/DualPanel.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
@@ -591,13 +591,13 @@ bool FileBrowserActivity::handleButtons() {
 
 void FileBrowserActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   showSelectionOnPanelB();
 #endif
   UiListActivity::render(std::move(lock));
 }
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
 void FileBrowserActivity::showSelectionOnPanelB() {
   // Folders and non-EPUB files select no book.
   if (mode != Mode::Books || nav.selected < 0 || nav.selected >= listCount()) {

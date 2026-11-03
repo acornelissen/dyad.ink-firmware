@@ -1,4 +1,4 @@
-# Dyadix fork: pins the toolchain upstream installs by hand
+# dyad.ink fork: pins the toolchain upstream installs by hand
 # (docs/contributing/getting-started.md, .github/workflows/ci.yml).
 [tools]
 python = "3.13"
@@ -7,11 +7,11 @@ uv = "latest"
 "pipx:clang-format" = "21"
 
 [tasks.build]
-run = "pio run -e dyadix"
-description = "Build the dyadix firmware"
+run = "pio run -e dyadink"
+description = "Build the dyad.ink firmware"
 
 [tasks."build:all"]
-run = "pio run -e default -e dyadix"
+run = "pio run -e default -e dyadink"
 description = "Build every env CI builds: the shared code must still compile for the C3 boards"
 
 [tasks.test]

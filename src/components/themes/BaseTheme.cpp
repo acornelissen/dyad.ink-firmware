@@ -24,7 +24,7 @@
 #include "components/icons/bookmark.h"
 #include "components/icons/cover.h"
 #include "components/icons/headerIcons.h"
-#include "dyadix/ButtonHints.h"
+#include "dyadink/ButtonHints.h"
 #include "fontIds.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
@@ -219,8 +219,8 @@ void BaseTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
   if (gpio.hasTouch()) {
     return;
   }
-#if FREEINK_DEVICE_DYADIX
-  dyadix_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
+#if FREEINK_DEVICE_DYADINK
+  dyadink_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
   return;
 #endif
 
@@ -258,8 +258,8 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
   if (gpio.hasTouch()) {
     return;
   }
-#if FREEINK_DEVICE_DYADIX
-  dyadix_hints::drawSide(renderer, topBtn, bottomBtn);
+#if FREEINK_DEVICE_DYADINK
+  dyadink_hints::drawSide(renderer, topBtn, bottomBtn);
   return;
 #endif
 

@@ -46,7 +46,7 @@ class HalPowerManager {
   // release, so a press that is still down wakes the device straight back up
   // through the normal power-button wake path.
   void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false) const;
-  // Runs first on every deep-sleep path, fast paths included (Dyadix hands
+  // Runs first on every deep-sleep path, fast paths included (dyad.ink hands
   // the cover display's bus to its ULP clock there).
   void setBeforeDeepSleep(void (*hook)()) { beforeDeepSleep = hook; }
 

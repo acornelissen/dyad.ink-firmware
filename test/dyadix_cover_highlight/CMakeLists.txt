@@ -1,4 +1,0 @@
-add_executable(DyadixCoverHighlightTest CoverHighlightTest.cpp)
-target_include_directories(DyadixCoverHighlightTest PRIVATE ../../src)
-target_link_libraries(DyadixCoverHighlightTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DyadixCoverHighlightTest)

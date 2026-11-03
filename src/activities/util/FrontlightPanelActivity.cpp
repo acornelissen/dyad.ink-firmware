@@ -20,10 +20,10 @@
 #include "components/icons/readerToolbarIcons.h"
 #include "util/SlideSwitch.h"
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
 #include "activities/ActivityManager.h"
-#include "dyadix/FrontlightWarmth.h"
-#include "dyadix/PowerOff.h"
+#include "dyadink/FrontlightWarmth.h"
+#include "dyadink/PowerOff.h"
 #endif
 
 namespace fui = freeink::ui;
@@ -65,7 +65,7 @@ namespace {
 // The slider sets the reader's own warmth; the light shows it as the evening
 // shifts it (dip-q1f.20).
 void setLightWarmth(const uint8_t warmth) {
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   Frontlight.setWarmth(frontlight_warmth::now(warmth));
 #else
   Frontlight.setWarmth(warmth);
@@ -78,7 +78,7 @@ FrontlightPanelActivity::FrontlightPanelActivity(GfxRenderer& renderer, MappedIn
 
 void FrontlightPanelActivity::onEnter() {
   Activity::onEnter();
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   frontlight_warmth::panelOpen(true);  // dip-q1f.20: the slider owns the light
 #endif
 
@@ -86,7 +86,7 @@ void FrontlightPanelActivity::onEnter() {
   // as the floor rather than a level the slider can no longer produce. onExit
   // persists that, which is the intent — 0 is not a brightness any more.
   brightness = std::max(MIN_BRIGHTNESS, Frontlight.brightness());
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // The reader's own warmth: in the evening the light shows it shifted.
   warmth = SETTINGS.eveningWarmth ? SETTINGS.frontlightWarmth : Frontlight.warmth();
 #else
@@ -131,7 +131,7 @@ void FrontlightPanelActivity::persistLightSettings() {
 
 void FrontlightPanelActivity::onExit() {
   persistLightSettings();
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   frontlight_warmth::panelOpen(false);
 #endif
   Activity::onExit();
@@ -300,7 +300,7 @@ void FrontlightPanelActivity::loop() {
     close();
     return;
   }
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     openFocused();
     return;
@@ -354,7 +354,7 @@ int FrontlightPanelActivity::computePanelBottom() const {
   // Icons are touch targets, so a buttons-only board gets no row and the
   // sheet is exactly the frontlight controls.
   if (mappedInput.hasTouch()) y += kQuickControlSize;
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   // Action rows (addActionRows): theme row cadence, one spaceSm gap each.
   QuickRow rows[kMaxQuickRows];
   const int count = quickRows(rows);
@@ -440,20 +440,20 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
     int16_t top = screen.contentRect().y;
     addSliderRow(screen, tr(STR_BRIGHTNESS), brightness, ACTION_BRIGHTNESS, ACTION_BRIGHTNESS_STEP,
                  /*showToggle=*/!slideSwitchOwnsLight());
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
     markFocus(screen, QuickRow::Brightness, top, screen.contentRect().y);
     top = screen.contentRect().y;
 #endif
     if (Frontlight.hasColorTemperature()) {
       addSliderRow(screen, tr(STR_WARMTH), warmth, ACTION_WARMTH, ACTION_WARMTH_STEP, /*showToggle=*/false);
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
       markFocus(screen, QuickRow::Warmth, top, screen.contentRect().y);
 #endif
     }
     (void)top;
     screen.spacer(theme.spaceSm);
   }
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   addActionRows(screen);
 #endif
 
@@ -505,7 +505,7 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
   }
 }
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
 int FrontlightPanelActivity::quickRows(QuickRow out[kMaxQuickRows]) const {
   int n = 0;
   if (Frontlight.present()) {
@@ -567,7 +567,7 @@ void FrontlightPanelActivity::openFocused() {
       cycleCoverLayout(1);
       break;
     case QuickRow::Sleep:
-      dyadix_power::requestSleep();
+      dyadink_power::requestSleep();
       break;
   }
 }

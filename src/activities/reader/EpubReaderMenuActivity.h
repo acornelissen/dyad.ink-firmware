@@ -31,7 +31,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
     SYNC,
     DELETE_CACHE,
     DICTIONARY,
-    COMPANION  // dip-q1f.5, Dyadix spreads
+    COMPANION  // dip-q1f.5, dyad.ink spreads
   };
 
   struct MenuItem {
@@ -58,7 +58,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // fixed-capacity array avoids any heap allocation for the row list. Labels
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   static constexpr size_t MAX_MENU_ITEMS = 20;  // with Companion panel (dip-q1f.5)
 #else
   static constexpr size_t MAX_MENU_ITEMS = 19;

@@ -1,0 +1,4 @@
+add_executable(DyadinkCoverHighlightTest CoverHighlightTest.cpp)
+target_include_directories(DyadinkCoverHighlightTest PRIVATE ../../src)
+target_link_libraries(DyadinkCoverHighlightTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkCoverHighlightTest)

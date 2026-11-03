@@ -1,0 +1,4 @@
+add_executable(DyadinkEveningWarmthTest EveningWarmthTest.cpp)
+target_include_directories(DyadinkEveningWarmthTest PRIVATE ../../src)
+target_link_libraries(DyadinkEveningWarmthTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkEveningWarmthTest)

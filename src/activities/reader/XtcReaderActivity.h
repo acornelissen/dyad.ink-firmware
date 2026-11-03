@@ -19,8 +19,8 @@ class XtcReaderActivity final : public ReaderActivity {
   };
 
   void renderPage();
-#if FREEINK_DEVICE_DYADIX
-  // dip-q1f.7: two pages across the panels (dyadix/ComicSpread.h).
+#if FREEINK_DEVICE_DYADINK
+  // dip-q1f.7: two pages across the panels (dyadink/ComicSpread.h).
   void renderSpread(uint32_t readingPage);
   // Running heads as EPUB spreads have: the book's title over panel A, the
   // chapter's over panel B, one progress bar across both, to `spreadEnd`.

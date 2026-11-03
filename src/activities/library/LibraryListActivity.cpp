@@ -26,7 +26,7 @@
 #include "components/icons/headerIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
-#include "dyadix/DualPanel.h"
+#include "dyadink/DualPanel.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 
@@ -1067,13 +1067,13 @@ void LibraryListActivity::drawHoldHelp() const {
 // included) whenever it is up, mirroring the FileBrowser pattern.
 void LibraryListActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
   showSelectionOnPanelB();
 #endif
   UiTabListActivity::render(std::move(lock));
 }
 
-#if FREEINK_DEVICE_DYADIX
+#if FREEINK_DEVICE_DYADINK
 void LibraryListActivity::showSelectionOnPanelB() {
   // The tab strip and collapsed groups select no single book.
   const int entry = selectedEntry();
