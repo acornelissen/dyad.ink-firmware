@@ -312,6 +312,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t comicPageOrder = COMIC_PAGES_LEFT_TO_RIGHT;
   // dip-q1f.18: closing the lid keeps a bookmark with the date and time (1 = on).
   uint8_t lidBookmarks = 0;
+  // dip-q1f.22: a chapter ending on panel A shows a card on the blank panel B (1 = on).
+  uint8_t chapterEndCard = 0;
   // dip-q1f.8: in landscape, a page on each panel, panel A's on top (1 = on).
   uint8_t tallMode = 0;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).

@@ -1,0 +1,4 @@
+add_executable(DiptynchChapterCardTest ChapterCardTest.cpp)
+target_include_directories(DiptynchChapterCardTest PRIVATE ../../src)
+target_link_libraries(DiptynchChapterCardTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DiptynchChapterCardTest)

@@ -19,6 +19,7 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
+#include "diptynch/ChapterCard.h"
 #include "diptynch/ReadingLog.h"
 #include "diptynch/ReadingPace.h"
 #include "diptynch/SpreadLayout.h"
@@ -271,6 +272,10 @@ class EpubReaderActivity final : public ReaderActivity {
   // dip-q1f.11: picks a highlight for the cover display's Highlight layout.
   void saveCoverHighlight() const;
   void drawCompanion() const;
+  // dip-q1f.22: the card on panel B when a chapter ends on panel A, and the
+  // reading time counted in the chapter for it.
+  void drawChapterCard() const;
+  chapter_card::ChapterTime chapterTime;
   // One page per turn: staggered turns, or the companion on panel B.
   bool spreadOnePage() const;
   // The companion shows only on portrait spreads (dip-q1f.8).

@@ -61,6 +61,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
            .withHelp(StrId::STR_HELP_SPREAD_TURNS));
   emit(SettingInfo::Toggle(StrId::STR_TALL_MODE, &CrossPointSettings::tallMode, "tallMode", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_TALL_MODE));
+  emit(SettingInfo::Toggle(StrId::STR_CHAPTER_END_CARD, &CrossPointSettings::chapterEndCard, "chapterEndCard",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_CHAPTER_END_CARD));
   emit(SettingInfo::Toggle(StrId::STR_LID_BOOKMARKS, &CrossPointSettings::lidBookmarks, "lidBookmarks",
                            StrId::STR_CAT_READER)
            .withHelp(StrId::STR_HELP_LID_BOOKMARKS));
