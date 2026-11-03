@@ -199,3 +199,12 @@ TEST(LastLine, ALineReadBackFromTheCardIsTidied) {
   longLine += "\xC3\xA9";  // a character across the cap
   EXPECT_EQ(last_line::tidy(longLine), std::string(last_line::MAX_BYTES - 1, 'a'));
 }
+
+TEST(LastLine, ADialogueTagStaysWithItsLine) {
+  // A ? or ! with its closing quote, then a lowercase word, is not an end.
+  EXPECT_EQ(last_line::lastSentence("He left. \xE2\x80\x9CWhere now?\xE2\x80\x9D she asked. And", 240),
+            "\xE2\x80\x9CWhere now?\xE2\x80\x9D she asked.");
+  EXPECT_EQ(last_line::lastSentence("Go. Stop! he cried.", 240), "Stop! he cried.");
+  // A capital after it is a new sentence, as before.
+  EXPECT_EQ(last_line::lastSentence("Where now? She did not know.", 240), "She did not know.");
+}

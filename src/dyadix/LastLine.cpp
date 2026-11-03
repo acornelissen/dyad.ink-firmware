@@ -51,7 +51,15 @@ std::vector<size_t> sentenceEnds(const std::string& text) {
       if (!more && !closer) break;
       end += more + closer;
     }
-    if (end == text.size() || space(text[end])) ends.push_back(end);
+    // A ? or ! with a lowercase word after it is dialogue with its tag
+    // ("Where now?" she asked.), not a sentence end.
+    bool tagFollows = false;
+    if (text[i] == '?' || text[i] == '!') {
+      size_t next = end;
+      while (next < text.size() && space(text[next])) ++next;
+      tagFollows = next > end && next < text.size() && text[next] >= 'a' && text[next] <= 'z';
+    }
+    if ((end == text.size() || space(text[end])) && !tagFollows) ends.push_back(end);
     i = end;
   }
   return ends;
