@@ -4,15 +4,18 @@
 
 #include <GfxRenderer.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 
 #include <algorithm>
 #include <memory>
 #include <new>
+#include <vector>
 
 #include "CoverHighlight.h"
 #include "CoverPage.h"
 #include "CrossPointState.h"
+#include "IfFound.h"
 #include "RecentBooksStore.h"
 #include "activities/RenderLock.h"
 #include "clock_band.h"
@@ -169,6 +172,70 @@ void drawHighlight(const std::string& title, const std::string& text) {
   }
 }
 }  // namespace
+
+namespace {
+std::vector<std::string> readIfFound() {
+  HalFile in;
+  if (!Storage.openFileForRead("COV", if_found::FILE, in)) return {};
+  const size_t size = std::min<size_t>(in.size(), if_found::MAX_FILE_BYTES);
+  if (size == 0) return {};
+  std::string data(size, '\0');
+  const int got = in.read(reinterpret_cast<uint8_t*>(&data[0]), size);
+  if (got <= 0) return {};
+  data.resize(static_cast<size_t>(got));
+  return if_found::lines(data);
+}
+
+// Without a heading, the details start at the top: the setup hint is for the
+// owner, so it is not drawn under "If found, please return to".
+void drawIfFound(const char* heading, const std::vector<std::string>& details) {
+  renderer.clearScreen();  // the strip only
+  const int top = heading ? drawLines(NOTOSANS_14_FONT_ID, heading, 2, EpdFontFamily::BOLD, 40) + 24 : 40;
+  const int bottom = TEXT_BOTTOM - 24;
+  // Each line of the file wrapped as its own paragraph, in the larger face
+  // when they all fit, else the smaller; a blank line is a half-line gap.
+  constexpr int UNLIMITED = 16;
+  const auto layout = [&](const int fontId) {
+    std::vector<std::string> out;  // "" marks a gap
+    for (const auto& line : details) {
+      if (line.empty()) {
+        out.emplace_back();
+        continue;
+      }
+      for (auto& wrapped : renderer.wrappedText(fontId, line.c_str(), TEXT_WIDTH, UNLIMITED)) {
+        out.push_back(std::move(wrapped));
+      }
+    }
+    return out;
+  };
+  const auto height = [](const std::vector<std::string>& lines, const int lineHeight) {
+    int h = 0;
+    for (const auto& line : lines) h += line.empty() ? lineHeight / 2 : lineHeight;
+    return h;
+  };
+  int fontId = NOTOSANS_18_FONT_ID;
+  auto lines = layout(fontId);
+  if (height(lines, renderer.getLineHeight(fontId)) > bottom - top) {
+    fontId = NOTOSANS_14_FONT_ID;
+    lines = layout(fontId);
+  }
+  const int lineHeight = renderer.getLineHeight(fontId);
+  int y = top;
+  for (const auto& line : lines) {
+    if (y + lineHeight > bottom) break;  // what the cover holds
+    if (!line.empty()) renderer.drawText(fontId, MARGIN, y, line.c_str());
+    y += line.empty() ? lineHeight / 2 : lineHeight;
+  }
+}
+}  // namespace
+
+bool buildIfFoundFrame(std::string& outPath) {
+  const auto details = readIfFound();
+  if (details.empty()) {
+    return writeFrame([&] { drawIfFound(nullptr, {tr(STR_IF_FOUND_MISSING)}); }, outPath);
+  }
+  return writeFrame([&] { drawIfFound(tr(STR_IF_FOUND_HEADING), details); }, outPath);
+}
 
 bool buildFrame(std::string& outPath) {
   const RecentBook* book = openBook();

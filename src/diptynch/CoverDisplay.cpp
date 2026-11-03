@@ -68,6 +68,9 @@ std::string layoutFrame() {
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) {
     return cover_info::buildHighlightFrame(frame) ? frame : std::string();
   }
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND) {
+    return cover_info::buildIfFoundFrame(frame) ? frame : std::string();
+  }
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
     return frame;
   }
@@ -85,7 +88,8 @@ bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYO
 // The layouts drawn from the book's text rather than its cover picture.
 bool textPage() {
   return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO ||
-         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT;
+         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT ||
+         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND;
 }
 
 // The layout's whole picture: Clock (large) is drawn by cover_clock alone.

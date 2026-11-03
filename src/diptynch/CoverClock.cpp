@@ -45,7 +45,7 @@ bool large() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_C
 bool bandShown() {
   const uint8_t layout = SETTINGS.coverLayout;
   if (layout != CrossPointSettings::COVER_LAYOUT_COVER_CLOCK && layout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO &&
-      layout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) {
+      layout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT && layout != CrossPointSettings::COVER_LAYOUT_IF_FOUND) {
     return false;
   }
   return SETTINGS.coverShowClock || SETTINGS.coverShowProgress || SETTINGS.coverShowGoal || SETTINGS.coverShowBattery;
