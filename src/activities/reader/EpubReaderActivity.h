@@ -19,6 +19,7 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
+#include "diptynch/ReadingLog.h"
 #include "diptynch/ReadingPace.h"
 #include "diptynch/SpreadLayout.h"
 
@@ -275,6 +276,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
   // this render (empty when not shown).
   reading_pace::Tracker paceTracker;
+  reading_log::Log readingLog;  // dip-q1f.12: today's reading towards the goal
   std::string spreadTimeLeft;
   uint32_t lastReaderLoopMs = 0;
   std::atomic<bool> paceRestartPending{false};  // set by the render task

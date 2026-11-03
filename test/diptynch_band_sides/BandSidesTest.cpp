@@ -146,3 +146,60 @@ TEST(BandSides, LargeClockStripIsBlackInkUnderTheDigitEdges) {
   cover_band_sides::largeStripLine(nullptr, nullptr, 0, line);
   for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) EXPECT_EQ(line[b], 0xFF);
 }
+
+// dip-q1f.12: the reading goal ring and streak.
+TEST(BandSides, GoalRingFillsWithTodaysReading) {
+  using namespace cover_band_sides;
+  uint8_t empty[IMAGE_BYTES], half[IMAGE_BYTES], full[IMAGE_BYTES];
+  cover_band_sides::goal(0, 0, empty);
+  cover_band_sides::goal(50, 0, half);
+  cover_band_sides::goal(100, 0, full);
+  const int ringEmpty = inkIn(empty, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS);
+  const int ringHalf = inkIn(half, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS);
+  const int ringFull = inkIn(full, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS);
+  EXPECT_GT(ringEmpty, 0);  // an outline shows where the ring is
+  EXPECT_LT(ringEmpty, ringHalf);
+  EXPECT_LT(ringHalf, ringFull);
+  // Half fills the right half (clockwise from the top), not the left.
+  const int mid = EDGE_PX + RING_D / 2;
+  EXPECT_GT(inkIn(half, mid + 1, 0, RING_D / 2, CLOCK_SIDE_ROWS), inkIn(half, EDGE_PX, 0, RING_D / 2, CLOCK_SIDE_ROWS));
+}
+
+TEST(BandSides, GoalStreakFollowsTheRingAndFits) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  cover_band_sides::goal(40, 0, image);
+  EXPECT_EQ(inkColumns(image).second, EDGE_PX + RING_D - 1) << "no streak, no number";
+  cover_band_sides::goal(40, 7, image);
+  const int start = EDGE_PX + RING_D + ICON_GAP_PX;
+  EXPECT_EQ(inkIn(image, EDGE_PX + RING_D, 0, ICON_GAP_PX, CLOCK_SIDE_ROWS), 0);
+  EXPECT_GT(inkIn(image, start, 0, digitsWidth("7"), CLOCK_SIDE_ROWS), 0);
+  cover_band_sides::goal(100, 5000, image);  // shown as 99
+  EXPECT_LE(inkColumns(image).second, start + digitsWidth("99") - 1);
+  EXPECT_LT(inkColumns(image).second, WIDTH);
+}
+
+TEST(BandSides, GoalRingFillsClockwiseFromTheTop) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  cover_band_sides::goal(30, 0, image);  // a little past three o'clock
+  const int cx = EDGE_PX + RING_D / 2;
+  const int cy = CLOCK_SIDE_ROWS / 2;
+  // Mid-ring at twelve, three, six and nine o'clock (radius 6, inside the band).
+  EXPECT_TRUE(ink(image, cx, cy - 6));   // twelve: the start
+  EXPECT_TRUE(ink(image, cx + 5, cy));   // three: filled
+  EXPECT_FALSE(ink(image, cx, cy + 5));  // six: not yet
+  EXPECT_FALSE(ink(image, cx - 5, cy));  // nine: not yet
+}
+
+TEST(BandSides, GoalRingShowsASliverForAnyReadingAndClosesOnlyAtTheGoal) {
+  using namespace cover_band_sides;
+  uint8_t empty[IMAGE_BYTES], sliver[IMAGE_BYTES], nearly[IMAGE_BYTES], full[IMAGE_BYTES];
+  cover_band_sides::goal(0, 0, empty);
+  cover_band_sides::goal(1, 0, sliver);
+  cover_band_sides::goal(99, 0, nearly);
+  cover_band_sides::goal(100, 0, full);
+  const auto ring = [&](const uint8_t* image) { return inkIn(image, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS); };
+  EXPECT_GT(ring(sliver), ring(empty));
+  EXPECT_LT(ring(nearly), ring(full));  // a gap until the goal is met
+}

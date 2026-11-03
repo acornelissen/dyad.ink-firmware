@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -120,6 +122,38 @@ inline void progress(const int percent, uint8_t out[IMAGE_BYTES]) {
   if (percent < 0) return;
   detail::pixels(BOOK, BOOK_H, EDGE_PX, ICON_TOP, out);
   detail::digits(detail::clampPercent(percent), EDGE_PX + BOOK_W + ICON_GAP_PX, out);
+}
+
+// dip-q1f.12: today's reading against the daily goal at the band's left edge,
+// a ring filling clockwise from the top (an outline when nothing is read
+// yet), then the streak of days that met the goal (none for 0; 99 at most).
+constexpr int RING_D = 15;
+constexpr int MAX_STREAK_SHOWN = 99;
+
+inline void goal(const int percent, const int streak, uint8_t out[IMAGE_BYTES]) {
+  memset(out, 0, IMAGE_BYTES);
+  // Short of the goal never draws a closed ring: 98 and 99 draw as 97.
+  const int clamped = percent < 0 ? 0 : detail::clampPercent(percent);
+  const int value = clamped < 100 ? std::min(clamped, 97) : 100;
+  const float cx = EDGE_PX + (RING_D - 1) / 2.0f;
+  const float cy = (CLOCK_SIDE_ROWS - 1) / 2.0f;
+  constexpr float OUTER = RING_D / 2.0f;
+  constexpr float INNER = OUTER - 3.0f;
+  constexpr float EDGE = OUTER - 1.0f;
+  constexpr float FULL_TURN = 6.28318531f;  // not TWO_PI: an Arduino macro
+  for (int y = 0; y < CLOCK_SIDE_ROWS; ++y) {
+    for (int x = EDGE_PX; x < EDGE_PX + RING_D; ++x) {
+      const float dx = x - cx;
+      const float dy = y - cy;
+      const float r = std::sqrt(dx * dx + dy * dy);
+      if (r > OUTER || r < INNER) continue;
+      float angle = std::atan2(dx, -dy);  // 0 at the top, clockwise
+      if (angle < 0) angle += FULL_TURN;
+      const bool filled = value >= 100 || angle < FULL_TURN * value / 100.0f;
+      if (filled || r >= EDGE) detail::set(x, y, out);
+    }
+  }
+  if (streak > 0) detail::digits(std::min(streak, MAX_STREAK_SHOWN), EDGE_PX + RING_D + ICON_GAP_PX, out);
 }
 
 // The charge at the right edge, then a battery whose fill tracks it, with a bolt

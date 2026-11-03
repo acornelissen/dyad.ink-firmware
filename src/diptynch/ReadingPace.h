@@ -38,8 +38,10 @@ class Tracker {
   }
 
   // A forward turn within the chapter after `pagesRead` pages (two for a whole
-  // spread, one for a staggered turn).
-  void turned(const uint32_t nowMs, const int pagesRead) {
+  // spread, one for a staggered turn). Returns the reading time it counted, 0
+  // when the turn was not timed or was left out (dip-q1f.12 adds it up).
+  uint32_t turned(const uint32_t nowMs, const int pagesRead) {
+    uint32_t counted = 0;
     if (timing && pagesRead > 0) {
       const float perPage = static_cast<float>(nowMs - since) / static_cast<float>(pagesRead);
       if (perPage >= MIN_MS_PER_PAGE && perPage <= MAX_MS_PER_PAGE) {
@@ -48,9 +50,11 @@ class Tracker {
         const float weight = 1.0f - std::pow(1.0f - WEIGHT, static_cast<float>(pagesRead));
         pace_.msPerPage = pace_.samples == 0 ? perPage : pace_.msPerPage + weight * (perPage - pace_.msPerPage);
         pace_.samples = static_cast<uint16_t>(std::min<int>(UINT16_MAX, pace_.samples + pagesRead));
+        counted = nowMs - since;
       }
     }
     restart(nowMs);
+    return counted;
   }
 
   const Pace& pace() const { return pace_; }

@@ -643,6 +643,7 @@ void EpubReaderActivity::onEnter() {
   // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
   // shown; a pace saved earlier stays on the card until it is shown again.
   if (SETTINGS.statusBarTimeLeft) paceTracker = reading_pace::Tracker(pace_store::load());
+  if (SETTINGS.coverShowGoal) readingLog = pace_store::loadLog();
   paceTracker.restart(millis());
 #endif
 }
@@ -650,6 +651,7 @@ void EpubReaderActivity::onEnter() {
 void EpubReaderActivity::onExit() {
 #if FREEINK_DEVICE_DIPTYNCH
   if (SETTINGS.statusBarTimeLeft) pace_store::save(paceTracker.pace());
+  if (SETTINGS.coverShowGoal) pace_store::saveLog(readingLog);
   saveCoverHighlight();
 #endif
   ReaderActivity::onExit();
@@ -1567,8 +1569,13 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
       }
       // dip-q1f.10: a forward turn read one page (staggered) or the spread's
       // two; anything else restarts the timing. Auto turns keep their own rate.
-      if (isForwardTurn && !automaticPageTurnActive && SETTINGS.statusBarTimeLeft) {
-        paceTracker.turned(millis(), staggered ? 1 : 2);
+      if (isForwardTurn && !automaticPageTurnActive && (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal)) {
+        const uint32_t readMs = paceTracker.turned(millis(), staggered ? 1 : 2);
+        // dip-q1f.12: the reading counted towards today's goal.
+        const int32_t day = SETTINGS.coverShowGoal && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
+        if (day != reading_log::NO_DAY) {
+          reading_log::add(readingLog, day, readMs, static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u);
+        }
       } else {
         paceTracker.restart(millis());
       }

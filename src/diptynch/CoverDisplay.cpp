@@ -21,6 +21,7 @@
 #include "CrossPointState.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
+#include "util/Timezones.h"
 
 HalCoverDisplay coverDisplay;
 
@@ -228,10 +229,10 @@ void restoreLastBook() {
 
 void loop() {
   // The layout and the band's items: a change can start the ULP clock, or add
-  // or remove the band (the clock and progress items are its only content
-  // besides the battery).
+  // or remove the band (the clock, progress and reading-goal items are its
+  // only content besides the battery).
   static int applied = -1;
-  const int wanted = SETTINGS.coverLayout << 3 | (SETTINGS.coverShowClock ? 4 : 0) |
+  const int wanted = SETTINGS.coverLayout << 4 | (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
                      (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
   if (applied == wanted) return;
   const bool first = applied < 0;
@@ -260,6 +261,9 @@ void timerWakeMaintenance() {
   // This runs before setup() loads them: the layout and band items come from
   // the settings, the book's progress from the app state.
   SETTINGS.loadFromFile();
+  // The timezone is not kept through deep sleep: without it the band's clock
+  // and the reading goal's day (dip-q1f.12) would follow UTC.
+  timezones::applyToClock();
   APP_STATE.loadFromFile();
   if (clockPage() || lastFrameMagic == FRAME_MAGIC) {
     SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);

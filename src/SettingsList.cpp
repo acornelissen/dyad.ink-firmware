@@ -431,6 +431,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CHARGING, &CrossPointSettings::coverShowCharging, "coverShowCharging",
                            StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_SHOW_CHARGING));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_GOAL, &CrossPointSettings::coverShowGoal, "coverShowGoal",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_SHOW_GOAL));
+  emit(SettingInfo::Value(StrId::STR_READING_GOAL, &CrossPointSettings::readingGoalMinutes, {5, 120, 5},
+                          "readingGoalMinutes", StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_READING_GOAL));
 #endif
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.

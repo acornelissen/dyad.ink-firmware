@@ -2,10 +2,12 @@
 
 #if FREEINK_DEVICE_DIPTYNCH
 
+#include <HalClock.h>
 #include <HalStorage.h>
 #include <Logging.h>
 
 #include <cstring>
+#include <ctime>
 
 namespace pace_store {
 
@@ -38,6 +40,50 @@ void save(const reading_pace::Pace& pace) {
   if (out.write(reinterpret_cast<const uint8_t*>(&record), sizeof(record)) != sizeof(record)) {
     LOG_ERR("PACE", "Reading pace write failed");
   }
+}
+
+namespace {
+constexpr char LOG_PATH[] = "/.crosspoint/reading_log.bin";
+constexpr uint32_t LOG_MAGIC = 0x52444c47;  // "RDLG"
+
+struct LogRecord {
+  uint32_t magic;
+  int32_t day;
+  uint32_t msToday;
+  int32_t lastGoalDay;
+  uint16_t streak;
+  uint16_t reserved;
+};
+}  // namespace
+
+reading_log::Log loadLog() {
+  HalFile in;
+  if (!Storage.openFileForRead("PACE", LOG_PATH, in)) return {};
+  LogRecord record{};
+  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) || record.magic != LOG_MAGIC) return {};
+  reading_log::Log log;
+  log.day = record.day;
+  log.msToday = record.msToday;
+  log.lastGoalDay = record.lastGoalDay;
+  log.streak = record.streak;
+  if (!reading_log::valid(log)) return {};
+  return reading_log::loaded(log, today());
+}
+
+void saveLog(const reading_log::Log& log) {
+  if (!reading_log::valid(log)) return;
+  const LogRecord record{LOG_MAGIC, log.day, log.msToday, log.lastGoalDay, log.streak, 0};
+  HalFile out;
+  if (!Storage.openFileForWrite("PACE", LOG_PATH, out)) return;
+  if (out.write(reinterpret_cast<const uint8_t*>(&record), sizeof(record)) != sizeof(record)) {
+    LOG_ERR("PACE", "Reading log write failed");
+  }
+}
+
+int32_t today() {
+  struct tm now{};
+  if (!halClock.localTime(now) || now.tm_year + 1900 < 2020) return reading_log::NO_DAY;
+  return reading_log::dayNumber(now.tm_year + 1900, now.tm_mon + 1, now.tm_mday);
 }
 
 }  // namespace pace_store

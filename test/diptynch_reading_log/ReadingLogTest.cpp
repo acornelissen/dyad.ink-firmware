@@ -1,0 +1,99 @@
+// dip-q1f.12: minutes read each day, the daily goal and the streak.
+#include <gtest/gtest.h>
+
+#include "diptynch/ReadingLog.h"
+
+using reading_log::Log;
+
+namespace {
+constexpr uint32_t MIN = 60000;
+constexpr uint32_t GOAL = 20 * MIN;
+}  // namespace
+
+TEST(ReadingLog, DayNumbersCountFromTheEpoch) {
+  EXPECT_EQ(reading_log::dayNumber(1970, 1, 1), 0);
+  EXPECT_EQ(reading_log::dayNumber(1970, 1, 2), 1);
+  EXPECT_EQ(reading_log::dayNumber(2000, 3, 1), 11017);
+  EXPECT_EQ(reading_log::dayNumber(2026, 11, 3) - reading_log::dayNumber(2026, 11, 2), 1);
+  EXPECT_EQ(reading_log::dayNumber(2027, 1, 1) - reading_log::dayNumber(2026, 12, 31), 1);
+  EXPECT_EQ(reading_log::dayNumber(2024, 3, 1) - reading_log::dayNumber(2024, 2, 28), 2);  // a leap year
+}
+
+TEST(ReadingLog, TodaysMinutesFillTheGoal) {
+  Log log;
+  reading_log::add(log, 100, 5 * MIN, GOAL);
+  auto v = reading_log::view(log, 100, GOAL);
+  EXPECT_EQ(v.percent, 25);
+  EXPECT_EQ(v.streak, 0);
+  reading_log::add(log, 100, 30 * MIN, GOAL);
+  v = reading_log::view(log, 100, GOAL);
+  EXPECT_EQ(v.percent, 100);  // capped
+  EXPECT_EQ(v.streak, 1);
+}
+
+TEST(ReadingLog, ANewDayStartsEmpty) {
+  Log log;
+  reading_log::add(log, 100, 10 * MIN, GOAL);
+  EXPECT_EQ(reading_log::view(log, 101, GOAL).percent, 0);
+  reading_log::add(log, 101, 4 * MIN, GOAL);
+  EXPECT_EQ(reading_log::view(log, 101, GOAL).percent, 20);
+}
+
+TEST(ReadingLog, StreakCountsDaysInARowThatMetTheGoal) {
+  Log log;
+  for (int day = 10; day <= 14; ++day) reading_log::add(log, day, GOAL, GOAL);
+  EXPECT_EQ(reading_log::view(log, 14, GOAL).streak, 5);
+  // The next morning, before reading: still a streak to keep.
+  EXPECT_EQ(reading_log::view(log, 15, GOAL).streak, 5);
+  // A day missed breaks it.
+  EXPECT_EQ(reading_log::view(log, 16, GOAL).streak, 0);
+  reading_log::add(log, 16, GOAL, GOAL);
+  EXPECT_EQ(reading_log::view(log, 16, GOAL).streak, 1);
+}
+
+TEST(ReadingLog, MeetingTheGoalTwiceInADayCountsOnce) {
+  Log log;
+  reading_log::add(log, 50, GOAL, GOAL);
+  reading_log::add(log, 50, GOAL, GOAL);
+  EXPECT_EQ(reading_log::view(log, 50, GOAL).streak, 1);
+}
+
+TEST(ReadingLog, ClockGoingBackDoesNotCount) {
+  Log log;
+  reading_log::add(log, 50, GOAL, GOAL);
+  reading_log::add(log, 40, 5 * MIN, GOAL);  // the clock was set back
+  EXPECT_EQ(reading_log::view(log, 50, GOAL).streak, 1);
+  EXPECT_EQ(reading_log::view(log, 50, GOAL).percent, 100);
+}
+
+TEST(ReadingLog, SavedLogsAreValidated) {
+  Log log;
+  reading_log::add(log, 20000, 5 * MIN, GOAL);
+  EXPECT_TRUE(reading_log::valid(log));
+  Log bad = log;
+  bad.msToday = 25u * 60 * MIN;  // more than a day
+  EXPECT_FALSE(reading_log::valid(bad));
+  bad = log;
+  bad.lastGoalDay = log.day + 1;  // a goal met in the future
+  EXPECT_FALSE(reading_log::valid(bad));
+  bad = log;
+  bad.streak = 60000;
+  EXPECT_FALSE(reading_log::valid(bad));
+}
+
+TEST(ReadingLog, AnyReadingShowsOnTheRing) {
+  Log log;
+  reading_log::add(log, 100, 3000, GOAL);  // three seconds of a twenty-minute goal
+  EXPECT_EQ(reading_log::view(log, 100, GOAL).percent, 1);
+  EXPECT_EQ(reading_log::view(Log{}, 100, GOAL).percent, 0);
+}
+
+TEST(ReadingLog, ASavedLogDatedAfterTodayStartsAgain) {
+  Log saved;
+  reading_log::add(saved, 200, GOAL, GOAL);
+  EXPECT_EQ(reading_log::loaded(saved, 150).day, reading_log::NO_DAY);  // after today: started afresh
+  EXPECT_EQ(reading_log::loaded(saved, 150).streak, 0);
+  EXPECT_EQ(reading_log::loaded(saved, 200).streak, 1);                 // today: kept
+  EXPECT_EQ(reading_log::loaded(saved, 201).streak, 1);                 // before today: kept
+  EXPECT_EQ(reading_log::loaded(saved, reading_log::NO_DAY).day, 200);  // clock not set: kept
+}

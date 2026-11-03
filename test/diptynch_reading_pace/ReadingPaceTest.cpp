@@ -123,3 +123,11 @@ TEST(ReadingPace, SavedPacesAreValidated) {
   EXPECT_FALSE(reading_pace::valid(Pace{9e9f, 9}));         // beyond the walk-away limit
   EXPECT_FALSE(reading_pace::valid(Pace{0.0f / 0.0f, 9}));  // not a number
 }
+
+TEST(ReadingPace, TurnedReportsTheReadingTimeItCounted) {
+  Tracker t;
+  EXPECT_EQ(t.turned(60000, 1), 0u);  // not timed yet
+  EXPECT_EQ(t.turned(120000, 2), 60000u);
+  EXPECT_EQ(t.turned(121000, 1), 0u);               // a skim is not reading
+  EXPECT_EQ(t.turned(121000 + 20 * 60000, 1), 0u);  // nor a break
+}

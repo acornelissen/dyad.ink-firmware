@@ -291,6 +291,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t coverShowProgress = 1;
   uint8_t coverShowBattery = 1;
   uint8_t coverShowCharging = 1;
+  // dip-q1f.12: the band's left item shows today's reading against the daily
+  // goal and the streak, in place of the book's progress (1 = shown).
+  uint8_t coverShowGoal = 0;
+  uint8_t readingGoalMinutes = 20;
   // dip-q1f.1: Diptynch spreads turn as a whole, or one panel at a time so the
   // refresh lands on the panel just read.
   enum SPREAD_TURNS { SPREAD_TURNS_WHOLE = 0, SPREAD_TURNS_STAGGERED = 1, SPREAD_TURNS_COUNT };
