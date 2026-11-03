@@ -496,6 +496,8 @@ void enterDeepSleep(bool fromTimeout = false) {
   // FW-13: panel B's sleep screen, refreshing while panel A draws its own.
   // Quick Resume keeps both panels' frames; a Blank sleep screen blanks both.
   if (!isQuickResumeSleep) {
+    // dip-7cg.35: the render task may be mid-render on panel B (a spread turn).
+    RenderLock lock;
     dual_panel::showSleepScreen(
         SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK ? std::string() : APP_STATE.openEpubPath);
   }

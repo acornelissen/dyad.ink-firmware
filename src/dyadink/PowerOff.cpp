@@ -12,6 +12,8 @@
 #include <Logging.h>
 #include <SPI.h>
 
+#include <optional>
+
 #include "BatteryPolicy.h"
 #include "CoverDisplay.h"
 #include "DualPanel.h"
@@ -35,11 +37,13 @@ battery_policy::Reading read() {
 
 void shutdown(const bool panelsAwake) {
   LOG_INF("PWR", "Battery empty: switching off");
+  // Held to the end once the panels are up (dip-7cg.35): a render waiting on
+  // the lock would otherwise drive them after their deep sleep. A timer wake
+  // has no render task to hold off.
+  std::optional<RenderLock> lock;
   if (panelsAwake) {
-    {
-      RenderLock lock;
-      GUI.drawPopup(renderer, tr(STR_BATTERY_EMPTY));  // stays on the glass
-    }
+    lock.emplace();
+    GUI.drawPopup(renderer, tr(STR_BATTERY_EMPTY));  // stays on the glass
     display.deepSleep();
     dual_panel::deepSleep();
   } else {
