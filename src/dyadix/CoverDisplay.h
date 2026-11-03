@@ -65,6 +65,12 @@ void beforeSleep();
 // one), with the clock band over it, before the board sleeps again. Brings up
 // only the RTC, the SD card and the display's SPI bus.
 void timerWakeMaintenance();
+
+// dip-q1f.15: a charger interrupt or timer wake. On USB power, with the
+// setting on, shows the charging screen (charge level and time to full) in
+// place of the layout; puts the layout back once the power is gone. Otherwise,
+// on a timer wake, timerWakeMaintenance().
+void chargerWakeMaintenance(bool timer);
 }  // namespace cover_display
 
 #endif

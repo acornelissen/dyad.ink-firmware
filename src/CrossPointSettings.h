@@ -292,6 +292,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t coverShowProgress = 1;
   uint8_t coverShowBattery = 1;
   uint8_t coverShowCharging = 1;
+  // dip-q1f.15: while it sleeps on USB power, the cover shows the charge level
+  // and the time to full in place of its layout (1 = shown).
+  uint8_t coverChargingScreen = 0;
   // dip-q1f.12: the band's left item shows today's reading against the daily
   // goal and the streak, in place of the book's progress (1 = shown).
   uint8_t coverShowGoal = 0;

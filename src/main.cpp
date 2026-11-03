@@ -653,10 +653,9 @@ void setup() {
   if (powerManager.wokeForCharger() && !halLid.changedSinceSleep()) {
 #if FREEINK_DEVICE_DYADIX
     cover_clock::noteChargerWake();  // dip-q1f.13: time on the cable is not drain
-    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {
-      cover_display::timerWakeMaintenance();
-      dyadix_power::checkOnTimerWake();
-    }
+    const bool timerWake = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
+    cover_display::chargerWakeMaintenance(timerWake);
+    if (timerWake) dyadix_power::checkOnTimerWake();
 #endif
     LOG_DBG("MAIN", "Charger wake, sleeping again");
     powerManager.startDeepSleep(gpio);

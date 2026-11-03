@@ -4,16 +4,22 @@
 
 #include <Arduino.h>
 #include <HalClock.h>
+#include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <SPI.h>
 #include <driver/gpio.h>
 #include <esp_attr.h>
+#include <esp_rtc_time.h>
 #include <esp_system.h>
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
+#include <new>
 
+#include "ChargeEstimate.h"
+#include "ChargingPage.h"
 #include "CoverArt.h"
 #include "CoverClock.h"
 #include "CoverInfo.h"
@@ -44,6 +50,34 @@ RTC_NOINIT_ATTR uint32_t bookFrameMagic;
 RTC_NOINIT_ATTR char bookFramePath[128];   // the open book's own cover, kept across layout changes
 RTC_NOINIT_ATTR uint32_t lastRewriteTick;  // cover_clock::ticks() at the last write
 constexpr uint32_t REWRITE_MINUTES = 55;
+
+// dip-q1f.15: the charging screen in place of the layout, and its estimate.
+constexpr uint32_t CHARGING_MAGIC = 0x43484752;  // 'CHGR'
+RTC_NOINIT_ATTR uint32_t chargingShownMagic;     // the screen is on the display
+RTC_NOINIT_ATTR uint32_t chargingArmedMagic;     // asleep with the setting on
+RTC_NOINIT_ATTR uint32_t estimateMagic;
+RTC_NOINIT_ATTR charge_estimate::State estimate;
+constexpr unsigned long POWER_CHECK_MS = 10000;  // awake, for an unplugging
+
+bool chargingShown() { return chargingShownMagic == CHARGING_MAGIC; }
+
+// The estimate, from RTC memory. The RTC counter runs through deep sleep; a
+// power-on restarts it and loses RTC memory, so the estimate starts again.
+charge_estimate::State& chargeEstimate() {
+  static bool checked = false;
+  if (!checked && (estimateMagic != CHARGING_MAGIC || esp_reset_reason() == ESP_RST_POWERON)) {
+    estimate = charge_estimate::State{};
+    estimateMagic = CHARGING_MAGIC;
+  }
+  checked = true;
+  return estimate;
+}
+
+// Off USB power, the estimate starts again: a rate must not span an unplugging.
+bool onUsbPower(const BatteryMonitor::Status& status) {
+  if (status.externalPowerKnown && !status.externalPower) charge_estimate::forget(chargeEstimate());
+  return status.externalPowerKnown && status.externalPower;
+}
 
 bool store(char* dst, const size_t size, const std::string& path) {
   if (path.size() >= size) return false;
@@ -92,14 +126,7 @@ bool textPage() {
          SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND;
 }
 
-// The layout's whole picture: Clock (large) is drawn by cover_clock alone.
-void showLayout() {
-  if (clockPage()) {
-    cover_clock::drawNow();
-    lastRewriteTick = cover_clock::ticks();
-    return;
-  }
-  const std::string path = layoutFrame();
+void showLayoutFrame(const std::string& path) {
   if (path.empty()) {
     // No frame yet (no book opened since power-on): white, not the last layout.
     coverDisplay.clear();
@@ -107,6 +134,57 @@ void showLayout() {
     return;
   }
   showFrame(path);
+}
+
+// The layout's whole picture: Clock (large) is drawn by cover_clock alone.
+void showLayout() {
+  if (clockPage()) {
+    cover_clock::drawNow();
+    lastRewriteTick = cover_clock::ticks();
+    return;
+  }
+  showLayoutFrame(layoutFrame());
+}
+
+static_assert(charging_page::HEIGHT == sharp_lcd::HEIGHT && charging_page::ROW_BYTES == sharp_lcd::ROW_BYTES,
+              "the charging page is the display's size");
+
+// The charging screen, when the settings and the charger ask for it: USB power,
+// a level the gauge vouches for, and a layout the ULP does not redraw whole.
+bool showCharging() {
+  const auto status = HalPowerManager::readBatteryStatus();
+  if (!onUsbPower(status) || !SETTINGS.coverChargingScreen || clockPage() || !coverDisplay.ready() ||
+      !status.percentageKnown || !status.chargingKnown) {
+    return false;
+  }
+  const int percent = std::min<int>(status.percentage, 100);
+  auto& estimate = chargeEstimate();
+  charge_estimate::observe(estimate, esp_rtc_get_time_us(), percent, status.charging);
+  const charging_page::View view{percent, charge_estimate::status(status.charging, percent),
+                                 charge_estimate::minutesToFull(estimate, percent)};
+
+  // The words, from the sheet drawn before sleep; without it, figures alone.
+  std::unique_ptr<uint8_t[]> labels(new (std::nothrow) uint8_t[charging_page::LABEL_SHEET_BYTES]);
+  if (labels) {
+    HalFile file;
+    if (!Storage.openFileForRead("LCD", cover_info::CHARGING_LABELS_PATH, file) ||
+        file.read(labels.get(), charging_page::LABEL_SHEET_BYTES) != charging_page::LABEL_SHEET_BYTES) {
+      labels.reset();
+    }
+  }
+  uint8_t rows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
+  for (int first = 0; first < sharp_lcd::HEIGHT; first += LINES_PER_BURST) {
+    const int n = std::min(LINES_PER_BURST, sharp_lcd::HEIGHT - first);
+    for (int i = 0; i < n; ++i) {
+      charging_page::row(view, labels.get(), first + i, rows + i * sharp_lcd::ROW_BYTES);
+    }
+    if (!coverDisplay.writeRows(first, n, rows)) return false;
+  }
+  chargingShownMagic = CHARGING_MAGIC;
+  lastRewriteTick = cover_clock::ticks();
+  cover_clock::drawNow();  // the band over the page's bottom rows
+  LOG_INF("LCD", "Charging screen: %d%%, %d min to full", percent, view.minutesToFull);
+  return true;
 }
 
 uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
@@ -239,15 +317,37 @@ void loop() {
   const int wanted = SETTINGS.coverLayout << 5 | (SETTINGS.coverBatteryDays ? 16 : 0) |
                      (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
                      (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
-  if (applied == wanted) return;
+  // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
+  // A wake on USB power: the next rise only marks a step (the reader's own
+  // load, and a sample inside a step at sleep). Off, nothing is kept, so
+  // turning the screen on starts afresh.
+  static bool wakeNoted = false;
+  if (!wakeNoted) {
+    wakeNoted = true;
+    charge_estimate::restart(chargeEstimate());
+  }
+  if (!SETTINGS.coverChargingScreen) charge_estimate::forget(chargeEstimate());
+  static unsigned long lastPowerCheck = 0;
+  if (SETTINGS.coverChargingScreen && (lastPowerCheck == 0 || millis() - lastPowerCheck >= POWER_CHECK_MS)) {
+    lastPowerCheck = millis() | 1;
+    onUsbPower(HalPowerManager::readBatteryStatus());
+  }
+  // The charging screen is for the closed reader only; awake, the layout
+  // comes back.
+  const bool takeDown = chargingShown() && coverDisplay.ready();
+  if (takeDown) chargingShownMagic = 0;
+  if (applied == wanted) {
+    if (takeDown) showLayout();
+    return;
+  }
   const bool first = applied < 0;
   applied = wanted;
   // cover_clock::begin() drew the large clock's page at boot.
   if (first && clockPage()) lastRewriteTick = cover_clock::ticks();
   // dip-q1f.11: a highlight is kept on the card only while its layout shows.
   if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) cover_info::saveHighlight("", "");
-  if (first || !coverDisplay.ready()) return;
-  cover_clock::begin();
+  if (!coverDisplay.ready() || (first && !takeDown)) return;
+  if (!first) cover_clock::begin();
   showLayout();
 }
 
@@ -255,7 +355,76 @@ void beforeSleep() {
   // The progress only changes while awake; the band and Book info show it,
   // and the reader picks a new highlight as it closes.
   cover_clock::refreshProgress();
-  if (coverDisplay.ready() && textPage()) showLayout();
+  if (!coverDisplay.ready()) return;
+  // dip-q1f.15: the charging screen's words, in case USB power comes while asleep.
+  chargingArmedMagic = SETTINGS.coverChargingScreen && !clockPage() ? CHARGING_MAGIC : 0;
+  if (chargingArmedMagic == CHARGING_MAGIC) cover_info::buildChargingLabels();
+  // A text layout's frame is drawn afresh: shown, or kept under the charging
+  // screen for when the reader is unplugged.
+  const std::string frame = textPage() ? layoutFrame() : std::string();
+  if (showCharging()) {
+    if (!frame.empty()) rememberFrame(frame);
+  } else if (textPage()) {
+    showLayoutFrame(frame);
+  }
+}
+
+namespace {
+// Brings up what a cover rewrite needs on an early wake, before setup() runs:
+// the RTC, the SD card, the settings and app state it reads, and the display's
+// bus. cover_clock::begin() draws the large clock's whole page, or the band.
+bool bringUpForRewrite() {
+  halClock.begin();
+  if (!Storage.begin()) return false;
+  // This runs before setup() loads them: the layout and band items come from
+  // the settings, the book's progress from the app state.
+  SETTINGS.loadFromFile();
+  // The timezone is not kept through deep sleep: without it the band's clock
+  // and the reading goal's day (dip-q1f.12) would follow UTC.
+  timezones::applyToClock();
+  APP_STATE.loadFromFile();
+  SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
+  return coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin();
+}
+
+// The last frame again (FW-19), or the large clock's page, which
+// cover_clock::begin() drew. False when there is no frame to write.
+bool rewriteLast() {
+  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC || !coverDisplay.writeFrameFile(lastFramePath))) return false;
+  lastRewriteTick = cover_clock::ticks();
+  if (!clockPage()) cover_clock::drawNow();
+  return true;
+}
+
+bool rewriteDue() { return !cover_clock::ulpStarted() || cover_clock::ticks() - lastRewriteTick >= REWRITE_MINUTES; }
+}  // namespace
+
+void chargerWakeMaintenance(const bool timer) {
+  // Only the charging screen, to show on USB power or to take down, needs more
+  // than the hourly rewrite; with the setting off, the wake is as it was.
+  const bool usb = onUsbPower(HalPowerManager::readBatteryStatus());
+  if (!chargingShown() && !(usb && chargingArmedMagic == CHARGING_MAGIC)) {
+    if (timer) timerWakeMaintenance();
+    return;
+  }
+  const bool due = timer && rewriteDue();  // before cover_clock::begin() moves on
+  if (bringUpForRewrite()) {
+    const bool wasShown = chargingShown();
+    chargingShownMagic = 0;
+    if (showCharging()) {
+      // Shown; redrawn on each wake while on USB power.
+    } else if (wasShown) {
+      // The layout back: with no frame yet (no book since power-on), white.
+      if (!rewriteLast()) {
+        coverDisplay.clear();
+        cover_clock::drawNow();
+      }
+      LOG_INF("LCD", "Charging screen taken down");
+    } else if (due && rewriteLast()) {
+      LOG_INF("LCD", "Hourly cover rewrite");
+    }
+  }
+  Storage.prepareForDeepSleep();
 }
 
 void timerWakeMaintenance() {

@@ -25,6 +25,12 @@ bool buildHighlightFrame(std::string& outPath);
 // the file is missing or empty. Needs no open book.
 bool buildIfFoundFrame(std::string& outPath);
 
+// dip-q1f.15: the charging screen's words, drawn in the reader's language
+// into a sheet at CHARGING_LABELS_PATH (charging_page's label bands), for the
+// charger's wakes to draw the screen from without the renderer.
+constexpr char CHARGING_LABELS_PATH[] = "/.crosspoint/cover_charging.bin";
+bool buildChargingLabels();
+
 // Keeps `text` (a highlight's text) for `bookPath`; empty text removes the
 // saved one. Book and highlight text are untrusted: tidied and capped.
 void saveHighlight(const std::string& bookPath, const std::string& text);

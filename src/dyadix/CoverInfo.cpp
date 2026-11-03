@@ -12,6 +12,7 @@
 #include <new>
 #include <vector>
 
+#include "ChargingPage.h"
 #include "CoverHighlight.h"
 #include "CoverPage.h"
 #include "CrossPointState.h"
@@ -69,9 +70,9 @@ const RecentBook* openBook() {
   return nullptr;
 }
 
-// Draws a page with `draw` into the frame file at FRAME_PATH.
+// Draws a page with `draw` into the frame file at `path`.
 template <typename Draw>
-bool writeFrame(Draw draw, std::string& outPath) {
+bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH) {
   const int rowBytes = renderer.getDisplayWidthBytes();
   if (renderer.getDisplayHeight() < cover_page::STRIP_ROWS || renderer.getDisplayWidth() < cover_frame::HEIGHT) {
     return false;
@@ -98,7 +99,7 @@ bool writeFrame(Draw draw, std::string& outPath) {
   }
 
   // Written beside the frame and renamed over it, as cover_art does.
-  const std::string partPath = std::string(FRAME_PATH) + ".part";
+  const std::string partPath = std::string(path) + ".part";
   bool ok = false;
   {
     HalFile out;
@@ -112,15 +113,15 @@ bool writeFrame(Draw draw, std::string& outPath) {
     out.close();
   }
   if (ok) {
-    Storage.remove(FRAME_PATH);
-    ok = Storage.rename(partPath.c_str(), FRAME_PATH);
+    Storage.remove(path);
+    ok = Storage.rename(partPath.c_str(), path);
   }
   if (!ok) {
     Storage.remove(partPath.c_str());
     LOG_ERR("COV", "Cover text frame write failed");
     return false;
   }
-  outPath = FRAME_PATH;
+  outPath = path;
   return true;
 }
 
@@ -235,6 +236,24 @@ bool buildIfFoundFrame(std::string& outPath) {
     return writeFrame([&] { drawIfFound(nullptr, {tr(STR_IF_FOUND_MISSING)}); }, outPath);
   }
   return writeFrame([&] { drawIfFound(tr(STR_IF_FOUND_HEADING), details); }, outPath);
+}
+
+bool buildChargingLabels() {
+  using charging_page::Label;
+  const auto label = [](const Label which, const char* text, const int fontId, const EpdFontFamily::Style style) {
+    const int band = static_cast<int>(which) * charging_page::LABEL_ROWS;
+    drawLines(fontId, text, 1, style, band + (charging_page::LABEL_ROWS - renderer.getLineHeight(fontId)) / 2);
+  };
+  std::string path;
+  return writeFrame(
+      [&] {
+        renderer.clearScreen();  // the strip only
+        label(Label::CHARGING, tr(STR_CHARGING), NOTOSANS_18_FONT_ID, EpdFontFamily::BOLD);
+        label(Label::CHARGED, tr(STR_CHARGED), NOTOSANS_18_FONT_ID, EpdFontFamily::BOLD);
+        label(Label::NOT_CHARGING, tr(STR_NOT_CHARGING), NOTOSANS_18_FONT_ID, EpdFontFamily::BOLD);
+        label(Label::TO_FULL, tr(STR_TO_FULL), NOTOSANS_14_FONT_ID, EpdFontFamily::REGULAR);
+      },
+      path, CHARGING_LABELS_PATH);
 }
 
 bool buildFrame(std::string& outPath) {
