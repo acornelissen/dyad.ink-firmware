@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <Print.h>
 
+#include "CrossPointSettings.h"
 #include "DualPanel.h"
 #include "MappedInputManager.h"
 #include "NoteText.h"
@@ -58,7 +59,12 @@ const std::string& NotesPanelActivity::noteText(const size_t index) {
 void NotesPanelActivity::loop() {
   // Something else drew on panel A (the quick panel, opened over the notes and
   // closed): back to the spread, which the reader redraws whole.
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
+  // The footnote button that opened the notes closes them, as it returns
+  // from a followed link in the reader.
+  const bool footnoteButton = mappedInput.homeButtonAction() == HomeButtonAction::Footnotes ||
+                              (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::FOOTNOTES &&
+                               mappedInput.wasReleased(MappedInputManager::Button::Power));
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) || footnoteButton ||
       dual_panel::refreshCount(dual_panel::PANEL_A) != panelARefreshes) {
     ActivityResult result;
     result.isCancelled = true;
