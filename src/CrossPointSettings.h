@@ -284,6 +284,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_LAYOUT_BOOK_INFO = 4,
     COVER_LAYOUT_HIGHLIGHT = 5,  // dip-q1f.11
     COVER_LAYOUT_IF_FOUND = 6,   // dip-q1f.14
+    COVER_LAYOUT_LAST_LINE = 7,  // dip-q1f.9
     COVER_LAYOUT_COUNT
   };
   uint8_t coverLayout = COVER_LAYOUT_COVER_CLOCK;

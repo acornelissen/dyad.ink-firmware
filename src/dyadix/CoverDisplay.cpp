@@ -105,6 +105,9 @@ std::string layoutFrame() {
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND) {
     return cover_info::buildIfFoundFrame(frame) ? frame : std::string();
   }
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
+    return cover_info::buildLastLineFrame(frame) ? frame : std::string();
+  }
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
     return frame;
   }
@@ -123,7 +126,8 @@ bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYO
 bool textPage() {
   return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO ||
          SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT ||
-         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND;
+         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND ||
+         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE;
 }
 
 void showLayoutFrame(const std::string& path) {
@@ -346,6 +350,8 @@ void loop() {
   if (first && clockPage()) lastRewriteTick = cover_clock::ticks();
   // dip-q1f.11: a highlight is kept on the card only while its layout shows.
   if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) cover_info::saveHighlight("", "");
+  // dip-q1f.9: the last line read is kept only while its layout shows.
+  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) cover_info::saveLastLine("", "");
   if (!coverDisplay.ready() || (first && !takeDown)) return;
   if (!first) cover_clock::begin();
   showLayout();
@@ -353,7 +359,8 @@ void loop() {
 
 void beforeSleep() {
   // The progress only changes while awake; the band and Book info show it,
-  // and the reader picks a new highlight as it closes.
+  // and the reader picks a new highlight as it closes, and keeps its place,
+  // which Last line read shows.
   cover_clock::refreshProgress();
   if (!coverDisplay.ready()) return;
   // dip-q1f.15: the charging screen's words, in case USB power comes while asleep.

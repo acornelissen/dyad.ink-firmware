@@ -34,6 +34,15 @@ bool buildChargingLabels();
 // Keeps `text` (a highlight's text) for `bookPath`; empty text removes the
 // saved one. Book and highlight text are untrusted: tidied and capped.
 void saveHighlight(const std::string& bookPath, const std::string& text);
+// dip-q1f.9 Last line read: the last sentence read before the reader's place,
+// under the book's title, as the cover display's frame. Falls back to Book
+// info when no line was saved for the open book (a chapter's first page).
+bool buildLastLineFrame(std::string& outPath);
+
+// Keeps the line for `bookPath` (the reader saves it each time it closes, the
+// way to sleep included); an empty line removes it. Book text is untrusted:
+// the line is capped.
+void saveLastLine(const std::string& bookPath, const std::string& line);
 
 }  // namespace cover_info
 

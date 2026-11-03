@@ -244,7 +244,12 @@ class EpubReaderActivity final : public ReaderActivity {
   uint8_t spreadPanelsToRefresh(bool forced, bool imagesDrawn) const;
   // Notes what a staggered spread render left on the panels it refreshed.
   void recordSpreadShown(uint8_t panels);
-  bool spreadRightHasImages = false;                 // the last renderSpreadRightPage() page
+  bool spreadRightHasImages = false;  // the last renderSpreadRightPage() page
+  // dip-q1f.9: keeps the last sentence before the reading place for the cover.
+  void saveLastLineForCover() const;
+  std::string lastLineHere() const;
+  // The line for the place, taken when the section was released for a child screen.
+  std::optional<std::string> lastLineReleased;
   std::optional<uint32_t> spreadRightVisibleOffset;  // its text offset, for progress and bookmarks
   std::vector<FootnoteEntry> spreadRightFootnotes;   // the notes it cites (dip-q1f.3)
   // dip-q1f.3: the notes on both visible pages, on panel B beside the page.

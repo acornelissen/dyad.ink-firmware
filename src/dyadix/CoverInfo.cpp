@@ -17,6 +17,7 @@
 #include "CoverPage.h"
 #include "CrossPointState.h"
 #include "IfFound.h"
+#include "LastLine.h"
 #include "RecentBooksStore.h"
 #include "activities/RenderLock.h"
 #include "clock_band.h"
@@ -256,6 +257,55 @@ bool buildChargingLabels() {
       path, CHARGING_LABELS_PATH);
 }
 
+namespace {
+// The saved line: the book's path, a newline, then the line.
+constexpr char LAST_LINE_PATH[] = "/.crosspoint/last_line.txt";
+constexpr size_t LAST_LINE_FILE_MAX = 512 + last_line::MAX_BYTES + 8;
+
+std::string loadLastLine(const std::string& bookPath) {
+  HalFile in;
+  if (!Storage.openFileForRead("COV", LAST_LINE_PATH, in)) return std::string();
+  const size_t size = std::min<size_t>(in.size(), LAST_LINE_FILE_MAX);
+  std::string data(size, '\0');
+  const int got = in.read(reinterpret_cast<uint8_t*>(&data[0]), size);
+  if (got <= 0) return std::string();
+  data.resize(static_cast<size_t>(got));
+  const size_t nl = data.find('\n');
+  if (nl == std::string::npos || data.compare(0, nl, bookPath) != 0) return std::string();
+  return data.substr(nl + 1, last_line::MAX_BYTES);
+}
+
+void drawLastLine(const std::string& title, const std::string& line) {
+  renderer.clearScreen();  // the strip only
+  const int top = drawLines(NOTOSANS_14_FONT_ID, title, 2, EpdFontFamily::BOLD, 40) + 28;
+  const int bottom = TEXT_BOTTOM - 24;
+  // The larger face when the whole line fits in it; otherwise the smaller, and
+  // a line too long even for that drops words from its front, behind one
+  // ellipsis, so its end is kept, as the sentence itself does.
+  constexpr int UNLIMITED = 64;
+  const auto lineCount = [&](const int font) {
+    return [font](const std::string& text) {
+      return renderer.wrappedText(font, text.c_str(), TEXT_WIDTH, UNLIMITED).size();
+    };
+  };
+  int fontId = NOTOSANS_18_FONT_ID;
+  int lineHeight = renderer.getLineHeight(fontId);
+  if (lineCount(fontId)(line) * lineHeight > static_cast<size_t>(bottom - top)) {
+    fontId = NOTOSANS_14_FONT_ID;
+    lineHeight = renderer.getLineHeight(fontId);
+  }
+  const size_t fits = static_cast<size_t>(std::max(1, (bottom - top) / lineHeight));
+  const std::string shown = last_line::fitTail(line, fits, lineCount(fontId));
+  const auto lines = renderer.wrappedText(fontId, shown.c_str(), TEXT_WIDTH, static_cast<int>(fits));
+  // Centred in the space left, left-aligned like the page it came from.
+  int y = top + std::max(0, (bottom - top - static_cast<int>(lines.size()) * lineHeight) / 2);
+  for (const auto& text : lines) {
+    renderer.drawText(fontId, MARGIN, y, text.c_str());
+    y += lineHeight;
+  }
+}
+}  // namespace
+
 bool buildFrame(std::string& outPath) {
   const RecentBook* book = openBook();
   if (!book) return false;
@@ -293,6 +343,38 @@ void saveHighlight(const std::string& bookPath, const std::string& text) {
   if (!ok || !Storage.rename(partPath.c_str(), HIGHLIGHT_PATH)) {
     Storage.remove(partPath.c_str());
     LOG_ERR("COV", "Cover highlight write failed");
+  }
+}
+
+bool buildLastLineFrame(std::string& outPath) {
+  const RecentBook* book = openBook();
+  if (!book) return false;
+  const std::string line = loadLastLine(book->path);
+  if (line.empty()) return buildFrame(outPath);
+  return writeFrame([&] { drawLastLine(book->title, line); }, outPath);
+}
+
+void saveLastLine(const std::string& bookPath, const std::string& line) {
+  if (line.empty() || bookPath.empty() || bookPath.find('\n') != std::string::npos) {
+    Storage.remove(LAST_LINE_PATH);
+    return;
+  }
+  // Written beside the file and renamed over it: a failed write leaves no
+  // line rather than an older one.
+  const std::string partPath = std::string(LAST_LINE_PATH) + ".part";
+  const std::string data = bookPath + "\n" + line.substr(0, last_line::MAX_BYTES);
+  bool ok = false;
+  {
+    HalFile out;
+    if (Storage.openFileForWrite("COV", partPath, out)) {
+      ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
+      out.close();
+    }
+  }
+  Storage.remove(LAST_LINE_PATH);
+  if (!ok || !Storage.rename(partPath.c_str(), LAST_LINE_PATH)) {
+    Storage.remove(partPath.c_str());
+    LOG_ERR("COV", "Last line write failed");
   }
 }
 

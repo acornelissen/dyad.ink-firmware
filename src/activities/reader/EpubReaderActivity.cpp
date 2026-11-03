@@ -65,6 +65,7 @@
 #include "dyadix/CoverHighlight.h"
 #include "dyadix/CoverInfo.h"
 #include "dyadix/DualPanel.h"
+#include "dyadix/LastLine.h"
 #include "dyadix/NoteText.h"
 #include "dyadix/NotesPanelActivity.h"
 #include "dyadix/PaceStore.h"
@@ -665,6 +666,7 @@ void EpubReaderActivity::onExit() {
   if (SETTINGS.statusBarTimeLeft) pace_store::save(paceTracker.pace());
   if (SETTINGS.coverShowGoal) pace_store::saveLog(readingLog);
   saveCoverHighlight();
+  saveLastLineForCover();
 #endif
   ReaderActivity::onExit();
 }
@@ -714,6 +716,50 @@ void EpubReaderActivity::saveCoverHighlight() const {
     }
   }
   cover_info::saveHighlight(APP_STATE.openEpubPath, text);
+}
+
+std::string EpubReaderActivity::lastLineHere() const {
+  // dip-q1f.9: the last sentence on the page before the reading position,
+  // one the reader has read. The words are joined by their places in the
+  // source, so a word split at an italic stays whole.
+  if (!section || section->currentPage <= 0) return std::string();
+  const auto page = section->loadPage(section->currentPage - 1);
+  if (!page) return std::string();
+  std::vector<last_line::Word> words;
+  for (const auto& element : page->elements) {
+    if (element->getTag() != TAG_PageLine) continue;
+    const TextBlock* block = static_cast<const PageLine&>(*element).getBlock();
+    if (!block) continue;
+    const uint16_t count = block->wordCount();
+    for (uint16_t i = 0; i < count; ++i) {
+      const auto source = block->wordSourceRange(i);
+      words.push_back({std::string(block->wordText(i), block->wordTextLen(i)), block->wordHasDiscretionaryHyphen(i),
+                       i + 1 == count, block->wordStartsParagraph(i), source.start, source.end});
+    }
+  }
+  const bool startsParagraph = !words.empty() && words.front().startsParagraph;
+  return last_line::lastSentence(last_line::joinWords(words), last_line::MAX_CHARS, startsParagraph);
+}
+
+void EpubReaderActivity::saveLastLineForCover() const {
+  // dip-q1f.9: kept on the card only while the Last line read layout is
+  // chosen, saved each time the reader closes, the way to sleep included.
+  // ActivityManager holds the render lock around onExit. With the section
+  // released for a child screen (the chapter list, Text settings), the line
+  // taken as it was released stands for the place.
+  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
+    cover_info::saveLastLine(APP_STATE.openEpubPath, std::string());
+    return;
+  }
+  if (section) {
+    cover_info::saveLastLine(APP_STATE.openEpubPath, lastLineHere());
+  } else if (lastLineReleased) {
+    cover_info::saveLastLine(APP_STATE.openEpubPath, *lastLineReleased);
+  } else {
+    // No line for this place (a section that failed to build): none rather
+    // than an older one, so the cover shows Book info.
+    cover_info::saveLastLine(APP_STATE.openEpubPath, std::string());
+  }
 }
 #endif
 
@@ -1558,6 +1604,10 @@ bool EpubReaderActivity::launchKOReaderSync() {
   {
     if (section) {
       nextPageNumber = section->currentPage;
+#if FREEINK_DEVICE_DYADIX
+      // dip-q1f.9: the cover's line for this place, while the page can be read.
+      if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) lastLineReleased = lastLineHere();
+#endif
     }
     discardOverlayPage();
     ImageBlock::releaseRenderCache();
@@ -1921,6 +1971,9 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
     ++sectionSerial;
+#if FREEINK_DEVICE_DYADIX
+    lastLineReleased.reset();  // a section again: the line is read from it
+#endif
 #if FREEINK_DEVICE_DYADIX
     paceRestartPending = true;  // dip-q1f.10: laying it out is not reading
 #endif
@@ -2381,6 +2434,11 @@ bool EpubReaderActivity::saveProgress(int spineIndex, int currentPage, int pageC
 }
 
 void EpubReaderActivity::rememberCurrentContentOffset() {
+#if FREEINK_DEVICE_DYADIX
+  // dip-q1f.9: the section is about to be released for a child screen; the
+  // cover's line for this place is taken while the page can still be read.
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) lastLineReleased = lastLineHere();
+#endif
   cachedVisibleTextOffset.reset();
   if (section && section->currentPage >= 0 && section->currentPage < section->pageCount) {
     cachedVisibleTextOffset = section->getVisibleTextOffsetForPage(static_cast<uint16_t>(section->currentPage));
