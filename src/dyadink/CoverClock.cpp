@@ -36,6 +36,7 @@ namespace cover_clock {
 namespace {
 constexpr gpio_num_t RTC_INT = GPIO_NUM_8;
 constexpr gpio_num_t LCD_PINS[] = {GPIO_NUM_9, GPIO_NUM_10, GPIO_NUM_11};  // SCLK, MOSI, SCS
+constexpr gpio_num_t LCD_SCS = GPIO_NUM_11;                                // active high
 // dip-7cg.34: the ULP keeps running through software resets (an update, a
 // panic, the watchdog), so "started" names the program that was loaded: an
 // FNV-1a hash of its binary. A new image with another ULP program reloads it,
@@ -221,6 +222,22 @@ void panelSelectHold(const bool hold) {
   }
 }
 
+// dip-7cg.40, spec DSP-09: the cover display's inputs never float. With no
+// ULP to drive them through deep sleep they are held low; a held pin is
+// frozen, so never while the ULP runs. SCLK and MOSI are the panels' too, so
+// takeBus releases the hold before any SPI.
+void lcdPinsHold(const bool hold) {
+  for (const gpio_num_t pin : LCD_PINS) {
+    if (hold) {
+      gpio_set_direction(pin, GPIO_MODE_OUTPUT);
+      gpio_set_level(pin, 0);
+      gpio_hold_en(pin);
+    } else {
+      gpio_hold_dis(pin);
+    }
+  }
+}
+
 // Clock (large): display row `row` of the page.
 void largeRow(const int8_t glyphs[5], const int row, uint8_t* out) {
   if (row >= CLOCK_LARGE_HOURS_ROW && row < CLOCK_LARGE_HOURS_ROW + CLOCK_LARGE_DIGIT_ROWS) {
@@ -285,7 +302,12 @@ void takeBus() {
   // the large clock's hours and minutes a few times that.
   const unsigned long start = millis();
   while (ulp_drawing != 0 && millis() - start < 500) delay(1);
+  lcdPinsHold(false);
   for (const gpio_num_t pin : LCD_PINS) rtc_gpio_deinit(pin);  // back to the digital matrix for SPI
+  // dip-7cg.39: SCS low (deselected) only now that the ULP has let go of it.
+  // BoardConfig::holdPowerRails runs before this and leaves it alone.
+  gpio_set_direction(LCD_SCS, GPIO_MODE_OUTPUT);
+  gpio_set_level(LCD_SCS, 0);
   panelSelectHold(false);
 }
 
@@ -358,7 +380,11 @@ void handBack() {
   // rewrite its frame (FW-19; the charger may ask for a sooner wake after this).
   coverDisplay.prepareForDeepSleep();
   esp_sleep_enable_timer_wakeup(60ULL * 60 * 1000 * 1000);
-  if (!running) return;
+  panelSelectHold(true);  // the panels ignore any traffic on SCLK and MOSI
+  if (!running) {
+    lcdPinsHold(true);
+    return;
+  }
   // The side items stay as they are until the next wake (hourly at least, FW-19).
   if (sidesComposed) {
     copySides(reinterpret_cast<volatile uint32_t*>(&ulp_side_left), sideLeft);
@@ -370,7 +396,6 @@ void handBack() {
     SharedMinute ulp;
     if (!ulp_minute::store(anchor, ulp)) LOG_ERR("CLK", "ULP minute not synced");
   }
-  panelSelectHold(true);  // the panels ignore the ULP's traffic on SCLK and MOSI
   ulp_main_owns_bus = 0;
 }
 

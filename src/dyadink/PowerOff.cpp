@@ -64,13 +64,15 @@ void shutdown(const bool panelsAwake) {
   // refused shutdown mode. The cover display is off and its CLKOUT stopped, so
   // nothing may draw on it: no ULP, and no hand-back to one (dip-7cg.37).
   cover_clock::stop();
-  powerManager.setBeforeDeepSleep(nullptr);
+  // With the ULP stopped, the hand-back holds the display's inputs low and
+  // arms the hourly wake, which checks the battery and tries again.
+  powerManager.setBeforeDeepSleep(cover_clock::handBack);
   const auto status = powerManager.readBatteryStatus();
   if (status.externalPowerKnown && status.externalPower) {
     LOG_INF("PWR", "Charger connected while switching off: restarting");
     esp_restart();  // a normal boot on the charger sets the cover display up afresh
   }
-  // A lid, key or charger wake checks the battery first and tries again.
+  // So does a lid, key or charger wake.
   powerManager.startDeepSleep(gpio);
 }
 
