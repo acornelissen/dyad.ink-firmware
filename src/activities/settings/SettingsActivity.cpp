@@ -122,7 +122,8 @@ void SettingsActivity::rebuildSettings() {
   if (BoardConfig::hasHomeKey()) {
     addAction(SettingsSection::Controls, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
   }
-  if (!BoardConfig::hasTouch()) {
+  // Diptynch: each key keeps its place's role (dip-q1f.17).
+  if (!BoardConfig::hasTouch() && !BoardConfig::isDiptynch()) {
     addAction(SettingsSection::Controls, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
   }
 
