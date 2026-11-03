@@ -47,6 +47,10 @@ void handBack();
 // Re-reads the open book's progress for the band and strip (SD card needed).
 void refreshProgress();
 
+// Halts the ULP and its minute wake; the next begin() loads it afresh. For a
+// cover display that has been switched off, which nothing may draw on.
+void stop();
+
 // Whether the ULP clock has been running since an earlier boot (no I2C needed).
 bool ulpStarted();
 

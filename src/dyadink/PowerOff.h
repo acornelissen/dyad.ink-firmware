@@ -11,8 +11,9 @@ namespace dyadink_power {
 // shutting down when it is empty.
 void loop();
 
-// On a timer wake, before sleeping again: shuts down if the battery is empty.
-void checkOnTimerWake();
+// Every wake, before anything is brought up (dip-7cg.37): shuts down if the
+// battery is empty, without lighting the panels.
+void checkAtWake();
 
 // Switches off: a message on panel A (when the panels are awake), both panels
 // into deep sleep, the cover display's power-off sequence, CLKOUT low, then

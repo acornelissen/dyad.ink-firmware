@@ -276,13 +276,9 @@ void drawMinute(const uint16_t minuteOfDay, const bool full) {
 
 void takeBus() {
   running = ulpStarted();
-  if (!running && esp_reset_reason() != ESP_RST_POWERON) {
-    // Possibly another build's program, still woken by the minute pulse: stop
-    // it before anything here writes its memory. begin() loads this build's.
-    ulp_riscv_halt();
-    CLEAR_PERI_REG_MASK(RTC_CNTL_ULP_CP_TIMER_REG, RTC_CNTL_ULP_CP_GPIO_WAKEUP_ENA);
-    startedMagic = 0;
-  }
+  // Possibly another build's program, still woken by the minute pulse: stop
+  // it before anything here writes its memory. begin() loads this build's.
+  if (!running && esp_reset_reason() != ESP_RST_POWERON) stop();
   ulp_main_owns_bus = 1;
   // ulp_drawing is set before the ULP checks main_owns_bus, so once it reads 0
   // here the ULP will leave the pins alone. A band takes tens of milliseconds,
@@ -328,6 +324,13 @@ bool begin() {
   ulp_clock_mode = clockMode();
   drawNow();
   return true;
+}
+
+void stop() {
+  ulp_riscv_halt();
+  CLEAR_PERI_REG_MASK(RTC_CNTL_ULP_CP_TIMER_REG, RTC_CNTL_ULP_CP_GPIO_WAKEUP_ENA);  // halt leaves the pulse armed
+  startedMagic = 0;
+  running = false;
 }
 
 bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == ulpIdentity(); }

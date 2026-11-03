@@ -11,10 +11,12 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <SPI.h>
+#include <esp_system.h>
 
 #include <optional>
 
 #include "BatteryPolicy.h"
+#include "CoverClock.h"
 #include "CoverDisplay.h"
 #include "DualPanel.h"
 #include "activities/RenderLock.h"
@@ -57,7 +59,18 @@ void shutdown(const bool panelsAwake) {
   delayMicroseconds(50);           // T6: >= 30 us before 5 V goes
   Storage.prepareForDeepSleep();
   if (!powerManager.enterShipMode()) LOG_ERR("PWR", "Charger did not enter shutdown mode");
-  delay(1000);  // SYS drops here; still running means a charger is connected
+  delay(1000);  // SYS drops here
+  // Still running: a charger came in (SYS stays up on VIN), or the charger
+  // refused shutdown mode. The cover display is off and its CLKOUT stopped, so
+  // nothing may draw on it: no ULP, and no hand-back to one (dip-7cg.37).
+  cover_clock::stop();
+  powerManager.setBeforeDeepSleep(nullptr);
+  const auto status = powerManager.readBatteryStatus();
+  if (status.externalPowerKnown && status.externalPower) {
+    LOG_INF("PWR", "Charger connected while switching off: restarting");
+    esp_restart();  // a normal boot on the charger sets the cover display up afresh
+  }
+  // A lid, key or charger wake checks the battery first and tries again.
   powerManager.startDeepSleep(gpio);
 }
 
@@ -75,17 +88,25 @@ void loop() {
     case battery_policy::Action::Shutdown:
       shutdown(true);
       break;
+    case battery_policy::Action::Unknown: {
+      LOG_ERR("PWR", "Battery gauge unreadable");
+      RenderLock lock;
+      GUI.drawPopup(renderer, tr(STR_BATTERY_UNKNOWN));
+      break;
+    }
     case battery_policy::Action::None:
       break;
   }
 }
 
-void checkOnTimerWake() {
-  // Two readings in a row, as awake, half a second apart.
+void checkAtWake() {
+  // Two readings in a row, as awake, but a second apart at idle load. A healthy
+  // or unreadable gauge costs one read and no wait.
   battery_policy::State s;
-  s.warned = true;
+  s.warned = true;  // the warnings are the awake loop's
   battery_policy::assess(s, read());
-  delay(500);
+  if (s.lowReadings == 0) return;
+  delay(1000);
   if (battery_policy::assess(s, read()) == battery_policy::Action::Shutdown) shutdown(false);
 }
 

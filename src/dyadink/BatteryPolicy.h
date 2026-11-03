@@ -25,9 +25,12 @@ struct Reading {
 struct State {
   bool warned = false;
   uint8_t lowReadings = 0;
+  bool unknownSaid = false;  // the unreadable gauge, said once until it reads again
 };
 
-enum class Action : uint8_t { None, Warn, Shutdown };
+// Unknown: the gauge gave neither value (dip-7cg.37). Never a shutdown, since
+// one I2C glitch would switch off a working reader; BUVLO still protects the cell.
+enum class Action : uint8_t { None, Warn, Shutdown, Unknown };
 
 inline Action assess(State& state, const Reading& r) {
   if (r.percentKnown && r.percent > REARM_PERCENT) state.warned = false;
@@ -35,6 +38,13 @@ inline Action assess(State& state, const Reading& r) {
     state.lowReadings = 0;
     return Action::None;
   }
+  if (!r.percentKnown && !r.millivoltsKnown) {
+    state.lowReadings = 0;
+    if (state.unknownSaid) return Action::None;
+    state.unknownSaid = true;
+    return Action::Unknown;
+  }
+  state.unknownSaid = false;
   const bool empty =
       (r.percentKnown && r.percent <= SHUTDOWN_PERCENT) || (r.millivoltsKnown && r.millivolts < SHUTDOWN_MILLIVOLTS);
   state.lowReadings = empty ? static_cast<uint8_t>(state.lowReadings + 1) : 0;

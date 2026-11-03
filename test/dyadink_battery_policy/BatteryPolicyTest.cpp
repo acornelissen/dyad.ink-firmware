@@ -60,8 +60,31 @@ TEST(BatteryPolicy, NeverShutsDownOnUsb) {
   for (int i = 0; i < 5; ++i) EXPECT_NE(battery_policy::assess(s, usb(1, 3200)), Action::Shutdown);
 }
 
-TEST(BatteryPolicy, UnknownReadingsDoNothing) {
+// dip-7cg.37 (Albert, 2026-11-03): an unreadable gauge never shuts the board
+// down, since one I2C glitch would switch off a working reader, but says so
+// once; BUVLO still protects the cell.
+TEST(BatteryPolicy, AnUnreadableGaugeSaysSoOnceAndNeverShutsDown) {
   battery_policy::State s;
   const Reading none{false, 0, false, 0, false};
+  EXPECT_EQ(battery_policy::assess(s, none), Action::Unknown);
   for (int i = 0; i < 3; ++i) EXPECT_EQ(battery_policy::assess(s, none), Action::None);
+}
+
+TEST(BatteryPolicy, AGaugeLostAgainAfterReadingSaysSoAgain) {
+  battery_policy::State s;
+  const Reading none{false, 0, false, 0, false};
+  EXPECT_EQ(battery_policy::assess(s, none), Action::Unknown);
+  EXPECT_EQ(battery_policy::assess(s, battery(80)), Action::None);
+  EXPECT_EQ(battery_policy::assess(s, none), Action::Unknown);
+}
+
+TEST(BatteryPolicy, OneKnownValueIsEnough) {
+  battery_policy::State s;
+  EXPECT_EQ(battery_policy::assess(s, {false, 0, true, 3800, false}), Action::None);
+  EXPECT_EQ(battery_policy::assess(s, {true, 80, false, 0, false}), Action::None);
+}
+
+TEST(BatteryPolicy, NothingToSayOnUsb) {
+  battery_policy::State s;
+  EXPECT_EQ(battery_policy::assess(s, {false, 0, false, 0, true}), Action::None);
 }

@@ -636,6 +636,10 @@ void setup() {
   gpio.begin();
   powerManager.begin();
   halLid.begin();
+#if FREEINK_DEVICE_DYADINK
+  // FW-09: a flat cell switches off before the panels and frontlight come up.
+  dyadink_power::checkAtWake();
+#endif
 
   // Board TX-power ceiling. It can only be set once WiFi has started, so it is
   // applied on every STA/AP start rather than at each place that brings WiFi up.
@@ -657,7 +661,6 @@ void setup() {
     cover_clock::noteChargerWake();  // dip-q1f.13: time on the cable is not drain
     const bool timerWake = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
     cover_display::chargerWakeMaintenance(timerWake);
-    if (timerWake) dyadink_power::checkOnTimerWake();
 #endif
     LOG_DBG("MAIN", "Charger wake, sleeping again");
     powerManager.startDeepSleep(gpio);
