@@ -41,11 +41,24 @@ class Finder {
   bool feed(const char* data, size_t size);
   std::string text(size_t maxChars = MAX_CHARS) const;
   size_t bufferedBytes() const { return buffer.size(); }
+  size_t parses() const { return parseCount; }  // window parses so far
+
+  // dip-7cg.43: before the note turns up, the window is parsed only for an id
+  // or name that could be the anchor, and at most once per PARSE_EVERY bytes
+  // fed, so a hostile chapter cannot make each chunk re-parse all of it.
+  static constexpr size_t PARSE_EVERY = WINDOW / 2;
 
  private:
+  void parse();
+
   std::string anchor;
   std::string buffer;
   size_t scanned = 0;
+  size_t searchFrom = 0;     // where the next look for the anchor starts
+  size_t lastCandidate = 0;  // the latest id or name that could be the anchor
+  bool candidate = false;    // one is in the window, not yet parsed for
+  size_t sinceParse = 0;
+  size_t parseCount = 0;
   bool found = false;  // the element the anchor names is in the buffer
   bool done = false;
 };

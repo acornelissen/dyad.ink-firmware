@@ -194,3 +194,31 @@ TEST(NoteText, ACutNoteEndsOnAWholeCharacter) {
   const auto before = static_cast<unsigned char>(text[text.size() - 4]);
   EXPECT_FALSE(before == 0xC3) << "a lead byte left before the ellipsis";
 }
+
+// dip-7cg.43: before the note turns up, only an id or name that could be the
+// anchor is worth parsing the window for. A short anchor in the prose or a
+// class in every chunk used to re-parse all 16 KB of it each time.
+TEST(NoteText, DecoysInEveryChunkAreNotReparsed) {
+  note_text::Finder finder("a");
+  std::string chunk;
+  while (chunk.size() < 1024) chunk += "<p class=\"a\" title=a>a cat sat at a cafe, a ha.</p>";
+  for (int i = 0; i < 2048 && finder.feed(chunk.data(), chunk.size()); ++i) {
+  }
+  EXPECT_EQ(finder.text(), "");
+  EXPECT_LE(finder.parses(), 2u);
+}
+
+TEST(NoteText, AnIdCutAcrossChunksIsStillFound) {
+  const std::string html = "<p>Before.</p><p ID = \"fn\">The note.</p><p>After.</p>";
+  for (size_t chunk = 1; chunk <= 16; ++chunk) EXPECT_EQ(streamed(html, "fn", chunk), "The note.") << chunk;
+}
+
+TEST(NoteText, ANameAttributeIsACandidateToo) { EXPECT_EQ(streamed("<p><a name='n2'></a>Two.</p>", "n2", 4), "Two."); }
+
+TEST(NoteText, DeepNestingIsBounded) {
+  // Untrusted HTML: thousands of unclosed inline tags before the note.
+  std::string html;
+  for (int i = 0; i < 5000; ++i) html += "<b>";
+  html += "<p id=\"deep\">Deep note.</p>";
+  EXPECT_EQ(note_text::text(html, "deep"), "Deep note.");
+}

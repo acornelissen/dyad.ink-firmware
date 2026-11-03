@@ -108,6 +108,27 @@ bool parseTag(const std::string& html, const size_t pos, const std::string& anch
   return true;
 }
 
+// Whether the anchor at html[at] could be an id or name attribute's whole
+// value: `id` or `name` (any case), '=' with optional spaces and quote before
+// it, and a quote, space, '/' or '>' after. Text, classes and titles are not.
+bool idOrNameValueAt(const std::string& html, const size_t at, const std::string& anchor) {
+  const size_t after = at + anchor.size();
+  if (after < html.size()) {
+    const char c = html[after];
+    if (c != '"' && c != '\'' && c != '/' && c != '>' && !std::isspace(static_cast<unsigned char>(c))) return false;
+  }
+  size_t i = at;
+  if (i > 0 && (html[i - 1] == '"' || html[i - 1] == '\'')) --i;
+  while (i > 0 && std::isspace(static_cast<unsigned char>(html[i - 1]))) --i;
+  if (i == 0 || html[i - 1] != '=') return false;
+  --i;
+  while (i > 0 && std::isspace(static_cast<unsigned char>(html[i - 1]))) --i;
+  const size_t nameEnd = i;
+  while (i > 0 && nameChar(html[i - 1])) --i;
+  const std::string attr = lower(html.substr(i, nameEnd - i));
+  return attr == "id" || attr == "name";
+}
+
 struct Span {
   size_t start = std::string::npos;
   size_t end = std::string::npos;
@@ -122,7 +143,10 @@ Span locate(const std::string& html, const std::string& anchor) {
     std::string name;
     size_t start;
   };
-  std::vector<Open> open;  // elements open at this point, as far as the text shows
+  // Elements open at this point, as far as the text shows. Capped: thousands
+  // of unclosed tags in hostile HTML drop the outermost (dip-7cg.43).
+  constexpr size_t MAX_OPEN = 256;
+  std::vector<Open> open;
   std::string target;
   Tag tag;
   for (size_t pos = html.find('<'); pos != std::string::npos; pos = html.find('<', pos + 1)) {
@@ -152,6 +176,7 @@ Span locate(const std::string& html, const std::string& anchor) {
       const auto match = std::find_if(open.rbegin(), open.rend(), [&](const Open& o) { return o.name == tag.name; });
       if (match != open.rend()) open.erase(std::next(match).base(), open.end());
     } else if (!tag.selfClosing && !isVoid(tag.name)) {
+      if (open.size() == MAX_OPEN) open.erase(open.begin());
       open.push_back({tag.name, tag.start});
     }
   }
@@ -259,19 +284,43 @@ std::string text(const std::string& html, const std::string& anchor, const size_
 
 Finder::Finder(std::string anchor) : anchor(std::move(anchor)) {}
 
+void Finder::parse() {
+  ++parseCount;
+  sinceParse = 0;
+  found = locate(buffer, anchor).start != std::string::npos;
+  // A candidate whose tag has closed was not the note; one still open is
+  // parsed again later.
+  if (!found && buffer.find('>', lastCandidate) != std::string::npos) candidate = false;
+}
+
 bool Finder::feed(const char* data, const size_t size) {
   if (done || anchor.empty()) return false;
   buffer.append(data, size);
   scanned += size;
+  sinceParse += size;
   if (!found) {
     // Only an element whose id or name is the anchor counts: the same text in
-    // a class, a title or the prose is not the note. The window stays bounded
-    // until the element turns up.
-    if (buffer.find(anchor) != std::string::npos && std::memchr(data, '>', size) != nullptr) {
-      found = locate(buffer, anchor).start != std::string::npos;
+    // a class, a title or the prose is not the note. Each occurrence is looked
+    // at once, when its end is in.
+    size_t at = buffer.find(anchor, searchFrom);
+    for (; at != std::string::npos && at + anchor.size() < buffer.size(); at = buffer.find(anchor, at + 1)) {
+      if (idOrNameValueAt(buffer, at, anchor)) {
+        candidate = true;
+        lastCandidate = at;
+      }
+    }
+    searchFrom = at != std::string::npos ? at : buffer.size() + 1 - std::min(buffer.size() + 1, anchor.size());
+    if (candidate && (parseCount == 0 || sinceParse >= PARSE_EVERY) && std::memchr(data, '>', size) != nullptr) {
+      parse();
     }
     if (!found) {
-      if (buffer.size() > WINDOW) buffer.erase(0, buffer.size() - WINDOW);
+      // The window stays bounded until the element turns up.
+      if (buffer.size() > WINDOW) {
+        const size_t cut = buffer.size() - WINDOW;
+        buffer.erase(0, cut);
+        searchFrom = searchFrom > cut ? searchFrom - cut : 0;
+        lastCandidate = lastCandidate > cut ? lastCandidate - cut : 0;
+      }
       done = scanned >= MAX_SCAN;
       return !done;
     }
@@ -285,7 +334,8 @@ bool Finder::feed(const char* data, const size_t size) {
 }
 
 std::string Finder::text(const size_t maxChars) const {
-  if (!found) return std::string();
+  // A candidate still waiting for its parse gets one at the end.
+  if (!found && !(candidate && locate(buffer, anchor).start != std::string::npos)) return std::string();
   return note_text::text(buffer, anchor, maxChars);
 }
 
