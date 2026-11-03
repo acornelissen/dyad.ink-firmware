@@ -169,3 +169,28 @@ TEST(NoteText, UnclosedNoteStopsAtItsCapAndEndsInAnEllipsis) {
   EXPECT_EQ(text.substr(text.size() - 3), "\xE2\x80\xA6");
   EXPECT_EQ(text.find('<'), std::string::npos);
 }
+
+TEST(NoteText, ParagraphsInANoteAreKept) {
+  EXPECT_EQ(note_text::text("<aside id=\"n\"><p>First.</p><p>Second.</p></aside>", "n", 1200), "First.\n\nSecond.");
+}
+
+TEST(NoteText, ASelfClosingAnchorOpensItsParagraph) {
+  EXPECT_EQ(note_text::text("<p>Before.</p><p><a id=\"x\"/>The note.</p><p>After.</p>", "x", 1200), "The note.");
+}
+
+TEST(NoteText, ACutNoteEndsOnAWholeCharacter) {
+  // Tags that vanish as text fill the fragment, so it is cut at
+  // MAX_FRAGMENT bytes, inside a two-byte character.
+  const std::string open = "<aside id=\"n\">";
+  size_t fill = (note_text::MAX_FRAGMENT - open.size() - 501) / 7;
+  if ((note_text::MAX_FRAGMENT - open.size() - 7 * fill) % 2 == 0) --fill;
+  std::string html = open;
+  for (size_t i = 0; i < fill; ++i) html += "<b></b>";
+  for (int i = 0; i < 500; ++i) html += "\xC3\xA9";
+  html += "</aside>";
+  const std::string text = note_text::text(html, "n", 1200);
+  ASSERT_GE(text.size(), 3u);
+  EXPECT_EQ(text.substr(text.size() - 3), "\xE2\x80\xA6");
+  const auto before = static_cast<unsigned char>(text[text.size() - 4]);
+  EXPECT_FALSE(before == 0xC3) << "a lead byte left before the ellipsis";
+}

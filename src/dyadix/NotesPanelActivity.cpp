@@ -88,10 +88,9 @@ void NotesPanelActivity::render(RenderLock&&) {
   dual_panel::setHints(tr(STR_NOTE_GO_TO), current > 0 ? tr(STR_NOTE_PREVIOUS) : "",
                        current + 1 < notes.size() ? tr(STR_NOTE_NEXT) : "");
   const std::string heading = std::string(tr(STR_NOTE_HEADING)) + " " + notes[current].number;
-  std::string position;
-  if (notes.size() > 1) {
-    position = std::to_string(current + 1) + " " + tr(STR_NOTE_POSITION) + " " + std::to_string(notes.size());
-  }
+  // Which note of how many, a single note too.
+  const std::string position =
+      std::to_string(current + 1) + " " + tr(STR_NOTE_POSITION) + " " + std::to_string(notes.size());
   dual_panel::showNote(heading, position, noteText(current));
 }
 

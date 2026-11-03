@@ -299,7 +299,12 @@ void showNote(const std::string& heading, const std::string& position, const std
                      true, EpdFontFamily::BOLD);
   y += 56;
   const int lineHeight = rendererB.getLineHeight(UI_10_FONT_ID);
-  const int maxLines = (height - 40 - y) / lineHeight;
+  // MENU, on panel A, goes back; panel A keeps its page, so the way back is
+  // said here, at the foot of the note.
+  const int footY = height - 40 - lineHeight;
+  rendererB.drawText(UI_10_FONT_ID, SIDE, footY,
+                     rendererB.truncatedText(UI_10_FONT_ID, tr(STR_NOTE_CLOSE_HINT), textWidth).c_str());
+  const int maxLines = (footY - 16 - y) / lineHeight;
   const std::string body = text.empty() ? std::string(tr(STR_NOTE_NOT_FOUND)) : text;
   // Lay the note out first ("" is a half-line gap between paragraphs), so a
   // note that runs past the panel ends in an ellipsis wherever it is cut.

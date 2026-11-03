@@ -213,6 +213,14 @@ std::string noteHtml(const std::string& html, const std::string& anchor, bool& c
 }
 
 std::string withEllipsis(std::string s) {
+  // A cut can fall inside a character: drop its first bytes.
+  size_t lead = s.size();
+  while (lead > 0 && (static_cast<unsigned char>(s[lead - 1]) & 0xC0) == 0x80) --lead;
+  if (lead > 0) {
+    const auto first = static_cast<unsigned char>(s[lead - 1]);
+    const size_t need = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+    if (s.size() - (lead - 1) < need) s.resize(lead - 1);
+  }
   while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
   return s + "\xE2\x80\xA6";
 }
