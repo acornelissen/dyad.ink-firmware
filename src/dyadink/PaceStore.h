@@ -16,7 +16,8 @@ void save(const reading_pace::Pace& pace);
 
 // dip-q1f.12: the reading log (minutes today, the goal streak), or an empty
 // one when there is none or it does not check out; `unreadable`, when given,
-// is set when a file is there but does not check out, so it is not overwritten.
+// is set when a whole record is there but does not check out (another build's,
+// perhaps), so it is not overwritten. A short one is torn, and saved over.
 reading_log::Log loadLog(bool* unreadable = nullptr);
 void saveLog(const reading_log::Log& log);
 

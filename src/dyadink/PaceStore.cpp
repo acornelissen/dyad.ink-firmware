@@ -8,10 +8,32 @@
 
 #include <cstring>
 #include <ctime>
+#include <string>
 
 namespace pace_store {
 
 namespace {
+// dip-7cg.42: written beside the file and renamed over it, so a power loss or
+// a pulled card mid-write leaves the last file (or, between the remove and
+// the rename, none), never a torn one.
+bool writeRecord(const char* path, const void* record, const size_t size) {
+  const std::string part = std::string(path) + ".part";
+  bool ok = false;
+  {
+    HalFile out;
+    if (Storage.openFileForWrite("PACE", part, out)) {
+      ok = out.write(static_cast<const uint8_t*>(record), size) == size;
+      ok = out.close() && ok;
+    }
+  }
+  if (ok) {
+    Storage.remove(path);
+    ok = Storage.rename(part.c_str(), path);
+  }
+  if (!ok) Storage.remove(part.c_str());
+  return ok;
+}
+
 constexpr char PATH[] = "/.crosspoint/pace.bin";
 constexpr uint32_t MAGIC = 0x50414345;  // "PACE"
 
@@ -35,11 +57,7 @@ reading_pace::Pace load() {
 void save(const reading_pace::Pace& pace) {
   if (!reading_pace::valid(pace)) return;
   const Record record{MAGIC, pace.msPerPage, pace.samples, 0};
-  HalFile out;
-  if (!Storage.openFileForWrite("PACE", PATH, out)) return;
-  if (out.write(reinterpret_cast<const uint8_t*>(&record), sizeof(record)) != sizeof(record)) {
-    LOG_ERR("PACE", "Reading pace write failed");
-  }
+  if (!writeRecord(PATH, &record, sizeof(record))) LOG_ERR("PACE", "Reading pace write failed");
 }
 
 namespace {
@@ -60,9 +78,12 @@ reading_log::Log loadLog(bool* unreadable) {
   if (unreadable) *unreadable = false;
   HalFile in;
   if (!Storage.openFileForRead("PACE", LOG_PATH, in)) return {};
-  if (unreadable) *unreadable = true;  // until it checks out
   LogRecord record{};
-  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) || record.magic != LOG_MAGIC) return {};
+  // Short: torn by a write from before dip-7cg.42, and saved over. A whole
+  // record that does not check out may be another build's, and is kept.
+  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record))) return {};
+  if (unreadable) *unreadable = true;  // until it checks out
+  if (record.magic != LOG_MAGIC) return {};
   reading_log::Log log;
   log.day = record.day;
   log.msToday = record.msToday;
@@ -76,11 +97,7 @@ reading_log::Log loadLog(bool* unreadable) {
 void saveLog(const reading_log::Log& log) {
   if (!reading_log::valid(log)) return;
   const LogRecord record{LOG_MAGIC, log.day, log.msToday, log.lastGoalDay, log.streak, 0};
-  HalFile out;
-  if (!Storage.openFileForWrite("PACE", LOG_PATH, out)) return;
-  if (out.write(reinterpret_cast<const uint8_t*>(&record), sizeof(record)) != sizeof(record)) {
-    LOG_ERR("PACE", "Reading log write failed");
-  }
+  if (!writeRecord(LOG_PATH, &record, sizeof(record))) LOG_ERR("PACE", "Reading log write failed");
 }
 
 int32_t today() {
