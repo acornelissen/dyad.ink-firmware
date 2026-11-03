@@ -25,6 +25,11 @@ bool buildHighlightFrame(std::string& outPath);
 // the file is missing or empty. Needs no open book.
 bool buildIfFoundFrame(std::string& outPath);
 
+// dip-7cg.26: the dyad.ink lockup on white, centred above the clock band
+// when the layout has one, as the cover display's frame when there is no book
+// to show. Needs no open book.
+bool buildLogoFrame(std::string& outPath);
+
 // dip-q1f.15: the charging screen's words, drawn in the reader's language
 // into a sheet at CHARGING_LABELS_PATH (charging_page's label bands), for the
 // charger's wakes to draw the screen from without the renderer.

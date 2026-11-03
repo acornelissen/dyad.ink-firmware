@@ -29,6 +29,9 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DyadLogo.h"
+#endif
 #include "images/MoonIcon.h"
 
 #if FREEINK_DEVICE_DYADINK
@@ -740,9 +743,17 @@ void SleepActivity::renderDefaultSleepScreen() const {
   const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.27: the dyad.ink lockup in place of CrossPoint's logo and name.
+  constexpr int MARK = 160;
+  const int bottom =
+      dyad_logo::drawLockup(renderer, pageWidth / 2, (pageHeight - dyad_logo::lockupHeight(MARK)) / 2 - 20, MARK);
+  renderer.drawCenteredText(SMALL_FONT_ID, bottom + 36, tr(STR_SLEEPING));
+#else
   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
   renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
+#endif
 
   // Make sleep screen dark unless light is selected in settings
   if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {

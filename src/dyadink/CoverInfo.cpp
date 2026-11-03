@@ -13,9 +13,11 @@
 #include <vector>
 
 #include "ChargingPage.h"
+#include "CoverClock.h"
 #include "CoverHighlight.h"
 #include "CoverPage.h"
 #include "CrossPointState.h"
+#include "DyadLogo.h"
 #include "IfFound.h"
 #include "LastLine.h"
 #include "RecentBooksStore.h"
@@ -29,6 +31,7 @@ extern GfxRenderer renderer;
 namespace cover_info {
 namespace {
 constexpr char FRAME_PATH[] = "/.crosspoint/cover_info.bin";
+constexpr char LOGO_PATH[] = "/.crosspoint/cover_logo.bin";  // dip-7cg.26
 constexpr int MARGIN = 24;
 constexpr int TEXT_WIDTH = cover_frame::WIDTH - 2 * MARGIN;
 constexpr int TEXT_BOTTOM = CLOCK_BAND_FIRST_ROW;  // the band covers the rest
@@ -237,6 +240,17 @@ bool buildIfFoundFrame(std::string& outPath) {
     return writeFrame([&] { drawIfFound(nullptr, {tr(STR_IF_FOUND_MISSING)}); }, outPath);
   }
   return writeFrame([&] { drawIfFound(tr(STR_IF_FOUND_HEADING), details); }, outPath);
+}
+
+bool buildLogoFrame(std::string& outPath) {
+  constexpr int MARK = 160;  // the chosen lockup's size on the cover mock-up
+  const int area = cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : cover_frame::HEIGHT;
+  return writeFrame(
+      [&] {
+        renderer.clearScreen();  // the strip only
+        dyad_logo::drawLockup(renderer, cover_frame::WIDTH / 2, (area - dyad_logo::lockupHeight(MARK)) / 2, MARK);
+      },
+      outPath, LOGO_PATH);
 }
 
 bool buildChargingLabels() {

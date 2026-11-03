@@ -141,7 +141,13 @@ bool textPage() {
 
 void showLayoutFrame(const std::string& path) {
   if (path.empty()) {
-    // No frame yet (no book opened since power-on): white, not the last layout.
+    // No frame yet (no book on the card): the dyad.ink lockup (dip-7cg.26),
+    // or white if it cannot be drawn, never the last layout.
+    std::string logo;
+    if (cover_info::buildLogoFrame(logo)) {
+      showFrame(logo);
+      return;
+    }
     coverDisplay.clear();
     cover_clock::drawNow();
     return;
