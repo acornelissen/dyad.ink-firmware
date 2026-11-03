@@ -2,6 +2,7 @@
 // or right to left.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <initializer_list>
 
 #include "dyadink/ComicSpread.h"
@@ -47,8 +48,10 @@ TEST(ComicSpread, EverySpreadIsReachedOnceAndCoversEveryPage) {
       for (uint32_t start = 0; start < count; start = comic_spread::next(start, count)) {
         const auto p = comic_spread::panels(start, count, rightToLeft);
         // Reading order: panel A first left to right, panel B first right to left.
-        for (const int page :
-             rightToLeft ? std::initializer_list<int>{p.b, p.a} : std::initializer_list<int>{p.a, p.b}) {
+        // A named array: initializer_lists chosen by ?: dangle (their arrays die
+        // with the full-expression), which GCC turns into garbage pages.
+        const std::array<int, 2> order = rightToLeft ? std::array<int, 2>{p.b, p.a} : std::array<int, 2>{p.a, p.b};
+        for (const int page : order) {
           if (page == NONE) continue;
           EXPECT_EQ(page, static_cast<int>(seen)) << count << (rightToLeft ? " rtl" : " ltr");
           ++seen;
