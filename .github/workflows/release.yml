@@ -23,8 +23,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false  # the SDK token stays out of .git/config
           ref: ${{ github.event.release.tag_name }}
           submodules: recursive
           # freeink-sdk is a private copy: read-only token for that repo.
@@ -42,14 +43,14 @@ jobs:
             test "$version" = "$configured_version"
           fi
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.13'
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
-          version: "latest"
+          version: "0.13.5"
           enable-cache: false
 
       - name: Install PlatformIO Core
@@ -88,7 +89,7 @@ jobs:
           echo "name=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Stage firmware asset
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ${{ steps.asset.outputs.name }}
           path: ${{ steps.asset.outputs.name }}
@@ -103,7 +104,7 @@ jobs:
       contents: write
     steps:
       - name: Download firmware asset
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           pattern: dyadink-*.bin
