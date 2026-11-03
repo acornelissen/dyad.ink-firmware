@@ -296,12 +296,13 @@ void takeBus() {
   // Possibly another build's program, still woken by the minute pulse: stop
   // it before anything here writes its memory. begin() loads this build's.
   if (!running && esp_reset_reason() != ESP_RST_POWERON) stop();
-  ulp_main_owns_bus = 1;
+  ulpWord(ulp_main_owns_bus) = 1;
   // ulp_drawing is set before the ULP checks main_owns_bus, so once it reads 0
   // here the ULP will leave the pins alone. A band takes tens of milliseconds,
   // the large clock's hours and minutes a few times that.
   const unsigned long start = millis();
-  while (ulp_drawing != 0 && millis() - start < 500) delay(1);
+  while (ulpWord(ulp_drawing) != 0 && millis() - start < 500) delay(1);
+  if (ulpWord(ulp_drawing) != 0) LOG_ERR("CLK", "ULP still drawing after 500 ms: taking the bus anyway");
   lcdPinsHold(false);
   for (const gpio_num_t pin : LCD_PINS) rtc_gpio_deinit(pin);  // back to the digital matrix for SPI
   // dip-7cg.39: SCS low (deselected) only now that the ULP has let go of it.
@@ -396,7 +397,7 @@ void handBack() {
     SharedMinute ulp;
     if (!ulp_minute::store(anchor, ulp)) LOG_ERR("CLK", "ULP minute not synced");
   }
-  ulp_main_owns_bus = 0;
+  ulpWord(ulp_main_owns_bus) = 0;
 }
 
 void releaseBus() {

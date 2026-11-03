@@ -73,8 +73,10 @@ std::string cachedFrame(const std::string& bookPath, const cover_frame::Fit fit)
 bool ensureCustomFrame(std::string& outPath) {
   HalFile source;
   if (!Storage.openFileForRead("COV", CUSTOM_BMP, source)) return false;
-  // Keyed by the file's size, so replacing /cover.bmp rebuilds the frame.
-  outPath = "/.crosspoint/cover_custom_" + std::to_string(source.fileSize()) + ".bin";
+  // Keyed by the file's size and modification time, so replacing /cover.bmp
+  // rebuilds the frame, even with one the same size (dip-7cg.44).
+  outPath = "/.crosspoint/cover_custom_" + std::to_string(source.fileSize()) + "_" +
+            std::to_string(source.modificationTime()) + ".bin";
   source.close();
   return frameCached(outPath) || buildFrame(CUSTOM_BMP, outPath, cover_frame::Fit::Fill);
 }

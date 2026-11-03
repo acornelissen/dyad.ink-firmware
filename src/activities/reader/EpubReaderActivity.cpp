@@ -1789,6 +1789,8 @@ bool EpubReaderActivity::skipPages(int amount) {
     return true;
   } else {
     if (section->currentPage > 0) {
+      // dip-7cg.44: a staggered render swaps currentPage while it draws.
+      RenderLock lock;
       section->currentPage = 0;
       return true;
     } else if (currentSpineIndex > 0) {

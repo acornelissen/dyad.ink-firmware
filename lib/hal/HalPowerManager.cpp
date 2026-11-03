@@ -63,6 +63,9 @@ void applyChargeWindowLogged() {
   uint8_t stat0 = 0, stat1 = 0;
   if (BatteryMonitor::applyChargeWindow(&allowed, &stat0, &stat1)) {
     LOG_DBG("PWR", "Charge window: charging %s (STAT0 %02X STAT1 %02X)", allowed ? "allowed" : "off", stat0, stat1);
+    // dip-7cg.44: SAFETY_TMR_FAULT_FLAG clears on this read; say so while it can.
+    if (BoardConfig::isDyadink() && (stat1 & 0x04) != 0)
+      LOG_ERR("PWR", "Charger safety timer expired: charging stopped");
   } else if (BoardConfig::isDyadink()) {
     LOG_ERR("PWR", "Charge window not applied");
   }

@@ -81,13 +81,20 @@ bool onUsbPower(const BatteryMonitor::Status& status) {
   return status.externalPowerKnown && status.externalPower;
 }
 
+// dip-7cg.44: the paths live in RTC memory, which a reset keeps mid-copy and
+// a power-on leaves as noise. The last byte is always a terminator, and the
+// paths are read no further than their buffers.
 bool store(char* dst, const size_t size, const std::string& path) {
+  dst[size - 1] = '\0';
   if (path.size() >= size) return false;
   memcpy(dst, path.c_str(), path.size() + 1);
   return true;
 }
 
+std::string storedPath(const char* src, const size_t size) { return std::string(src, strnlen(src, size)); }
+
 void rememberFrame(const std::string& path) {
+  lastFrameMagic = 0;  // until the new path is whole
   if (!store(lastFramePath, sizeof(lastFramePath), path)) return;
   lastFrameMagic = FRAME_MAGIC;
   lastRewriteTick = cover_clock::ticks();
@@ -113,7 +120,7 @@ std::string layoutFrame() {
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
     return frame;
   }
-  return bookFrameMagic == FRAME_MAGIC ? std::string(bookFramePath) : std::string();
+  return bookFrameMagic == FRAME_MAGIC ? storedPath(bookFramePath, sizeof(bookFramePath)) : std::string();
 }
 
 void showFrame(const std::string& path) {
@@ -415,7 +422,10 @@ bool bringUpForRewrite() {
 // The last frame again (FW-19), or the large clock's page, which
 // cover_clock::begin() drew. False when there is no frame to write.
 bool rewriteLast() {
-  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC || !coverDisplay.writeFrameFile(lastFramePath))) return false;
+  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC ||
+                       !coverDisplay.writeFrameFile(storedPath(lastFramePath, sizeof(lastFramePath))))) {
+    return false;
+  }
   lastRewriteTick = cover_clock::ticks();
   if (!clockPage()) cover_clock::drawNow();
   return true;
@@ -468,7 +478,7 @@ void timerWakeMaintenance() {
     SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
     // begin() draws the large clock's whole page, or the band before the frame.
     if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-        (clockPage() || coverDisplay.writeFrameFile(lastFramePath))) {
+        (clockPage() || coverDisplay.writeFrameFile(storedPath(lastFramePath, sizeof(lastFramePath))))) {
       lastRewriteTick = cover_clock::ticks();
       if (!clockPage()) cover_clock::drawNow();
       LOG_INF("LCD", "Hourly cover rewrite");

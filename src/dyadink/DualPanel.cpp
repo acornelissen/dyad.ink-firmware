@@ -69,6 +69,13 @@ void begin(const bool seamless) {
   }
   displayB.setPanelB();
   displayB.begin(seamless);
+  // dip-7cg.44: without its framebuffer (out of memory), panel B is left out
+  // rather than drawn through a null pointer.
+  if (displayB.getFrameBuffer() == nullptr) {
+    panelBPresent = false;
+    LOG_ERR("DUAL", "Panel B framebuffer not allocated: panel B left out");
+    return;
+  }
   rendererB.begin();
 }
 
