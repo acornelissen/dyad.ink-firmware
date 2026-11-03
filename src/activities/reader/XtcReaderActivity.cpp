@@ -116,7 +116,7 @@ XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo(const uint3
                        static_cast<int>(chapterIt->endPage - chapterIt->startPage) + 1, std::move(title)};
 }
 
-int XtcReaderActivity::clearStatusBarArea(GfxRenderer& renderer, const StatusBarOverlayPosition position) const {
+int XtcReaderActivity::clearStatusBarArea(const GfxRenderer& renderer, const StatusBarOverlayPosition position) const {
   const int statusBarHeight = UITheme::getInstance().getStatusBarHeight();
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,

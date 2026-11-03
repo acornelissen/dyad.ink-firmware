@@ -24,7 +24,8 @@ struct Tag {
 bool nameChar(const char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == ':' || c == '-'; }
 
 std::string lower(std::string s) {
-  for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  std::transform(s.begin(), s.end(), s.begin(),
+                 [](const char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
   return s;
 }
 

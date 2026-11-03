@@ -27,7 +27,7 @@ class XtcReaderActivity final : public ReaderActivity {
   void renderSpreadStatusBar(GfxRenderer& renderer, uint32_t page, bool panelB, uint32_t spreadEnd) const;
 #endif
   // Clears the status bar's strip over a page; the padding drawStatusBar takes.
-  int clearStatusBarArea(GfxRenderer& renderer, StatusBarOverlayPosition position) const;
+  int clearStatusBarArea(const GfxRenderer& renderer, StatusBarOverlayPosition position) const;
   void openChapterSelection();
   // For `page`: a spread draws each panel's own (dip-q1f.7).
   void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position, uint32_t page) const;
