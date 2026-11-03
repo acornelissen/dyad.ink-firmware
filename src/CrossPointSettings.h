@@ -301,6 +301,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // dip-q1f.10: the time left in the chapter at the reader's own pace, on the
   // spread's status bar (1 = shown).
   uint8_t statusBarTimeLeft = 0;
+  // dip-q1f.7: XTC (comic) spreads read left to right, or right to left for manga.
+  enum COMIC_PAGE_ORDER { COMIC_PAGES_LEFT_TO_RIGHT = 0, COMIC_PAGES_RIGHT_TO_LEFT = 1, COMIC_PAGE_ORDER_COUNT };
+  uint8_t comicPageOrder = COMIC_PAGES_LEFT_TO_RIGHT;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

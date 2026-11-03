@@ -19,9 +19,14 @@ class XtcReaderActivity final : public ReaderActivity {
   };
 
   void renderPage();
+#if FREEINK_DEVICE_DIPTYNCH
+  // dip-q1f.7: two pages across the panels (diptynch/ComicSpread.h).
+  void renderSpread(uint32_t readingPage);
+#endif
   void openChapterSelection();
-  void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position) const;
-  StatusBarInfo getStatusBarInfo() const;
+  // For `page`: a spread draws each panel's own (dip-q1f.7).
+  void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position, uint32_t page) const;
+  StatusBarInfo getStatusBarInfo(uint32_t page) const;
   void saveProgress() const;
   void loadProgress();
 

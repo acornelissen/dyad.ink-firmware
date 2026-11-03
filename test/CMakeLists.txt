@@ -107,6 +107,7 @@ add_subdirectory(${REPO_ROOT}/lib/BlePageTurner/test BlePageTurnerTests)
 # Diptynch fork
 add_subdirectory(diptynch_spread)
 add_subdirectory(diptynch_spread_status)
+add_subdirectory(diptynch_comic_spread)
 add_subdirectory(diptynch_companion)
 add_subdirectory(diptynch_reading_pace)
 add_subdirectory(diptynch_cover_frame)

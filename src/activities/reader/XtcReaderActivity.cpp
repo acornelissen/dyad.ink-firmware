@@ -16,6 +16,15 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 
+#if FREEINK_DEVICE_DIPTYNCH
+#include <Logging.h>
+
+#include <cstring>
+
+#include "diptynch/ComicSpread.h"
+#include "diptynch/DualPanel.h"
+#endif
+
 bool XtcReaderActivity::loadBook() {
   auto loadedXtc = makeUniqueNoThrow<Xtc>(bookPath, "/.crosspoint");
   if (!loadedXtc) {
@@ -66,14 +75,23 @@ void XtcReaderActivity::renderBook() {
     return;
   }
 
+#if FREEINK_DEVICE_DIPTYNCH
+  // Read once: page turns change currentPage on the main task.
+  const uint32_t page = currentPage;
+  if (dual_panel::spreadActive(renderer) && page < xtc->getPageCount()) {
+    renderSpread(page);
+    saveProgress();
+    return;
+  }
+#endif
   renderPage();
   saveProgress();
 }
 
-XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
+XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo(const uint32_t page) const {
   const auto sb = SETTINGS.statusBarSpec();
   const int bookPageCount = static_cast<int>(xtc->getPageCount());
-  const int bookPage = static_cast<int>(currentPage) + 1;
+  const int bookPage = static_cast<int>(page) + 1;
   std::string title = sb.titleMode == CrossPointSettings::STATUS_BAR_TITLE::BOOK_TITLE ? xtc->getTitle() : "";
 
   if (!xtc->hasChapters()) {
@@ -81,8 +99,8 @@ XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
   }
 
   const auto& chapters = xtc->getChapters();
-  const auto chapterIt = std::find_if(chapters.begin(), chapters.end(), [this](const xtc::ChapterInfo& chapter) {
-    return currentPage >= chapter.startPage && currentPage <= chapter.endPage;
+  const auto chapterIt = std::find_if(chapters.begin(), chapters.end(), [page](const xtc::ChapterInfo& chapter) {
+    return page >= chapter.startPage && page <= chapter.endPage;
   });
 
   if (chapterIt == chapters.end() || chapterIt->endPage < chapterIt->startPage) {
@@ -93,11 +111,12 @@ XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo() const {
     title = chapterIt->name.empty() ? tr(STR_UNNAMED) : chapterIt->name;
   }
 
-  return StatusBarInfo{static_cast<int>(currentPage - chapterIt->startPage) + 1,
+  return StatusBarInfo{static_cast<int>(page - chapterIt->startPage) + 1,
                        static_cast<int>(chapterIt->endPage - chapterIt->startPage) + 1, std::move(title)};
 }
 
-void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const StatusBarOverlayPosition position) const {
+void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const StatusBarOverlayPosition position,
+                                               const uint32_t page) const {
   const auto sb = SETTINGS.statusBarSpec();
   const bool drawBottom = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM &&
                           position == StatusBarOverlayPosition::Bottom;
@@ -135,9 +154,9 @@ void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const Stat
   }
 
   const int pageCount = static_cast<int>(xtc->getPageCount());
-  const int displayPage = static_cast<int>(currentPage) + 1;
+  const int displayPage = static_cast<int>(page) + 1;
   const float progress = pageCount > 0 ? (static_cast<float>(displayPage) * 100.0f) / pageCount : 0.0f;
-  const auto pageInfo = getStatusBarInfo();
+  const auto pageInfo = getStatusBarInfo(page);
   GUI.drawStatusBar(renderer, progress, pageInfo.currentPage, pageInfo.pageCount, pageInfo.title, paddingBottom);
 }
 
@@ -279,9 +298,9 @@ void XtcReaderActivity::renderPage() {
   free(pageBuffer);
 
   if (SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP) {
-    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Top);
+    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Top, currentPage);
   } else {
-    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Bottom);
+    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Bottom, currentPage);
   }
 
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
@@ -290,8 +309,142 @@ void XtcReaderActivity::renderPage() {
   markPageRendered();
 }
 
+#if FREEINK_DEVICE_DIPTYNCH
+void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
+  // dip-q1f.7: two pages across the panels, paired as a printed book. Panel
+  // B's page is drawn first with this renderer and copied across, then panel
+  // A's; both refresh together. 2-bit pages keep their greys on both panels.
+  // `readingPage` is the position renderBook() read; the render never writes it.
+  const uint32_t count = xtc->getPageCount();
+  const uint32_t start = comic_spread::startOf(readingPage);
+  const bool rightToLeft = SETTINGS.comicPageOrder == CrossPointSettings::COMIC_PAGES_RIGHT_TO_LEFT;
+  const auto shown = comic_spread::panels(start, count, rightToLeft);
+
+  const uint16_t pageWidth = xtc->getPageWidth();
+  const uint16_t pageHeight = xtc->getPageHeight();
+  const uint8_t bitDepth = xtc->getBitDepth();
+  const size_t pageBufferSize = bitDepth == 2
+                                    ? static_cast<size_t>(pageWidth) * ((static_cast<size_t>(pageHeight) + 7) / 8) * 2
+                                    : static_cast<size_t>((pageWidth + 7) / 8) * pageHeight;
+  auto pageBuffer = makeUniqueNoThrow<uint8_t[]>(pageBufferSize);
+  const size_t frameBytes = renderer.getBufferSize();
+  const auto caps = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay);
+  const bool grey = bitDepth == 2 && caps.stripUploads && caps.asyncBase;
+  // Grey planes, panel A's then panel B's: LSB, MSB.
+  std::unique_ptr<uint8_t[]> planes[4];
+  bool planesReady = grey;
+  for (auto& plane : planes) {
+    if (!planesReady) break;
+    plane = makeUniqueNoThrow<uint8_t[]>(frameBytes);
+    planesReady = plane != nullptr;
+  }
+  if (!pageBuffer) {
+    LOG_ERR("XTR", "Spread: out of memory for a page buffer (%u bytes)", static_cast<unsigned>(pageBufferSize));
+    renderer.clearScreen();
+    renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_MEMORY_ERROR), true, EpdFontFamily::BOLD);
+    dual_panel::copyFromPanelA();
+    dual_panel::displayBoth(HalDisplay::HALF_REFRESH);
+    return;
+  }
+  if (grey && !planesReady) LOG_ERR("XTR", "Spread: out of memory for grey planes; black and white this spread");
+
+  const size_t colBytes = (pageHeight + 7) / 8;
+  const size_t planeSize = static_cast<size_t>(pageWidth) * colBytes;
+  const size_t rowBytes = (pageWidth + 7) / 8;
+  // The 2-bit layout matches renderPage(): columns right to left, two planes.
+  const auto pixel = [&](const uint16_t x, const uint16_t y) -> uint8_t {
+    if (bitDepth == 2) {
+      const size_t byteOffset = (pageWidth - 1 - x) * colBytes + y / 8;
+      const size_t bit = 7 - (y % 8);
+      return static_cast<uint8_t>((((pageBuffer[byteOffset] >> bit) & 1) << 1) |
+                                  ((pageBuffer[planeSize + byteOffset] >> bit) & 1));
+    }
+    const bool black = !((pageBuffer[y * rowBytes + x / 8] >> (7 - x % 8)) & 1);
+    return black ? 3 : 0;
+  };
+  // A plane, or the B/W base (black for any grey), into the framebuffer.
+  const auto draw = [&](const uint8_t lowest, const uint8_t highest, const bool base) {
+    renderer.clearScreen(base ? 0xFF : 0x00);
+    for (uint16_t y = 0; y < pageHeight; y++) {
+      for (uint16_t x = 0; x < pageWidth; x++) {
+        const uint8_t value = pixel(x, y);
+        if (value >= lowest && value <= highest) renderer.drawPixel(x, y, base);
+      }
+    }
+  };
+  // Draws one panel's page: its grey planes into planes[first..first+1] when
+  // they are kept, then its B/W base left in the framebuffer, with the status
+  // bar for 1-bit pages as on one panel. A blank panel for NONE or a failed load.
+  // Returns whether the panel shows a page.
+  const auto drawPanel = [&](const int page, const int firstPlane) {
+    if (page == comic_spread::NONE || xtc->loadPage(page, pageBuffer.get(), pageBufferSize) == 0) {
+      if (page != comic_spread::NONE) LOG_ERR("XTR", "Spread: failed to load page %d", page);
+      renderer.clearScreen();
+      return false;
+    }
+    if (planesReady) {
+      draw(1, 1, false);
+      memcpy(planes[firstPlane].get(), renderer.getFrameBuffer(), frameBytes);
+      draw(1, 2, false);
+      memcpy(planes[firstPlane + 1].get(), renderer.getFrameBuffer(), frameBytes);
+    }
+    draw(1, 3, true);
+    if (bitDepth != 2) {
+      // The status bar shows this panel's own page number.
+      const auto position =
+          SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP
+              ? StatusBarOverlayPosition::Top
+              : StatusBarOverlayPosition::Bottom;
+      renderStatusBarOverlay(renderer, position, static_cast<uint32_t>(page));
+    }
+    return true;
+  };
+
+  const bool pageOnB = drawPanel(shown.b, 2);
+  dual_panel::copyFromPanelA();
+  const bool pageOnA = drawPanel(shown.a, 0);
+
+  const bool cleanup = pagesUntilFullRefresh <= 1;
+  pagesUntilFullRefresh = cleanup ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
+  const auto mode = cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+  if (!planesReady) {
+    dual_panel::displayBoth(mode);
+  } else {
+    // Both B/W bases refresh together, then each panel's grey pass; a blank
+    // panel has no grey to show and skips its pass.
+    const int rows = renderer.getDisplayHeight();
+    dual_panel::startBoth(mode);
+    if (pageOnA) {
+      renderer.waitRefreshComplete();
+      renderer.writeGrayscalePlaneStrip(true, planes[0].get(), 0, rows);
+      renderer.writeGrayscalePlaneStrip(false, planes[1].get(), 0, rows);
+      renderer.displayGrayBuffer();
+    }
+    renderer.cleanupGrayscaleWithFrameBuffer();
+    if (pageOnB) {
+      dual_panel::showGrayPlanes(planes[2].get(), planes[3].get());
+    } else {
+      dual_panel::finishPanelB();
+    }
+  }
+  LOG_DBG("XTR", "Rendered spread from page %lu (%u-bit)", static_cast<unsigned long>(start) + 1, bitDepth);
+  markPageRendered();
+}
+#endif
+
 bool XtcReaderActivity::pageTurn(bool isForward) {
   if (!xtc) return false;
+#if FREEINK_DEVICE_DIPTYNCH
+  // dip-q1f.7: a spread at a time. Forward from the last spread is the end of
+  // the book, as forward from the last page is on one panel.
+  if (dual_panel::spreadActive(renderer)) {
+    const uint32_t count = xtc->getPageCount();
+    const uint32_t to = isForward ? comic_spread::forward(currentPage, count) : comic_spread::back(currentPage, count);
+    if (to == currentPage) return false;
+    currentPage = to;
+    return true;
+  }
+#endif
   if (isForward) {
     if (currentPage < xtc->getPageCount()) {
       currentPage++;
@@ -308,6 +461,14 @@ bool XtcReaderActivity::pageTurn(bool isForward) {
 
 bool XtcReaderActivity::skipPages(int amount) {
   if (!xtc) return false;
+#if FREEINK_DEVICE_DIPTYNCH
+  if (dual_panel::spreadActive(renderer)) {
+    const uint32_t to = comic_spread::skip(currentPage, amount, xtc->getPageCount());
+    if (to == currentPage) return false;
+    currentPage = to;
+    return true;
+  }
+#endif
   int newPage = static_cast<int>(currentPage) + amount;
   if (newPage < 0) newPage = 0;
   if (newPage > static_cast<int>(xtc->getPageCount())) newPage = static_cast<int>(xtc->getPageCount());
