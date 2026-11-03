@@ -295,12 +295,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t coverShowCharging = 1;
   // dip-q1f.15: while it sleeps on USB power, the cover shows the charge level
   // and the time to full in place of its layout (1 = shown).
-  uint8_t coverChargingScreen = 0;
+  uint8_t coverChargingScreen = 1;
   // dip-q1f.12: the band's left item shows today's reading against the daily
   // goal and the streak, in place of the book's progress (1 = shown).
-  uint8_t coverShowGoal = 0;
+  uint8_t coverShowGoal = 1;
   // dip-q1f.13: the band's battery item shows days left rather than percent.
-  uint8_t coverBatteryDays = 0;
+  uint8_t coverBatteryDays = 1;
   uint8_t readingGoalMinutes = 20;
   // dip-q1f.1: Dyadix spreads turn as a whole, or one panel at a time so the
   // refresh lands on the panel just read.
@@ -312,16 +312,16 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t spreadCleanup = SPREAD_CLEANUP_BOTH;
   // dip-q1f.10: the time left in the chapter at the reader's own pace, on the
   // spread's status bar (1 = shown).
-  uint8_t statusBarTimeLeft = 0;
+  uint8_t statusBarTimeLeft = 1;
   // dip-q1f.7: XTC (comic) spreads read left to right, or right to left for manga.
   enum COMIC_PAGE_ORDER { COMIC_PAGES_LEFT_TO_RIGHT = 0, COMIC_PAGES_RIGHT_TO_LEFT = 1, COMIC_PAGE_ORDER_COUNT };
   uint8_t comicPageOrder = COMIC_PAGES_LEFT_TO_RIGHT;
   // dip-q1f.18: closing the lid keeps a bookmark with the date and time (1 = on).
-  uint8_t lidBookmarks = 0;
+  uint8_t lidBookmarks = 1;
   // dip-q1f.22: a chapter ending on panel A shows a card on the blank panel B (1 = on).
-  uint8_t chapterEndCard = 0;
+  uint8_t chapterEndCard = 1;
   // dip-q1f.20: the frontlight warms gradually through the evening (1 = on).
-  uint8_t eveningWarmth = 0;
+  uint8_t eveningWarmth = 1;
   // dip-q1f.16: in the reader, MENU + SELECT tapped bookmarks, both NEXT keys
   // skip a chapter, both PREV keys go back to before a jump (1 = on).
   uint8_t buttonChords = 0;
