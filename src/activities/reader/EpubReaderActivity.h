@@ -211,6 +211,8 @@ class EpubReaderActivity final : public ReaderActivity {
   void toggleAutoPageTurn(uint8_t selectedPageTurnOption);
   void loadCachedBookmarks();
   void addBookmark();
+  // A bookmark for the page shown (the render lock held, or the loop's own).
+  BookmarkEntry bookmarkEntryHere(int currentPage, int pageCount) const;
   void updateBookmarkFlag();
 
   void navigateToHref(const std::string& href, bool savePosition = false);
@@ -290,6 +292,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // after the last one: anything else that refreshes panel A moves it.
   bool spreadARendered = false;
   uint32_t spreadARefreshesAtRender = 0;
+  // dip-q1f.18: a bookmark with the date and time as the lid closes.
+  void saveClosingBookmark();
 #endif
   uint32_t sectionSerial = 0;  // bumped for every new Section: a re-layout
   void applyOrientation(uint8_t orientation);

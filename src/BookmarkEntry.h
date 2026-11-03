@@ -21,4 +21,8 @@ struct BookmarkEntry {
   // font/margin/orientation. Absent (hasVisibleTextOffset == false) for pre-offset bookmarks.
   bool hasVisibleTextOffset = false;
   uint32_t visibleTextOffset = 0;
+
+  // dip-q1f.18: kept when the lid closed, at this time (epoch seconds, UTC);
+  // 0 for a bookmark the reader made.
+  int64_t closedAt = 0;
 };

@@ -6,12 +6,15 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <ctime>
 
 #include "../../util/BookmarkFile.h"
+#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "diptynch/ClosingBookmarks.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -53,7 +56,16 @@ void EpubReaderBookmarksActivity::rebuildBookmarkRowItems() {
   for (const auto& bookmark : bookmarks) {
     const auto tocIndex = epub->getTocIndexForSpineIndex(bookmark.computedSpineIndex);
     const auto tocTitle = (tocIndex >= 0) ? epub->getTocItem(tocIndex).title : tr(STR_UNNAMED);
-    std::string subtitle = std::to_string((int)(std::clamp(bookmark.percentage, 0.0f, 1.0f) * 100.0f + 0.5f)) + "% - ";
+    std::string subtitle;
+    if (closing_bookmarks::isClosing(bookmark)) {
+      // dip-q1f.18: kept as the lid closed; when, in local time.
+      const time_t closedAt = static_cast<time_t>(bookmark.closedAt);
+      tm local{};
+      if (localtime_r(&closedAt, &local)) {
+        subtitle = closing_bookmarks::label(local, SETTINGS.clockFormat == 1) + " - ";
+      }
+    }
+    subtitle += std::to_string((int)(std::clamp(bookmark.percentage, 0.0f, 1.0f) * 100.0f + 0.5f)) + "% - ";
     if (bookmark.computedChapterPageCount > 0) {
       subtitle += std::to_string(bookmark.computedChapterProgress + 1) + "/" +
                   std::to_string(bookmark.computedChapterPageCount) + " - ";

@@ -1,0 +1,4 @@
+add_executable(DiptynchClosingBookmarksTest ClosingBookmarksTest.cpp)
+target_include_directories(DiptynchClosingBookmarksTest PRIVATE ../../src)
+target_link_libraries(DiptynchClosingBookmarksTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DiptynchClosingBookmarksTest)

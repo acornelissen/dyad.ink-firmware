@@ -443,6 +443,8 @@ STR_HELP_COVER_SHOW_PROGRESS: "Show how far through the book you are at the left
 STR_HELP_COVER_SHOW_BATTERY: "Show the battery level at the right of the cover display's clock."
 STR_HELP_COVER_SHOW_CHARGING: "Show a lightning bolt beside the battery level while charging."
 STR_SPREAD_TURNS: "Page turns"
+STR_LID_BOOKMARKS: "Bookmark when closed"
+STR_HELP_LID_BOOKMARKS: "Each time you close the lid on a book you are reading, a bookmark is kept with the date and time, so you can find where you were on a given day. They are listed with your bookmarks, newest first; the last ten are kept unless you rename one, and closing again without reading on adds none. Needs the clock set."
 STR_SPREAD_TURNS_WHOLE: "Whole spread"
 STR_SPREAD_TURNS_STAGGERED: "One panel at a time"
 STR_STATUS_TIME_LEFT: "Time left in chapter"

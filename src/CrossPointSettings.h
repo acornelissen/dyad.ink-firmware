@@ -310,6 +310,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // dip-q1f.7: XTC (comic) spreads read left to right, or right to left for manga.
   enum COMIC_PAGE_ORDER { COMIC_PAGES_LEFT_TO_RIGHT = 0, COMIC_PAGES_RIGHT_TO_LEFT = 1, COMIC_PAGE_ORDER_COUNT };
   uint8_t comicPageOrder = COMIC_PAGES_LEFT_TO_RIGHT;
+  // dip-q1f.18: closing the lid keeps a bookmark with the date and time (1 = on).
+  uint8_t lidBookmarks = 0;
   // dip-q1f.8: in landscape, a page on each panel, panel A's on top (1 = on).
   uint8_t tallMode = 0;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
