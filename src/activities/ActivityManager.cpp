@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <HalDisplay.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <Memory.h>
 #include <VectorFontSupport.h>
@@ -136,7 +137,26 @@ void ActivityManager::loop() {
       pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
       return;
     }
-    if (chord.suppress) return;
+    // dip-q1f.16: a tap of MENU + SELECT bookmarks; both NEXT keys skip a
+    // chapter; both PREV keys go back to before a jump. The page keys are
+    // read by place (L-NEXT and R-NEXT, L-PREV and R-PREV), not by their
+    // remappable roles, and only the reader takes their chords.
+    static ChordDetector nextChord(ChordDetector::NO_HOLD);
+    static ChordDetector prevChord(ChordDetector::NO_HOLD);
+    const unsigned long now = millis();
+    const auto next = nextChord.update(gpio.isPressed(HalGPIO::BTN_DOWN), gpio.isPressed(HalGPIO::BTN_RIGHT), now);
+    const auto prev = prevChord.update(gpio.isPressed(HalGPIO::BTN_UP), gpio.isPressed(HalGPIO::BTN_LEFT), now);
+    // Only the EPUB page takes them; other screens keep both keys as they were.
+    const bool chords = SETTINGS.buttonChords && currentActivity && currentActivity->takesButtonChords();
+    // With Long-press Off the page keys turn as they go down, before a pair
+    // can form: their chords need Long-press on (Albert, 2026-11-03).
+    const bool pageChords = chords && SETTINGS.longPressButtonBehavior != CrossPointSettings::OFF;
+    if (chords && chord.tapped) currentActivity->onButtonChord(Activity::ButtonChord::MenuSelect);
+    if (pageChords) {
+      if (next.tapped) currentActivity->onButtonChord(Activity::ButtonChord::BothNext);
+      if (prev.tapped) currentActivity->onButtonChord(Activity::ButtonChord::BothPrev);
+    }
+    if (chord.suppress || (pageChords && (next.suppress || prev.suppress))) return;
   }
 #endif
 

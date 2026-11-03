@@ -58,3 +58,35 @@ TEST(ChordDetector, ReArmsAfterRelease) {
   EXPECT_FALSE(chord.update(true, true, 12000).fire);
   EXPECT_TRUE(chord.update(true, true, 13000).fire);
 }
+
+// dip-q1f.16: a chord let go before its hold is a tap, reported once, the frame
+// both keys are up.
+TEST(ChordDetector, AChordLetGoBeforeItsHoldIsATap) {
+  ChordDetector chord(HOLD);
+  EXPECT_FALSE(chord.update(true, true, 0).tapped);
+  EXPECT_FALSE(chord.update(false, true, 300).tapped);  // one key up: not yet
+  const auto r = chord.update(false, false, 400);
+  EXPECT_TRUE(r.tapped);
+  EXPECT_TRUE(r.suppress);
+  EXPECT_FALSE(chord.update(false, false, 500).tapped);
+}
+
+TEST(ChordDetector, AHeldChordIsNotATap) {
+  ChordDetector chord(HOLD);
+  chord.update(true, true, 0);
+  EXPECT_TRUE(chord.update(true, true, HOLD).fire);
+  EXPECT_FALSE(chord.update(false, false, HOLD + 100).tapped);
+}
+
+TEST(ChordDetector, OneKeyAloneIsNotATap) {
+  ChordDetector chord(HOLD);
+  chord.update(true, false, 0);
+  EXPECT_FALSE(chord.update(false, false, 100).tapped);
+}
+
+TEST(ChordDetector, WithoutAHoldEveryChordIsATap) {
+  ChordDetector chord(ChordDetector::NO_HOLD);
+  chord.update(true, true, 0);
+  EXPECT_FALSE(chord.update(true, true, 60000).fire);
+  EXPECT_TRUE(chord.update(false, false, 60100).tapped);
+}

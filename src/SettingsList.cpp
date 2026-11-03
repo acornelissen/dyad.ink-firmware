@@ -230,6 +230,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
 #if !FREEINK_DEVICE_DYADIX
   // Dyadix: holding SELECT is the frontlight (spec 6.3), so this never acts.
   emit(buildLongPressMenuSetting());
+#else
+  emit(SettingInfo::Toggle(StrId::STR_BUTTON_CHORDS, &CrossPointSettings::buttonChords, "buttonChords",
+                           StrId::STR_CAT_CONTROLS)
+           .withHelp(StrId::STR_HELP_BUTTON_CHORDS));
 #endif
   // Double-click power frontlight shortcut only exists on the X4 Pro.
   if (BoardConfig::isX4Pro())

@@ -20,6 +20,7 @@
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
 #include "dyadix/ChapterCard.h"
+#include "dyadix/JumpBack.h"
 #include "dyadix/ReadingLog.h"
 #include "dyadix/ReadingPace.h"
 #include "dyadix/SpreadLayout.h"
@@ -321,6 +322,14 @@ class EpubReaderActivity final : public ReaderActivity {
   uint32_t spreadARefreshesAtRender = 0;
   // dip-q1f.18: a bookmark with the date and time as the lid closes.
   void saveClosingBookmark();
+  // dip-q1f.16: button chords, and the way back from the last jump.
+  jump_back::Tracker jumpBack;
+  // The page the reader moved itself to after a re-layout: shown, it is not a jump.
+  int jumpBackRepositionedSpine = -1;
+  int jumpBackRepositionedPage = -1;
+  void noteShownForJumpBack(int pageCount);
+  bool onButtonChord(ButtonChord chord) override;
+  bool takesButtonChords() const override { return !inputOverPage() && !isAtEndOfBook(); }
 #endif
   uint32_t sectionSerial = 0;  // bumped for every new Section: a re-layout
   void applyOrientation(uint8_t orientation);

@@ -322,6 +322,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t chapterEndCard = 0;
   // dip-q1f.20: the frontlight warms gradually through the evening (1 = on).
   uint8_t eveningWarmth = 0;
+  // dip-q1f.16: in the reader, MENU + SELECT tapped bookmarks, both NEXT keys
+  // skip a chapter, both PREV keys go back to before a jump (1 = on).
+  uint8_t buttonChords = 0;
   // dip-q1f.8: in landscape, a page on each panel, panel A's on top (1 = on).
   uint8_t tallMode = 0;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).

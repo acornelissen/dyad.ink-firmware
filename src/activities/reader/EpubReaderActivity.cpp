@@ -2232,6 +2232,9 @@ void EpubReaderActivity::renderBook() {
 
   if (section->pageCount == 0) {
     LOG_DBG("ERS", "No pages to render");
+#if FREEINK_DEVICE_DYADIX
+    noteShownForJumpBack(0);  // reading on through an empty chapter is not a jump
+#endif
     renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_EMPTY_CHAPTER), true, EpdFontFamily::BOLD);
     renderStatusBar();
 #if FREEINK_DEVICE_DYADIX
@@ -2323,6 +2326,10 @@ void EpubReaderActivity::renderBook() {
   }
 #endif
 
+#if FREEINK_DEVICE_DYADIX
+  noteShownForJumpBack(static_cast<int>(section->pageCount));
+#endif
+
   if (currentSpineIndex != lastSavedSpineIndex || section->currentPage != lastSavedPage ||
       section->pageCount != lastSavedPageCount) {
     if (saveProgress(currentSpineIndex, section->currentPage, section->estimatedTotalPages())) {
@@ -2412,6 +2419,10 @@ bool EpubReaderActivity::applyDeferredReposition() {
     if (newPage != section->currentPage) {
       section->currentPage = newPage;
       changed = true;
+#if FREEINK_DEVICE_DYADIX
+      jumpBackRepositionedSpine = currentSpineIndex;
+      jumpBackRepositionedPage = newPage;
+#endif
     }
   }
   clearDeferredReposition();
@@ -4123,6 +4134,70 @@ void EpubReaderActivity::loadLinkStack() {
   // resurrect a stale stack.
   Storage.remove(path.c_str());
 }
+
+#if FREEINK_DEVICE_DYADIX
+// Under the render lock, for each page shown.
+void EpubReaderActivity::noteShownForJumpBack(const int pageCount) {
+  const auto spec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  // Every field the section cache checks: the clipping signature leaves out the indent.
+  const uint32_t layout = readerRenderSpecSignature(spec) * 31u + spec.paragraphIndentSpaces;
+  const jump_back::Position shown{currentSpineIndex, section->currentPage, pageCount, layout,
+                                  !section->isBuilding() && !section->isPartial()};
+  // Only that page: a render that never showed it, or a jump in between,
+  // must not pass a real jump off as the reader's own move.
+  const bool ownMove = shown.spine == jumpBackRepositionedSpine &&
+                       jump_back::isOwnMove(shown.page, jumpBackRepositionedPage,
+                                            dual_panel::spreadActive(renderer) && !spreadOnePage());
+  jumpBackRepositionedSpine = jumpBackRepositionedPage = -1;
+  if (ownMove) {
+    jumpBack.moved(shown);
+  } else {
+    jumpBack.shown(shown);
+  }
+}
+
+bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
+  // On the page only: menus, panels and the end-of-book screen keep their own keys.
+  if (inputOverPage() || isAtEndOfBook() || !section) return false;
+  pendingManualTurn = 0;  // a turn queued by the chord's first key
+  switch (chord) {
+    case ButtonChord::MenuSelect:
+      addBookmark();
+      showBookmarkMessage = true;
+      bookmarkMessageTime = millis();
+      requestUpdate();
+      return true;
+    case ButtonChord::BothNext: {
+      const bool succeeded = skipPages(1);
+      notePageTurn(false, succeeded);
+      requestUpdate();
+      return true;
+    }
+    case ButtonChord::BothPrev: {
+      {
+        // The render task records the pages shown, under the render lock.
+        RenderLock lock;
+        if (!jumpBack.canGoBack()) return false;
+        const auto to = jumpBack.back();
+        LOG_DBG("ERS", "Back before the jump: spine %d, page %d", to.spine, to.page);
+        // Back from a followed link: off the link stack too, so MENU then opens the menu.
+        if (footnoteDepth > 0 && savedPositions[footnoteDepth - 1].spineIndex == to.spine &&
+            savedPositions[footnoteDepth - 1].pageNumber == to.page) {
+          footnoteDepth--;
+        }
+        paceTracker.restart(millis());
+        clearDeferredReposition();
+        currentSpineIndex = to.spine;
+        nextPageNumber = to.page;
+        section.reset();
+      }
+      requestUpdate();
+      return true;
+    }
+  }
+  return false;
+}
+#endif
 
 void EpubReaderActivity::restoreSavedPosition() {
   if (footnoteDepth <= 0) return;

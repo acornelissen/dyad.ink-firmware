@@ -54,6 +54,12 @@ class Activity {
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }
   virtual bool handleHomeGesture() { return false; }
+  // dip-q1f.16: a two-key chord, with the button chords setting on (Dyadix).
+  // True when the screen acted on it.
+  enum class ButtonChord { MenuSelect, BothNext, BothPrev };
+  virtual bool onButtonChord(ButtonChord) { return false; }
+  // Whether the screen takes chords at all now: elsewhere the keys act alone.
+  virtual bool takesButtonChords() const { return false; }
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 
   // Start a new activity without destroying the current one
