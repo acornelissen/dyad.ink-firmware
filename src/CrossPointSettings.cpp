@@ -16,7 +16,7 @@
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "SettingsList.h"
-#include "diptynch/FixedKeys.h"
+#include "dyadix/FixedKeys.h"
 #include "fontIds.h"
 #include "util/ParagraphIndentMigration.h"
 #include "util/PluginLocations.h"
@@ -242,7 +242,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   frontButtonRight =
       clamp(doc["frontButtonRight"] | (uint8_t)FRONT_HW_RIGHT, FRONT_BUTTON_HARDWARE_COUNT, FRONT_HW_RIGHT);
   validateFrontButtonMapping(s);
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // dip-q1f.17: either half turns pages, with no setting. The side layout is
   // not in the settings list here, so a stored one is never read; resaving
   // drops it from the file.
@@ -327,7 +327,7 @@ CrossPointSettings::StatusBarSpec CrossPointSettings::statusBarSpec() const {
   spec.titleMode = statusBarTitle;
   spec.showBattery = statusBarBattery != 0;
   spec.showBatteryPercent = hideBatteryPercentage == HIDE_NEVER;
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   spec.showTimeLeft = statusBarTimeLeft != 0;
 #endif
   spec.clockMode = statusBarClock;

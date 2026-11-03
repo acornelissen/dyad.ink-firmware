@@ -1,0 +1,4 @@
+add_executable(DyadixSpreadStatusTest SpreadStatusTest.cpp)
+target_include_directories(DyadixSpreadStatusTest PRIVATE ../../src)
+target_link_libraries(DyadixSpreadStatusTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadixSpreadStatusTest)

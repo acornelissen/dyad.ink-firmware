@@ -31,10 +31,10 @@
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
 #include <HalLid.h>
 
-#include "diptynch/DualPanel.h"
+#include "dyadix/DualPanel.h"
 #endif
 
 namespace {
@@ -1018,7 +1018,7 @@ void SleepActivity::renderCoverSleepScreen() const {
 void SleepActivity::renderLastScreenSleepScreen() const {
   const auto pageHeight = renderer.getScreenHeight();
   renderer.drawImage(MoonIcon, 0, pageHeight - MOONICON_HEIGHT, MOONICON_WIDTH, MOONICON_HEIGHT);
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // dip-q1f.2: with the lid shut nobody sees the panels, so this sleep clears
   // both pages' ghosting. The framebuffers hold only the B/W base, so the pages
   // keep no grey until the reader repaints them on waking. Panel B's refresh

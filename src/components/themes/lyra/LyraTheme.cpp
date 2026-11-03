@@ -24,7 +24,7 @@
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
 #include "components/icons/wifi.h"
-#include "diptynch/ButtonHints.h"
+#include "dyadix/ButtonHints.h"
 #include "fontIds.h"
 
 // Internal constants
@@ -113,8 +113,8 @@ void LyraTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
   if (gpio.hasTouch()) {
     return;
   }
-#if FREEINK_DEVICE_DIPTYNCH
-  diptynch_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
+#if FREEINK_DEVICE_DYADIX
+  dyadix_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
   return;
 #endif
 
@@ -161,8 +161,8 @@ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
   if (gpio.hasTouch()) {
     return;
   }
-#if FREEINK_DEVICE_DIPTYNCH
-  diptynch_hints::drawSide(renderer, topBtn, bottomBtn);
+#if FREEINK_DEVICE_DYADIX
+  dyadix_hints::drawSide(renderer, topBtn, bottomBtn);
   return;
 #endif
 

@@ -19,10 +19,10 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
-#include "diptynch/ChapterCard.h"
-#include "diptynch/ReadingLog.h"
-#include "diptynch/ReadingPace.h"
-#include "diptynch/SpreadLayout.h"
+#include "dyadix/ChapterCard.h"
+#include "dyadix/ReadingLog.h"
+#include "dyadix/ReadingPace.h"
+#include "dyadix/SpreadLayout.h"
 
 class EpubReaderActivity final : public ReaderActivity {
   std::shared_ptr<Epub> epub;
@@ -224,7 +224,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
   // `spreadRight`: the bar is for panel B's page of a spread (dip-7cg.30).
   void renderStatusBar(bool spreadRight = false) const;
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // Draws panel B's page of the spread (spreadPages.b) with this renderer and
   // copies it to panel B (FW-02); a blank panel B for spread::NONE.
   void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);

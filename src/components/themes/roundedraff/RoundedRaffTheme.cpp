@@ -12,7 +12,7 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "components/icons/cover.h"
-#include "diptynch/ButtonHints.h"
+#include "dyadix/ButtonHints.h"
 #include "fontIds.h"
 
 namespace {
@@ -204,8 +204,8 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
   if (gpio.hasTouch()) {
     return;
   }
-#if FREEINK_DEVICE_DIPTYNCH
-  diptynch_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
+#if FREEINK_DEVICE_DYADIX
+  dyadix_hints::drawFront(renderer, btn1, btn2, btn3, btn4);
   return;
 #endif
 

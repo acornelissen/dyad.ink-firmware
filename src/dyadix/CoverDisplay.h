@@ -1,0 +1,70 @@
+#pragma once
+
+#include <BoardConfig.h>
+
+#if FREEINK_DEVICE_DYADIX
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+class Epub;
+
+// Dyadix cover display: the Sharp LS032B7DD02 memory LCD on panel A's SPI bus
+// (spec HalCoverDisplay). It is powered whenever SYS is up and keeps its image
+// through deep sleep, so it is initialised only on a cold start and DISP is held
+// high while the board sleeps.
+class HalCoverDisplay {
+ public:
+  // Call after the panels' bus is up. On a cold start: all clear, then DISP
+  // high (LD-29205C 6-1). DISP stays low unless the RTC's CLKOUT, the panel's
+  // EXTCOMIN, is at 1 Hz (DSP-10). False when the display is left off.
+  bool begin(bool extcominAt1Hz);
+  bool ready() const { return ready_; }
+
+  void clear();
+  // Rows [firstRow, firstRow + lines), sharp_lcd::ROW_BYTES each.
+  bool writeRows(int firstRow, int lines, const uint8_t* rows);
+  // A cover_frame file (cover_art::ensureFrame), streamed a few lines at a time.
+  bool writeFrameFile(const std::string& path);
+
+  // Power-off (LD-29205C figure 6-2): clears the pixel memory, then drives
+  // every input it owns low. The caller stops EXTCOMIN and waits >= 30 us
+  // before removing 5 V.
+  void powerOff();
+
+  // Keeps DISP high through deep sleep (the deep-sleep pad hold latches it).
+  void prepareForDeepSleep() const;
+
+ private:
+  void burst(const uint8_t* bytes, size_t count) const;
+  bool ready_ = false;
+};
+
+extern HalCoverDisplay coverDisplay;
+
+namespace cover_display {
+// Shows the book's cover, building its frame on first use. Slow the first time
+// for a book (cover decode and dither), so callers run it when idle.
+void showBook(const Epub& epub);
+
+// After a power-on, shows the most recent book's cover from its cached frame,
+// so the display is not left blank until a book is opened. A no-op after deep
+// sleep or a soft reset, which keep the display's image.
+void restoreLastBook();
+
+// While awake: applies a cover display layout changed in settings (FW-04).
+void loop();
+
+// On the way to sleep, with the SD card still up and the reader closed:
+// re-reads the book's progress and redraws Book info, which shows it.
+void beforeSleep();
+
+// FW-19: a timer wake rewrites the last cover frame if it is due (the panel
+// asks for static images to be rewritten within 2 hours; this keeps it under
+// one), with the clock band over it, before the board sleeps again. Brings up
+// only the RTC, the SD card and the display's SPI bus.
+void timerWakeMaintenance();
+}  // namespace cover_display
+
+#endif

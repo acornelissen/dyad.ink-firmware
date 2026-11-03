@@ -128,7 +128,7 @@ class LibraryListActivity final : public UiTabListActivity {
   // Ring 0 is the strip; the selected BOOK is ring - 1, with the strip keeping
   // row 0 as the working selection exactly as the pre-ring code did.
   int selectedEntry() const;
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // FW-03: the selected book's cover and details on panel B.
   void showSelectionOnPanelB();
 #endif

@@ -11,7 +11,7 @@ class StatusBarSettingsActivity final : public UiListActivity {
 
   // Must equal ITEM_COUNT in the .cpp (static_assert'd there) — the max
   // possible row count (RTC-equipped devices show all of them).
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   static constexpr int MAX_STATUS_BAR_ITEMS = 9;  // with Time left in chapter (dip-q1f.10)
 #else
   static constexpr int MAX_STATUS_BAR_ITEMS = 8;

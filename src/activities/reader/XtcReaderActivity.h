@@ -19,8 +19,8 @@ class XtcReaderActivity final : public ReaderActivity {
   };
 
   void renderPage();
-#if FREEINK_DEVICE_DIPTYNCH
-  // dip-q1f.7: two pages across the panels (diptynch/ComicSpread.h).
+#if FREEINK_DEVICE_DYADIX
+  // dip-q1f.7: two pages across the panels (dyadix/ComicSpread.h).
   void renderSpread(uint32_t readingPage);
 #endif
   void openChapterSelection();

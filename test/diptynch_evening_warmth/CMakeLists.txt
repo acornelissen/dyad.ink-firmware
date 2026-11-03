@@ -1,4 +1,0 @@
-add_executable(DiptynchEveningWarmthTest EveningWarmthTest.cpp)
-target_include_directories(DiptynchEveningWarmthTest PRIVATE ../../src)
-target_link_libraries(DiptynchEveningWarmthTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DiptynchEveningWarmthTest)

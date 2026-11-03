@@ -59,33 +59,33 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
-#include "diptynch/ClosingBookmarks.h"
-#include "diptynch/Companion.h"
-#include "diptynch/CoverDisplay.h"
-#include "diptynch/CoverHighlight.h"
-#include "diptynch/CoverInfo.h"
-#include "diptynch/DualPanel.h"
-#include "diptynch/PaceStore.h"
-#include "diptynch/SpreadLayout.h"
-#include "diptynch/SpreadStatusBar.h"
+#include "dyadix/ClosingBookmarks.h"
+#include "dyadix/Companion.h"
+#include "dyadix/CoverDisplay.h"
+#include "dyadix/CoverHighlight.h"
+#include "dyadix/CoverInfo.h"
+#include "dyadix/DualPanel.h"
+#include "dyadix/PaceStore.h"
+#include "dyadix/SpreadLayout.h"
+#include "dyadix/SpreadStatusBar.h"
 #include "fontIds.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
 #include "util/PageTurn.h"
 #include "util/ScreenshotUtil.h"
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
 void toggleFrontlight();  // main.cpp
 #endif
 
 namespace {
-// The X4 Pro, X4 Classic and Diptynch carry the X4's panel but sit outside isXteinkDevice()
+// The X4 Pro, X4 Classic and Dyadix carry the X4's panel but sit outside isXteinkDevice()
 // (that helper also gates power management). Overlay refresh choices are per-panel:
 // this family runs the grayscale anti-aliasing pass, so chrome painted over a
 // fresh page needs the HALF ghost-cleanup and closing re-renders the page.
 bool xteinkClassPanel() {
   return gpio.isXteinkDevice() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic() || BoardConfig::isEegoA4() ||
-         BoardConfig::isDiptynch();
+         BoardConfig::isDyadix();
 }
 
 constexpr int PAGE_TURN_RATES[] = {1, 1, 3, 6, 12};
@@ -365,7 +365,7 @@ void EpubReaderActivity::openReaderMenu() {
   // pagination buffers; chapterPosition() covers that with the cached position.
   const ChapterPosition position = chapterPosition();
   const int bookProgressPercent = bookPercentFor(position);
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   {
     // FW-03: the book on panel B while the menu is on A; closing the menu
     // redraws the spread.
@@ -641,7 +641,7 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
 
 void EpubReaderActivity::onEnter() {
   ReaderActivity::onEnter();
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
   // shown; a pace saved earlier stays on the card until it is shown again.
   if (SETTINGS.statusBarTimeLeft) paceTracker = reading_pace::Tracker(pace_store::load());
@@ -651,7 +651,7 @@ void EpubReaderActivity::onEnter() {
 }
 
 void EpubReaderActivity::onExit() {
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   if (SETTINGS.lidBookmarks && halLid.isClosed()) saveClosingBookmark();
   if (SETTINGS.statusBarTimeLeft) pace_store::save(paceTracker.pace());
   if (SETTINGS.coverShowGoal) pace_store::saveLog(readingLog);
@@ -660,7 +660,7 @@ void EpubReaderActivity::onExit() {
   ReaderActivity::onExit();
 }
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
 void EpubReaderActivity::saveClosingBookmark() {
   // dip-q1f.18: the lid closed on this page. Only with a clock to trust: an
   // undated closing bookmark answers nothing. ActivityManager holds the render
@@ -741,7 +741,7 @@ void EpubReaderActivity::loop() {
 
   rememberBookOnceRendered();
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // dip-q1f.10: time on another screen (a menu, the chapter list) or under the
   // toolbar is not reading: the next turn is timed from when the page is back.
   {
@@ -942,7 +942,7 @@ void EpubReaderActivity::loop() {
   }
   const bool endOfBookMenuOpen = endOfBookMenuActive();
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // Spec 6.3: holding SELECT toggles the frontlight; the long-press menu
   // function does not apply on this board.
   const unsigned long confirmHoldMs = ReaderUtils::BOOKMARK_HOLD_MS;
@@ -955,7 +955,7 @@ void EpubReaderActivity::loop() {
                                   mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, confirmHoldMs);
   const bool confirmReleased = mappedInput.wasReleased(MappedInputManager::Button::Confirm);
   if (confirmLongPressed) {
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
     toggleFrontlight();
 #else
     switch (SETTINGS.longPressMenuFunction) {
@@ -1056,7 +1056,7 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // Spec 6.3: a MENU press opens the reader menu (it has Go Home); held, MENU
   // still goes back as upstream.
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) &&
@@ -1115,7 +1115,7 @@ void EpubReaderActivity::loop() {
   nextTriggered = nextTriggered || touch.next;
   if (!prevTriggered && !nextTriggered) {
     // Nothing to act on in this frame: build more of the chapter.
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
     // The book's cover on the cover display, once the first page is up.
     if (!coverDisplayShown && epub && lastRenderCompleteMs != 0) {
       coverDisplayShown = true;
@@ -1325,7 +1325,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       openFootnoteSelect(true);
       break;
     }
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
     case EpubReaderMenuActivity::MenuAction::COMPANION: {
       // dip-q1f.5: panel B switches between the next page and the companion.
       if (dual_panel::spreadActive(renderer) && renderer.getOrientation() == GfxRenderer::Portrait) {
@@ -1582,7 +1582,7 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
     RenderLock lock;
     clearDeferredReposition();
   }
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // Spreads (FW-02): turn by two within the chapter, or by one when the panels
   // turn one at a time (dip-q1f.1). Leaving it, the single-page branches below
   // do the chapter change from its edge page.
@@ -1658,7 +1658,7 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
 
 bool EpubReaderActivity::skipPages(int amount) {
   if (!section) return false;
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   paceTracker.restart(millis());
 #endif
   bleturner::acknowledgeLinkNote();
@@ -1856,7 +1856,7 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));
     ++sectionSerial;
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
     paceRestartPending = true;  // dip-q1f.10: laying it out is not reading
 #endif
     partialRebuildStartFailed = false;
@@ -2062,7 +2062,7 @@ void EpubReaderActivity::renderBook() {
 
   applyDeferredReposition();
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   spreadReadingPage = -1;
   spreadRenderIsTurn = spreadTurnPending;
   spreadTurnPending = false;
@@ -2116,7 +2116,7 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "No pages to render");
     renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_EMPTY_CHAPTER), true, EpdFontFamily::BOLD);
     renderStatusBar();
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
     // Panel B's page was blanked above; show that too, not the last spread.
     if (dual_panel::spreadActive(renderer)) {
       dual_panel::displayBoth(HalDisplay::FAST_REFRESH);
@@ -2136,7 +2136,7 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Page out of bounds: %d (max %d)", section->currentPage, section->pageCount);
     renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_OUT_OF_BOUNDS), true, EpdFontFamily::BOLD);
     renderStatusBar();
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
     // Panel B's page was blanked above; show that too, not the last spread.
     if (dual_panel::spreadActive(renderer)) {
       dual_panel::displayBoth(HalDisplay::FAST_REFRESH);
@@ -2195,7 +2195,7 @@ void EpubReaderActivity::renderBook() {
     markPageRendered();
   }
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   if (spreadReadingPage >= 0) {
     // Progress and bookmarks take the reading page's text offset, not panel A's.
     // Panel A shows another page only when the reading page is panel B's.
@@ -2346,7 +2346,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   // Black & White images: the page turns as plain B/W, images dither in the
   // B/W pass and text keeps its usual anti-aliasing.
   const bool imageGrayscale = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW;
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // Spreads run each panel's grey pass in turn (renderSpreadGrayscale); where
   // the panels cannot, their images dither in the B/W pass.
   const bool spreadBw = dual_panel::spreadActive(renderer);
@@ -2392,7 +2392,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
   };
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // dip-q1f.1: the placeholder pass below refreshes panel A, so a staggered
   // turn that leaves panel A alone skips it. Decided before panel A's page is
   // drawn, so its image is taken as changed.
@@ -2412,7 +2412,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   renderStatusBar();
   const auto tBwRender = millis();
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   if (spreadBw) {
     // Panel B's page is already in its framebuffer: refresh the panels whose
     // page changed (dip-q1f.1), on the reader's usual HALF/FAST cadence.
@@ -2652,7 +2652,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   }
 }
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
 void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, const int orientedMarginLeft) {
   const int left = section->currentPage;
   const int right = spreadPages.b;
@@ -3134,7 +3134,7 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
     }
   }
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   // dip-q1f.5: with the companion on panel B, panel A carries the whole bar.
   if (dual_panel::spreadActive(renderer) && !companionActive()) {
     // dip-7cg.30: running heads, as in a printed book. Panel A carries the book

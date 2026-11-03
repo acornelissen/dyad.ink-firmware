@@ -275,7 +275,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t clockUtcOffsetQ = 48;
   // Clock display format: 0 = 24-hour, 1 = 12-hour
   uint8_t clockFormat = 0;
-  // Diptynch cover display layout (spec FW-04).
+  // Dyadix cover display layout (spec FW-04).
   enum COVER_LAYOUT {
     COVER_LAYOUT_COVER_CLOCK = 0,
     COVER_LAYOUT_COVER_ONLY = 1,
@@ -296,7 +296,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // goal and the streak, in place of the book's progress (1 = shown).
   uint8_t coverShowGoal = 0;
   uint8_t readingGoalMinutes = 20;
-  // dip-q1f.1: Diptynch spreads turn as a whole, or one panel at a time so the
+  // dip-q1f.1: Dyadix spreads turn as a whole, or one panel at a time so the
   // refresh lands on the panel just read.
   enum SPREAD_TURNS { SPREAD_TURNS_WHOLE = 0, SPREAD_TURNS_STAGGERED = 1, SPREAD_TURNS_COUNT };
   uint8_t spreadTurns = SPREAD_TURNS_WHOLE;
@@ -390,7 +390,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Hide battery percentage
   uint8_t hideBatteryPercentage = HIDE_NEVER;
   // Long-press page turn button behavior
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   uint8_t longPressButtonBehavior = CHAPTER_SKIP;  // spec 6.3: long-press NEXT or PREV changes chapter
 #else
   uint8_t longPressButtonBehavior = OFF;
@@ -508,7 +508,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     uint8_t titleMode = HIDE_TITLE;  // STATUS_BAR_TITLE
     bool showBattery = false;
     bool showBatteryPercent = false;
-    bool showTimeLeft = false;                  // dip-q1f.10, Diptynch spreads
+    bool showTimeLeft = false;                  // dip-q1f.10, Dyadix spreads
     uint8_t clockMode = STATUS_BAR_CLOCK_HIDE;  // STATUS_BAR_CLOCK_MODE
     bool clock12h = false;
     uint8_t progressBarMode = HIDE_PROGRESS;  // STATUS_BAR_PROGRESS_BAR

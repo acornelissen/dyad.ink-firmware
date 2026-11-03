@@ -24,7 +24,7 @@
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
-#include "diptynch/DualPanel.h"
+#include "dyadix/DualPanel.h"
 #include "fontIds.h"
 
 int HomeActivity::getMenuItemCount() const {
@@ -472,7 +472,7 @@ void HomeActivity::render(RenderLock&&) {
   // self-insets in drawHeader, so only the cover/menu need it here.
   const Rect content = UITheme::getInstance().getContentArea(renderer);
 
-#if FREEINK_DEVICE_DIPTYNCH
+#if FREEINK_DEVICE_DYADIX
   {
     // FW-03: the selected recent book on panel B; menu items leave it blank.
     const bool isBook = selectorIndex >= 0 && selectorIndex < static_cast<int>(recentBooks.size());

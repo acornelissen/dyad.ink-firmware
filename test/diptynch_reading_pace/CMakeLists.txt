@@ -1,4 +1,0 @@
-add_executable(DiptynchReadingPaceTest ReadingPaceTest.cpp)
-target_include_directories(DiptynchReadingPaceTest PRIVATE ../../src)
-target_link_libraries(DiptynchReadingPaceTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DiptynchReadingPaceTest)

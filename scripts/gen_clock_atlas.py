@@ -95,7 +95,7 @@ print("%s: %d rows, digit %d bytes, colon %d bytes, %d bytes" % (OUT.name, rows_
 # FW-05: the band's side items (book progress, battery) in a smaller size, for
 # the main core only: it composes them into two small images the ULP copies.
 # Glyphs keep their own widths here, since composing is bit by bit.
-SIDE_OUT = ROOT / "src/diptynch/CoverBandFont.h"
+SIDE_OUT = ROOT / "src/dyadix/CoverBandFont.h"
 SIDE_PIXEL_SIZE = 22  # digits come out about 16 px tall
 face.set_pixel_sizes(0, SIDE_PIXEL_SIZE)
 side = {c: render(c) for c in "0123456789%"}

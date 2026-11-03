@@ -24,9 +24,9 @@ class HalClock {
 
   // True if an RTC is present on this device
   bool isAvailable() const { return _available; }
-  // RV-3032 boards: CLKOUT verified at 1 Hz (it drives Diptynch's cover display EXTCOMIN).
+  // RV-3032 boards: CLKOUT verified at 1 Hz (it drives Dyadix's cover display EXTCOMIN).
   bool oneHzClockOut() const { return _available && _sdkRtc.oneHzClockOut(); }
-  // RV-3032 boards: the minute pulse on INT (Diptynch's ULP clock tick).
+  // RV-3032 boards: the minute pulse on INT (Dyadix's ULP clock tick).
   bool setMinuteUpdate(bool on) const { return _available && _sdkRtc.setMinuteUpdate(on); }
   // RV-3032 boards: CLKOUT on or held low until the next power-up (FW-09 power-off).
   bool setClockOutput(bool on) const { return _available && _sdkRtc.setClockOutput(on); }
