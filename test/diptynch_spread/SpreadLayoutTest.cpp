@@ -300,3 +300,27 @@ TEST(SpreadLayout, CompanionStaysOnPanelBAcrossTurns) {
   chapter.sameLayout = false;  // a new chapter: the map changes
   EXPECT_EQ(refresh(before, (spread::Shown{0, spread::COMPANION}), chapter), spread::BOTH);
 }
+
+// dip-q1f.8: tall mode, two landscape pages stacked, panel A on top.
+TEST(SpreadLayout, SpreadsInPortraitAndInLandscapeWithTallMode) {
+  // spreadsShown(panelB, portrait, landscape, tallMode)
+  EXPECT_TRUE(spread::spreadsShown(true, true, false, false));
+  EXPECT_TRUE(spread::spreadsShown(true, true, false, true));
+  EXPECT_FALSE(spread::spreadsShown(true, false, true, false));  // landscape: panel A only, as before
+  EXPECT_TRUE(spread::spreadsShown(true, false, true, true));    // tall mode
+  EXPECT_FALSE(spread::spreadsShown(false, true, false, true));  // no panel B
+  EXPECT_FALSE(spread::spreadsShown(false, false, true, true));
+}
+
+TEST(SpreadLayout, InvertedPortraitShowsPanelAOnlyEvenInTallMode) {
+  EXPECT_FALSE(spread::spreadsShown(true, false, false, false));
+  EXPECT_FALSE(spread::spreadsShown(true, false, false, true));
+}
+
+TEST(SpreadLayout, TallModeTurnsWholeSpreads) {
+  // Staggered turns and the companion are portrait spreads only.
+  EXPECT_TRUE(spread::onePageAtATime(true, true, false));
+  EXPECT_TRUE(spread::onePageAtATime(true, false, true));
+  EXPECT_FALSE(spread::onePageAtATime(false, true, true));
+  EXPECT_FALSE(spread::onePageAtATime(true, false, false));
+}

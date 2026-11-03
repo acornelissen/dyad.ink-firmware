@@ -1272,7 +1272,9 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
 #if FREEINK_DEVICE_DIPTYNCH
     case EpubReaderMenuActivity::MenuAction::COMPANION: {
       // dip-q1f.5: panel B switches between the next page and the companion.
-      if (dual_panel::spreadActive(renderer)) companionShown = !companionShown;
+      if (dual_panel::spreadActive(renderer) && renderer.getOrientation() == GfxRenderer::Portrait) {
+        companionShown = !companionShown;
+      }
       requestUpdate();
       break;
     }
@@ -2017,8 +2019,8 @@ void EpubReaderActivity::renderBook() {
            static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered)) {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // the other panel keeps or blanks
     }
-    spreadPages = companionShown ? spread::Shown{page, spread::COMPANION}
-                                 : spread::shownPages(page, section->pageCount, staggered);
+    spreadPages = companionActive() ? spread::Shown{page, spread::COMPANION}
+                                    : spread::shownPages(page, section->pageCount, staggered);
     // dip-q1f.10: the pages from the reading position to the chapter's end.
     spreadTimeLeft.clear();
     if (SETTINGS.statusBarTimeLeft) {
@@ -2594,7 +2596,7 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   renderer.clearScreen();
   spreadRightHasImages = false;
   spreadRightVisibleOffset.reset();
-  if (companionShown) {
+  if (companionActive()) {
     // A turn leaves the companion as it is on panel B when nothing else has
     // drawn there and the chapter is the same: keep its framebuffer and skip
     // the redraw and its card reads.
@@ -2662,7 +2664,13 @@ uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool 
 }
 
 bool EpubReaderActivity::spreadOnePage() const {
-  return SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED || companionShown;
+  return spread::onePageAtATime(renderer.getOrientation() == GfxRenderer::Portrait,
+                                SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionShown);
+}
+
+bool EpubReaderActivity::companionActive() const {
+  // dip-q1f.8: tall mode (landscape spreads) shows no companion.
+  return companionShown && renderer.getOrientation() == GfxRenderer::Portrait;
 }
 
 void EpubReaderActivity::drawCompanion() const {
@@ -2981,7 +2989,7 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
 
 #if FREEINK_DEVICE_DIPTYNCH
   // dip-q1f.5: with the companion on panel B, panel A carries the whole bar.
-  if (dual_panel::spreadActive(renderer) && !companionShown) {
+  if (dual_panel::spreadActive(renderer) && !companionActive()) {
     // dip-7cg.30: running heads, as in a printed book. Panel A carries the book
     // title, or a note in its place; panel B the chapter.
     std::string head;
@@ -2999,11 +3007,12 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
     const float barProgress = sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS
                                   ? (epub ? epub->calculateProgress(currentSpineIndex, spreadChapterProg) * 100 : 0)
                                   : spreadChapterProg * 100;
-    spread_status::draw(renderer,
-                        {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
-                         static_cast<int>(pageCount), section ? section->isBuilding() : false,
-                         static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress), std::move(head),
-                         textYOffset, currentPageBookmarked, spreadRight ? spreadTimeLeft : std::string()});
+    spread_status::draw(
+        renderer,
+        {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage, static_cast<int>(pageCount),
+         section ? section->isBuilding() : false, static_cast<int>(std::lround(bookProgress)),
+         static_cast<int>(barProgress), std::move(head), textYOffset, currentPageBookmarked,
+         spreadRight ? spreadTimeLeft : std::string(), renderer.getOrientation() != GfxRenderer::Portrait});
     return;
   }
 #endif

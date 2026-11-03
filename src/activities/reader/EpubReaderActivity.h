@@ -268,6 +268,8 @@ class EpubReaderActivity final : public ReaderActivity {
   void drawCompanion() const;
   // One page per turn: staggered turns, or the companion on panel B.
   bool spreadOnePage() const;
+  // The companion shows only on portrait spreads (dip-q1f.8).
+  bool companionActive() const;
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
   // this render (empty when not shown).
   reading_pace::Tracker paceTracker;

@@ -59,6 +59,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          {StrId::STR_SPREAD_TURNS_WHOLE, StrId::STR_SPREAD_TURNS_STAGGERED}, "spreadTurns",
                          StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_SPREAD_TURNS));
+  emit(SettingInfo::Toggle(StrId::STR_TALL_MODE, &CrossPointSettings::tallMode, "tallMode", StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_TALL_MODE));
   emit(SettingInfo::Enum(StrId::STR_COMIC_PAGE_ORDER, &CrossPointSettings::comicPageOrder,
                          {StrId::STR_COMIC_PAGES_LTR, StrId::STR_COMIC_PAGES_RTL}, "comicPageOrder",
                          StrId::STR_CAT_DISPLAY)

@@ -25,6 +25,7 @@ struct Bar {
   int titleYOffset;
   bool bookmarked;
   std::string timeLeft;  // dip-q1f.10: panel B's time left in the chapter, or empty
+  bool stacked = false;  // dip-q1f.8: tall mode, panels one above the other
 };
 
 void draw(const GfxRenderer& renderer, const Bar& bar);

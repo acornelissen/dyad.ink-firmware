@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "ButtonHints.h"
+#include "CrossPointSettings.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
@@ -128,7 +129,11 @@ void finishPanelB() {
   if (panelBPresent) rendererB.cleanupGrayscaleWithFrameBuffer();  // waits, reseeds its baseline
 }
 
-bool spreadActive(const GfxRenderer& r) { return panelBPresent && r.getOrientation() == GfxRenderer::Portrait; }
+bool spreadActive(const GfxRenderer& r) {
+  const auto o = r.getOrientation();
+  const bool landscape = o == GfxRenderer::LandscapeClockwise || o == GfxRenderer::LandscapeCounterClockwise;
+  return spread::spreadsShown(panelBPresent, o == GfxRenderer::Portrait, landscape, SETTINGS.tallMode != 0);
+}
 
 void copyFromPanelA() {
   settle();

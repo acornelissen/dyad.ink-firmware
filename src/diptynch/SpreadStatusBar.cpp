@@ -110,7 +110,11 @@ void draw(const GfxRenderer& renderer, const Bar& bar) {
 
   // One progress bar across the spread, flush with the bottom edge as on a single page.
   if (sb.showsProgressBar()) {
-    const int fill = barFill(bar.side, bar.barPercent, renderer.getScreenWidth());
+    // Side by side the two halves make one bar across the hinge; stacked in
+    // tall mode, each panel shows the whole bar.
+    const int width = renderer.getScreenWidth();
+    const int fill =
+        bar.stacked ? width * std::clamp(bar.barPercent, 0, 100) / 100 : barFill(bar.side, bar.barPercent, width);
     const int y = renderer.getScreenHeight() - marginBottom - sb.progressBarHeightPx + 1;
     renderer.fillRect(0, y, fill, sb.progressBarHeightPx + marginBottom - 1, true);
   }

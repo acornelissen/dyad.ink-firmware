@@ -82,7 +82,8 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
     items.push_back({MenuAction::VIEW_CLIPPINGS, StrId::STR_VIEW_CLIPPINGS});
   }
 #if FREEINK_DEVICE_DIPTYNCH
-  // Spreads only: panel B there and the reader in portrait (dual_panel::spreadActive).
+  // Portrait spreads only: panel B there and the reader in portrait (tall mode's
+  // landscape spreads show no companion).
   if (dual_panel::present() && SETTINGS.orientation == CrossPointSettings::PORTRAIT) {
     items.push_back({MenuAction::COMPANION, StrId::STR_COMPANION_PANEL});
   }

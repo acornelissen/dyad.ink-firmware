@@ -71,6 +71,19 @@ constexpr uint16_t buildTarget(const uint16_t page, const bool staggered) {
   return staggered ? static_cast<uint16_t>(page + 1) : buildTarget(leftPageOf(page));
 }
 
+// dip-q1f.8: spreads show with panel B there, in portrait, or in a landscape
+// orientation with tall mode on: a landscape page on each panel, panel A's on
+// top. Inverted portrait shows panel A only.
+constexpr bool spreadsShown(const bool panelB, const bool portrait, const bool landscape, const bool tallMode) {
+  return panelB && (portrait || (landscape && tallMode));
+}
+
+// One page per turn (staggered turns, or the companion on panel B): portrait
+// spreads only; tall mode turns whole spreads.
+constexpr bool onePageAtATime(const bool portrait, const bool staggered, const bool companion) {
+  return portrait && (staggered || companion);
+}
+
 // The panels a spread render refreshes, as a mask (dual_panel uses the same bits).
 constexpr uint8_t PANEL_A = 1;
 constexpr uint8_t PANEL_B = 2;

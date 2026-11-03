@@ -63,7 +63,8 @@ uint32_t imageHash(uint8_t panel);
 void finishPanelB();
 
 // Whether the reader shows spreads (FW-02): panel B is there and the reader is
-// in portrait, the panels' native page shape.
+// in portrait, the panels' native page shape, or in landscape with tall mode
+// on (dip-q1f.8): a landscape page on each panel, panel A's on top.
 bool spreadActive(const GfxRenderer& renderer);
 
 // Copies panel A's framebuffer to panel B's: the reader draws panel B's page
