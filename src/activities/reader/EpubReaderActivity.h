@@ -201,6 +201,8 @@ class EpubReaderActivity final : public ReaderActivity {
   std::string moreRowValue(int row) const;
   void activateMoreRow(int row);
   void openFootnoteSelect(bool reopenMenuOnCancel);
+  // Whether the visible page, or on a spread either visible page, cites notes.
+  bool hasFootnotes() const;
   void openDictionaryWordSelect();
   void startClipSelection(int initialX = -1, int initialY = -1,
                           ClipSelectionActivity::Mode mode = ClipSelectionActivity::Mode::Clip);
@@ -244,6 +246,19 @@ class EpubReaderActivity final : public ReaderActivity {
   void recordSpreadShown(uint8_t panels);
   bool spreadRightHasImages = false;                 // the last renderSpreadRightPage() page
   std::optional<uint32_t> spreadRightVisibleOffset;  // its text offset, for progress and bookmarks
+  std::vector<FootnoteEntry> spreadRightFootnotes;   // the notes it cites (dip-q1f.3)
+  // dip-q1f.3: the notes on both visible pages, on panel B beside the page.
+  // openNotesPanel() asks for them; loop() redraws the spread, then
+  // startNotesPanel() opens them.
+  void openNotesPanel();
+  void startNotesPanel();
+  std::vector<FootnoteEntry> pendingNotes;
+  unsigned long pendingNotesSince = 0;
+  bool pendingNotesRedrawAsked = false;
+  // How long the notes wait for a redraw something else asked for.
+  static constexpr unsigned long NOTES_REDRAW_GRACE_MS = 300;
+  static constexpr unsigned long NOTES_WAIT_MAX_MS = 2000;
+  uint32_t pageShownARefreshes = 0;  // panel A's refresh count when the page last showed
   bool coverDisplayShown = false;
   spread::Shown spreadPages{0, spread::NONE};  // this render's pages, panel A and panel B
   // Staggered, panel A can show the page after the reading position: renderBook()
@@ -280,6 +295,8 @@ class EpubReaderActivity final : public ReaderActivity {
   bool spreadOnePage() const;
   // The companion shows only on portrait spreads (dip-q1f.8).
   bool companionActive() const;
+  // dip-q1f.3: the footnote action shows the notes on panel B, beside the page.
+  bool notesBesidePage() const;
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
   // this render (empty when not shown).
   reading_pace::Tracker paceTracker;

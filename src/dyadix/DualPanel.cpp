@@ -4,10 +4,12 @@
 
 #include <Bitmap.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 #include "ButtonHints.h"
 #include "CrossPointSettings.h"
@@ -270,6 +272,78 @@ void showReadingContext(const std::string& title, const std::string& author, con
   shownKey = "\x01";
   rendererB.clearScreen();
   drawBookDetails(title, author, chapter, percent);
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showNote(const std::string& heading, const std::string& position, const std::string& text) {
+  if (!panelBPresent) return;
+  settle();
+  shownKey = "\x01";
+  rendererB.clearScreen();
+  const int width = rendererB.getScreenWidth();
+  const int height = rendererB.getScreenHeight();
+  constexpr int SIDE = 44;  // clear of the side button hints
+  const int textWidth = width - 2 * SIDE;
+  int y = dyadix_hints::TAB_H + 40;
+  // The position sits at the right of the heading's row; the heading gets the rest.
+  int positionWidth = 0;
+  if (!position.empty()) {
+    positionWidth = rendererB.getTextWidth(UI_10_FONT_ID, position.c_str());
+    rendererB.drawText(UI_10_FONT_ID, width - SIDE - positionWidth, y + 4, position.c_str());
+  }
+  const int headingWidth = textWidth - (positionWidth > 0 ? positionWidth + 16 : 0);
+  rendererB.drawText(UI_12_FONT_ID, SIDE, y,
+                     rendererB.truncatedText(UI_12_FONT_ID, heading.c_str(), headingWidth, EpdFontFamily::BOLD).c_str(),
+                     true, EpdFontFamily::BOLD);
+  y += 56;
+  const int lineHeight = rendererB.getLineHeight(UI_10_FONT_ID);
+  const int maxLines = (height - 40 - y) / lineHeight;
+  const std::string body = text.empty() ? std::string(tr(STR_NOTE_NOT_FOUND)) : text;
+  // Lay the note out first ("" is a half-line gap between paragraphs), so a
+  // note that runs past the panel ends in an ellipsis wherever it is cut.
+  std::vector<std::string> lines;
+  int used = 0;  // in half lines
+  bool cut = false;
+  for (size_t pos = 0; pos <= body.size() && !cut;) {
+    size_t end = body.find('\n', pos);
+    if (end == std::string::npos) end = body.size();
+    const std::string paragraph = body.substr(pos, end - pos);
+    pos = end + 1;
+    if (paragraph.empty()) {
+      if (!lines.empty() && !lines.back().empty()) {
+        lines.emplace_back();
+        used += 1;
+      }
+      continue;
+    }
+    const int room = (2 * maxLines - used) / 2;
+    if (room <= 0) {
+      cut = true;
+      break;
+    }
+    // One extra line tells whether the paragraph runs past the panel.
+    auto wrapped = rendererB.wrappedText(UI_10_FONT_ID, paragraph.c_str(), textWidth, room + 1);
+    if (static_cast<int>(wrapped.size()) > room) {
+      wrapped.resize(room);
+      cut = true;
+    }
+    for (auto& line : wrapped) lines.push_back(std::move(line));
+    used += 2 * static_cast<int>(wrapped.size());
+  }
+  while (!lines.empty() && lines.back().empty()) lines.pop_back();
+  if (cut && !lines.empty()) {
+    lines.back() = rendererB.truncatedText(UI_10_FONT_ID, (lines.back() + " \xE2\x80\xA6").c_str(), textWidth);
+  }
+  for (const auto& line : lines) {
+    if (line.empty()) {
+      y += lineHeight / 2;
+      continue;
+    }
+    rendererB.drawText(UI_10_FONT_ID, SIDE, y, line.c_str());
+    y += lineHeight;
+  }
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;

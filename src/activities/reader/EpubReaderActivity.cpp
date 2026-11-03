@@ -65,6 +65,8 @@
 #include "dyadix/CoverHighlight.h"
 #include "dyadix/CoverInfo.h"
 #include "dyadix/DualPanel.h"
+#include "dyadix/NoteText.h"
+#include "dyadix/NotesPanelActivity.h"
 #include "dyadix/PaceStore.h"
 #include "dyadix/SpreadLayout.h"
 #include "dyadix/SpreadStatusBar.h"
@@ -376,22 +378,22 @@ void EpubReaderActivity::openReaderMenu() {
   }
 #endif
 
-  startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
-                             renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
-                             bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
-                         [this](const ActivityResult& result) {
-                           const auto& menu = std::get<MenuResult>(result.data);
+  startActivityForResult(
+      std::make_unique<EpubReaderMenuActivity>(
+          renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages, bookProgressPercent,
+          SETTINGS.orientation, hasFootnotes(), !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
+      [this](const ActivityResult& result) {
+        const auto& menu = std::get<MenuResult>(result.data);
 
-                           if (SETTINGS.orientation != menu.orientation) {
-                             applyOrientation(menu.orientation);
-                           }
+        if (SETTINGS.orientation != menu.orientation) {
+          applyOrientation(menu.orientation);
+        }
 
-                           toggleAutoPageTurn(menu.pageTurnOption);
-                           if (!result.isCancelled) {
-                             onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
-                           }
-                         });
+        toggleAutoPageTurn(menu.pageTurnOption);
+        if (!result.isCancelled) {
+          onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
+        }
+      });
 }
 
 // Runs on the render task, under its lock, right before every chapter build. The page turner's
@@ -604,6 +606,13 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 }
 
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
+#if FREEINK_DEVICE_DYADIX
+  // dip-q1f.3: on a spread the notes open on panel B, beside the page.
+  if (section && notesBesidePage()) {
+    openNotesPanel();
+    return;
+  }
+#endif
   if (!section || currentPageFootnotes.empty()) return;
   if (currentPageFootnotes.size() == 1) {
     navigateToHref(currentPageFootnotes[0].href, true);
@@ -708,6 +717,41 @@ void EpubReaderActivity::saveCoverHighlight() const {
 }
 #endif
 
+#if FREEINK_DEVICE_DYADIX
+void EpubReaderActivity::openNotesPanel() {
+  // The notes cited on both visible pages, taken under the render lock: a
+  // render in flight rewrites both lists. They open from loop() once panel A
+  // shows the spread again.
+  constexpr size_t MAX_NOTES = 16;
+  RenderLock lock;
+  pendingNotes = note_text::spreadNotes(currentPageFootnotes, spreadRightFootnotes, MAX_NOTES);
+  pendingNotesSince = millis();
+  pendingNotesRedrawAsked = false;
+}
+
+void EpubReaderActivity::startNotesPanel() {
+  auto panel =
+      makeUniqueNoThrow<NotesPanelActivity>(renderer, mappedInput, epub, currentSpineIndex, std::move(pendingNotes));
+  pendingNotes.clear();
+  if (!panel) {
+    LOG_ERR("ERA", "OOM: NotesPanelActivity");
+    return;
+  }
+  // Back always returns to the spread, wherever the notes were opened from.
+  startActivityForResult(std::move(panel), [this](const ActivityResult& result) {
+    if (!result.isCancelled) navigateToHref(std::get<FootnoteResult>(result.data).href, true);
+    requestUpdate();
+  });
+}
+#endif
+
+bool EpubReaderActivity::hasFootnotes() const {
+#if FREEINK_DEVICE_DYADIX
+  if (notesBesidePage() && !spreadRightFootnotes.empty()) return true;
+#endif
+  return !currentPageFootnotes.empty();
+}
+
 void EpubReaderActivity::openClippings() {
   if (!CLIPPINGS.hasClippings()) {
     requestUpdate();
@@ -751,6 +795,22 @@ void EpubReaderActivity::loop() {
     // and its page shows.
     if (!RenderLock::peek() && paceRestartPending.exchange(false)) paceTracker.restart(now);
     lastReaderLoopMs = now;
+  }
+  // dip-q1f.3: notes asked for. They open once panel A shows the spread: at
+  // once from a button, after the redraw the reader menu's close already asks
+  // for, or after one redraw asked for here when nothing else repaints panel A
+  // (the toolbar closing).
+  if (!pendingNotes.empty()) {
+    if (RenderLock::peek()) return;  // a render is under way
+    // Opened anyway after NOTES_WAIT_MAX_MS: the reader never waits on it for long.
+    if (dual_panel::refreshCount(dual_panel::PANEL_A) == pageShownARefreshes ||
+        millis() - pendingNotesSince >= NOTES_WAIT_MAX_MS) {
+      startNotesPanel();
+    } else if (!pendingNotesRedrawAsked && millis() - pendingNotesSince >= NOTES_REDRAW_GRACE_MS) {
+      pendingNotesRedrawAsked = true;
+      requestUpdate();
+    }
+    return;
   }
 #endif
 
@@ -1755,6 +1815,11 @@ void EpubReaderActivity::render(RenderLock&& lock) {
     return;
   }
   ReaderActivity::render(std::move(lock));
+#if FREEINK_DEVICE_DYADIX
+  // dip-q1f.3: panel A as the page's render left it, popups included (not
+  // the toolbar, which is drawn over it). The notes panel waits for this.
+  if (overlay == Overlay::None) pageShownARefreshes = dual_panel::refreshCount(dual_panel::PANEL_A);
+#endif
 }
 
 bool EpubReaderActivity::remoteShortcut(const bool readerMenu) {
@@ -2659,6 +2724,7 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   renderer.clearScreen();
   spreadRightHasImages = false;
   spreadRightVisibleOffset.reset();
+  spreadRightFootnotes.clear();  // dip-q1f.3: none unless panel B shows a page
   if (companionActive()) {
     // A turn leaves the companion as it is on panel B when nothing else has
     // drawn there and the chapter is the same: keep its framebuffer and skip
@@ -2680,6 +2746,7 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
       updateBookmarkFlag();
       spreadRightHasImages = page->hasImages();
       spreadRightVisibleOffset = page->visibleTextOffset;
+      spreadRightFootnotes = page->footnotes;  // dip-q1f.3: panel B's notes too
       renderer.setDitherImagesInBw(!spreadImagesInGrey());
       {
         auto scope = renderer.getFontCacheManager()->createPrewarmScope();
@@ -2732,6 +2799,12 @@ uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool 
 bool EpubReaderActivity::spreadOnePage() const {
   return spread::onePageAtATime(renderer.getOrientation() == GfxRenderer::Portrait,
                                 SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionShown);
+}
+
+bool EpubReaderActivity::notesBesidePage() const {
+  // dip-q1f.3: portrait spreads only. Tall mode's landscape pages keep the
+  // footnote action as it was, like the companion.
+  return dual_panel::spreadActive(renderer) && renderer.getOrientation() == GfxRenderer::Portrait;
 }
 
 bool EpubReaderActivity::companionActive() const {
@@ -3779,8 +3852,7 @@ void EpubReaderActivity::applyReaderTextSettings() {
 // two entries that have their own tool (chapters -> Contents, text -> Text).
 void EpubReaderActivity::buildMoreActions() {
   using MA = EpubReaderMenuActivity::MenuAction;
-  EpubReaderMenuActivity::buildMenuItems(moreItems, !currentPageFootnotes.empty(), !cachedBookmarks.empty(),
-                                         CLIPPINGS.hasClippings());
+  EpubReaderMenuActivity::buildMenuItems(moreItems, hasFootnotes(), !cachedBookmarks.empty(), CLIPPINGS.hasClippings());
   moreItems.erase(std::remove_if(moreItems.begin(), moreItems.end(),
                                  [](const auto& item) {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;

@@ -87,6 +87,13 @@ void showSettingContext(const char* name, const std::string& value, const char* 
 // author, chapter (may be empty) and progress (negative for unknown).
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter, int percent);
 
+// dip-q1f.3: panel B shows a note while panel A keeps the page that cites it:
+// `heading` (the note's number), `position` (which note of how many, may be
+// empty) and `text` (paragraphs split by blank lines; empty for a note that
+// could not be found), with panel B's button hints. Refreshed in the
+// background, so the buttons answer at once.
+void showNote(const std::string& heading, const std::string& position, const std::string& text);
+
 // FW-13: panel B's sleep screen beside panel A's: the book at `bookPath` (its
 // title, author and progress) and the battery, or a blank panel for no book.
 // Refreshed in the background so panel A's sleep screen does not wait for it;
