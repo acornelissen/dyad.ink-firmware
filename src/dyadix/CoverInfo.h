@@ -31,6 +31,10 @@ bool buildIfFoundFrame(std::string& outPath);
 constexpr char CHARGING_LABELS_PATH[] = "/.crosspoint/cover_charging.bin";
 bool buildChargingLabels();
 
+// A book moved from `from` to `to` (Move finished books to Read folder): its
+// saved highlight and last line follow it.
+void bookMoved(const std::string& from, const std::string& to);
+
 // Keeps `text` (a highlight's text) for `bookPath`; empty text removes the
 // saved one. Book and highlight text are untrusted: tidied and capped.
 void saveHighlight(const std::string& bookPath, const std::string& text);

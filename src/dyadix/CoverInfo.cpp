@@ -378,6 +378,15 @@ void saveLastLine(const std::string& bookPath, const std::string& line) {
   }
 }
 
+void bookMoved(const std::string& from, const std::string& to) {
+  // dip-q1f.11, .9: a finished book moved to the Read folder keeps its saved
+  // highlight and last line, which are kept against its path.
+  const std::string highlight = loadHighlight(from);
+  if (!highlight.empty()) saveHighlight(to, highlight);
+  const std::string line = loadLastLine(from);
+  if (!line.empty()) saveLastLine(to, line);
+}
+
 }  // namespace cover_info
 
 #endif

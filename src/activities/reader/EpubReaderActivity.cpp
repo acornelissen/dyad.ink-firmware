@@ -223,6 +223,9 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
   }
 
   RECENT_BOOKS.updatePath(srcPath, dstPath, oldCachePath, cacheMoved ? newCachePath : oldCachePath);
+#if FREEINK_DEVICE_DYADIX
+  cover_info::bookMoved(srcPath, dstPath);
+#endif
   if (APP_STATE.openEpubPath == srcPath) {
     APP_STATE.openEpubPath = dstPath;
     APP_STATE.saveToFile();
@@ -1719,7 +1722,7 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
       if (isForwardTurn && !automaticPageTurnActive &&
           (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard)) {
         const uint32_t readMs = paceTracker.turned(millis(), staggered ? 1 : 2);
-        chapterTime.add(currentSpineIndex, readMs);  // dip-q1f.22
+        chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
         // dip-q1f.12: the reading counted towards today's goal.
         const int32_t day = SETTINGS.coverShowGoal && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
         if (day != reading_log::NO_DAY) {
@@ -2812,8 +2815,9 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
                            dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB;
     if (unchanged) return;
     drawCompanion();
-  } else if (SETTINGS.chapterEndCard && chapter_card::shows(right == spread::NONE, left, section->pageCount,
-                                                            !section->isBuilding() && !section->isPartial())) {
+  } else if (SETTINGS.chapterEndCard &&
+             chapter_card::shows(right == spread::NONE, left, section->pageCount,
+                                 !section->isBuilding() && !section->isPartial(), contentsChapterEndsHere())) {
     drawChapterCard();
   } else if (right >= 0) {
     if (auto page = section->loadPage(right)) {
@@ -2890,6 +2894,19 @@ bool EpubReaderActivity::companionActive() const {
   return companionShown && renderer.getOrientation() == GfxRenderer::Portrait;
 }
 
+int EpubReaderActivity::contentsChapterKey() const {
+  // The contents entry this file belongs to, so a chapter split over files is
+  // one chapter; a file outside the contents is its own.
+  const int toc = epub ? epub->getTocIndexForSpineIndex(currentSpineIndex) : -1;
+  return toc >= 0 ? toc : -2 - currentSpineIndex;
+}
+
+bool EpubReaderActivity::contentsChapterEndsHere() const {
+  const int next = currentSpineIndex + 1;
+  const int tocNext = next < epub->getSpineItemsCount() ? epub->getTocIndexForSpineIndex(next) : -1;
+  return chapter_card::endsChapter(epub->getTocIndexForSpineIndex(currentSpineIndex), tocNext);
+}
+
 void EpubReaderActivity::drawChapterCard() const {
   // dip-q1f.22: what the chapter just read came to, and what the next holds,
   // in the companion's UI fonts, into panel A's framebuffer for copying across.
@@ -2926,15 +2943,20 @@ void EpubReaderActivity::drawChapterCard() const {
   y += 24;
 
   char text[96];
-  const int minutes = chapter_card::minutesRead(chapterTime.msIn(currentSpineIndex));
+  const int minutes = chapter_card::minutesRead(chapterTime.msIn(contentsChapterKey()));
   if (minutes > 0) {
     snprintf(text, sizeof(text), tr(STR_CHAPTER_END_READ), minutesText(minutes).c_str());
     line(y, text, EpdFontFamily::REGULAR);
   }
   int highlights = 0;
+  const int tocHere = epub->getTocIndexForSpineIndex(currentSpineIndex);
   for (size_t i = 0; i < CLIPPINGS.clippingCount(); ++i) {
     const Clipping* clipping = CLIPPINGS.clippingAt(i);
-    if (clipping && clipping->spineIndex == currentSpineIndex) ++highlights;
+    // In any file of this contents chapter.
+    if (clipping && (clipping->spineIndex == currentSpineIndex ||
+                     (tocHere >= 0 && epub->getTocIndexForSpineIndex(clipping->spineIndex) == tocHere))) {
+      ++highlights;
+    }
   }
   snprintf(text, sizeof(text), tr(STR_CHAPTER_END_HIGHLIGHTS), highlights);
   line(y, text, EpdFontFamily::REGULAR);
@@ -2949,17 +2971,21 @@ void EpubReaderActivity::drawChapterCard() const {
   }
   renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_CHAPTER_END_NEXT), true, EpdFontFamily::BOLD);
   y += 48;
-  // A chapter split over several files keeps its contents entry: no title then.
+  const int tocNext = epub->getTocIndexForSpineIndex(next);
   const std::string nextTitle = tocTitle(next);
-  if (!nextTitle.empty() && epub->getTocIndexForSpineIndex(next) != epub->getTocIndexForSpineIndex(currentSpineIndex)) {
-    line(y, nextTitle, EpdFontFamily::BOLD);
-  }
+  if (!nextTitle.empty()) line(y, nextTitle, EpdFontFamily::BOLD);
   const auto spineBytes = [this](const int spine) -> uint64_t {
     const size_t end = epub->getCumulativeSpineItemSize(spine);
     const size_t start = spine > 0 ? epub->getCumulativeSpineItemSize(spine - 1) : 0;
     return end > start ? end - start : 0;
   };
-  const int pages = chapter_card::estimatePages(section->pageCount, spineBytes(currentSpineIndex), spineBytes(next));
+  // The next chapter's files: all those of its contents entry.
+  uint64_t nextBytes = 0;
+  for (int spine = next; spine < epub->getSpineItemsCount(); ++spine) {
+    if (spine > next && (tocNext < 0 || epub->getTocIndexForSpineIndex(spine) != tocNext)) break;
+    nextBytes += spineBytes(spine);
+  }
+  const int pages = chapter_card::estimatePages(section->pageCount, spineBytes(currentSpineIndex), nextBytes);
   if (pages > 0) {
     snprintf(text, sizeof(text), tr(STR_CHAPTER_END_PAGES), pages);
     line(y, text, EpdFontFamily::REGULAR);
@@ -3018,11 +3044,18 @@ void EpubReaderActivity::drawCompanion() const {
   y += 48;
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int bottom = height - 40;
-  int shown = 0;
-  for (size_t i = 0; i < CLIPPINGS.clippingCount() && shown < MAX_HIGHLIGHTS; ++i) {
+  // This chapter's highlights, newest first; a line says how many more.
+  std::vector<companion::Made> made;
+  for (size_t i = 0; i < CLIPPINGS.clippingCount(); ++i) {
     const Clipping* clipping = CLIPPINGS.clippingAt(i);
-    if (!clipping || clipping->spineIndex != currentSpineIndex) continue;
-    const int room = (bottom - y) / lineHeight;
+    if (clipping && clipping->spineIndex == currentSpineIndex) made.push_back({i, clipping->timestamp});
+  }
+  const auto order = companion::newestFirst(std::move(made));
+  const int moreRoom = lineHeight + 6;  // kept for the 'and N more' line
+  int shown = 0;
+  for (const size_t i : order) {
+    if (shown >= MAX_HIGHLIGHTS) break;
+    const int room = (bottom - moreRoom - y) / lineHeight;
     if (room <= 0) break;
     char preview[clippingPreview::BUFFER_BYTES];  // the size the store asks for
     size_t length = 0;
@@ -3037,6 +3070,12 @@ void EpubReaderActivity::drawCompanion() const {
     }
     y += 14;
     ++shown;
+  }
+  const int more = static_cast<int>(order.size()) - shown;
+  if (shown > 0 && more > 0) {
+    char text[48];
+    snprintf(text, sizeof(text), tr(STR_COMPANION_MORE), more);
+    renderer.drawText(UI_10_FONT_ID, SIDE, y, text);
   }
   if (shown == 0) {
     for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, tr(STR_COMPANION_NO_HIGHLIGHTS), textWidth, 2)) {

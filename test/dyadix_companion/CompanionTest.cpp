@@ -45,3 +45,10 @@ TEST(Companion, NoChaptersOrUnknownCurrent) {
   EXPECT_EQ(w.count, 9);
   EXPECT_EQ(companion::tocWindow(3, 20, 0).count, 0);
 }
+
+TEST(Companion, HighlightsNewestFirst) {
+  // Indices into the book's clippings and when each was made.
+  const std::vector<companion::Made> made = {{0, 100}, {3, 300}, {5, 200}, {7, 300}};
+  EXPECT_EQ(companion::newestFirst(made), (std::vector<size_t>{3, 7, 5, 0}));  // ties keep book order
+  EXPECT_TRUE(companion::newestFirst({}).empty());
+}

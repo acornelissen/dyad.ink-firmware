@@ -1,6 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
 
 // dip-q1f.5: the companion panel. While it is on, panel B shows a map of the
 // book's chapters and this chapter's highlights, and the book is read one page
@@ -24,6 +27,22 @@ constexpr Window tocWindow(const int current, const int total, const int rows) {
   const int wanted = current < 0 ? 0 : current - std::min(CHAPTERS_BEFORE, count - 1);
   const int first = std::clamp(wanted, 0, total - count);
   return Window{first, count};
+}
+
+// A clipping of the chapter: its index in the book's clippings and its time.
+struct Made {
+  size_t index;
+  uint32_t timestamp;
+};
+
+// The chapter's highlights to list, newest first (Albert, 2026-11-03); ties
+// keep the book's order.
+inline std::vector<size_t> newestFirst(std::vector<Made> made) {
+  std::stable_sort(made.begin(), made.end(), [](const Made& a, const Made& b) { return a.timestamp > b.timestamp; });
+  std::vector<size_t> order;
+  order.reserve(made.size());
+  for (const auto& m : made) order.push_back(m.index);
+  return order;
 }
 
 }  // namespace companion

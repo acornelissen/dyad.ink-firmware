@@ -296,6 +296,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // dip-q1f.22: the card on panel B when a chapter ends on panel A, and the
   // reading time counted in the chapter for it.
   void drawChapterCard() const;
+  bool contentsChapterEndsHere() const;
+  int contentsChapterKey() const;
   chapter_card::ChapterTime chapterTime;
   // One page per turn: staggered turns, or the companion on panel B.
   bool spreadOnePage() const;

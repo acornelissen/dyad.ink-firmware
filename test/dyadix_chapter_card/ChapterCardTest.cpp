@@ -4,11 +4,28 @@
 #include "dyadix/ChapterCard.h"
 
 TEST(ChapterCard, ShowsOnlyOnAChaptersBlankLastPanel) {
-  EXPECT_TRUE(chapter_card::shows(true, 20, 21, true));
-  EXPECT_FALSE(chapter_card::shows(false, 20, 21, true));  // panel B has a page
-  EXPECT_FALSE(chapter_card::shows(true, 20, 21, false));  // still being laid out
-  EXPECT_FALSE(chapter_card::shows(true, 18, 21, true));   // not the last page
-  EXPECT_FALSE(chapter_card::shows(true, 0, 0, true));     // an empty chapter
+  EXPECT_TRUE(chapter_card::shows(true, 20, 21, true, true));
+  EXPECT_FALSE(chapter_card::shows(false, 20, 21, true, true));  // panel B has a page
+  EXPECT_FALSE(chapter_card::shows(true, 20, 21, false, true));  // still being laid out
+  EXPECT_FALSE(chapter_card::shows(true, 18, 21, true, true));   // not the last page
+  EXPECT_FALSE(chapter_card::shows(true, 0, 0, true, true));     // an empty chapter
+}
+
+TEST(ChapterCard, OnlyWhereAContentsChapterEnds) {
+  // A chapter split over files: the next file is the same contents entry.
+  EXPECT_FALSE(chapter_card::shows(true, 20, 21, true, false));
+}
+
+TEST(ChapterCard, NotAfterAOnePageSection) {
+  // A title page, a dedication, a part divider.
+  EXPECT_FALSE(chapter_card::shows(true, 0, 1, true, true));
+}
+
+TEST(ChapterCard, AChapterEndsWhereTheContentsMoveOn) {
+  EXPECT_TRUE(chapter_card::endsChapter(3, 4));    // the next file is the next entry
+  EXPECT_FALSE(chapter_card::endsChapter(3, 3));   // the same entry goes on
+  EXPECT_TRUE(chapter_card::endsChapter(3, -1));   // the book's last file, or one outside the contents
+  EXPECT_FALSE(chapter_card::endsChapter(-1, 4));  // a file outside the contents is no chapter
 }
 
 TEST(ChapterCard, TheNextChapterAtThisChaptersPagesPerByte) {

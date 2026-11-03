@@ -7,11 +7,20 @@
 // highlights made in it, and the next chapter's length.
 namespace chapter_card {
 
-// Panel B is blank, panel A shows the chapter's last page and the chapter is
-// laid out to its end (so that page really is the last).
-constexpr bool shows(const bool rightBlank, const int leftPage, const int pageCount, const bool complete) {
-  return rightBlank && complete && pageCount > 0 && leftPage == pageCount - 1;
+// Panel B is blank, panel A shows the section's last page, the section is
+// laid out to its end (so that page really is the last), a contents chapter
+// ends here (Albert, 2026-11-03: not where a chapter only goes on in another
+// file), and the section is more than one page (not a title page or a part
+// divider).
+constexpr bool shows(const bool rightBlank, const int leftPage, const int pageCount, const bool complete,
+                     const bool chapterEnds) {
+  return rightBlank && complete && chapterEnds && pageCount > 1 && leftPage == pageCount - 1;
 }
+
+// Whether a contents chapter ends with this file: the next file is another
+// contents entry, or none (the book's end, or a file outside the contents).
+// A file outside the contents is no chapter.
+constexpr bool endsChapter(const int tocHere, const int tocNext) { return tocHere >= 0 && tocNext != tocHere; }
 
 // The next chapter's pages at this chapter's pages per byte of the book; -1
 // when either size is not known. The sizes come from the book's ZIP, so the
@@ -31,17 +40,17 @@ constexpr int minutesRead(const uint32_t ms) { return ms < 60000 ? 0 : static_ca
 // The reading time counted in the chapter being read; a new chapter starts again.
 class ChapterTime {
  public:
-  void add(const int spine, const uint32_t ms) {
-    if (spine != spine_) {
-      spine_ = spine;
+  void add(const int chapter, const uint32_t ms) {
+    if (chapter != chapter_) {
+      chapter_ = chapter;
       ms_ = 0;
     }
     ms_ += ms;
   }
-  uint32_t msIn(const int spine) const { return spine == spine_ ? ms_ : 0; }
+  uint32_t msIn(const int chapter) const { return chapter == chapter_ ? ms_ : 0; }
 
  private:
-  int spine_ = -1;
+  int chapter_ = -1;
   uint32_t ms_ = 0;
 };
 
