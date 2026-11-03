@@ -64,6 +64,9 @@ std::string layoutFrame() {
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
     return cover_info::buildFrame(frame) ? frame : std::string();
   }
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) {
+    return cover_info::buildHighlightFrame(frame) ? frame : std::string();
+  }
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
     return frame;
   }
@@ -77,6 +80,12 @@ void showFrame(const std::string& path) {
 }
 
 bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+
+// The layouts drawn from the book's text rather than its cover picture.
+bool textPage() {
+  return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO ||
+         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT;
+}
 
 // The layout's whole picture: Clock (large) is drawn by cover_clock alone.
 void showLayout() {
@@ -198,7 +207,7 @@ void showBook(const Epub& epub) {
       store(bookFramePath, sizeof(bookFramePath), cover_art::framePath(epub, cover_frame::Fit::Fill));
   bookFrameMagic = haveCover ? FRAME_MAGIC : 0;
   // A book without a cover leaves the cover layouts as they were.
-  if (!haveCover && SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO && !clockPage()) return;
+  if (!haveCover && !textPage() && !clockPage()) return;
   showLayout();
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
 }
@@ -229,15 +238,18 @@ void loop() {
   applied = wanted;
   // cover_clock::begin() drew the large clock's page at boot.
   if (first && clockPage()) lastRewriteTick = cover_clock::ticks();
+  // dip-q1f.11: a highlight is kept on the card only while its layout shows.
+  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) cover_info::saveHighlight("", "");
   if (first || !coverDisplay.ready()) return;
   cover_clock::begin();
   showLayout();
 }
 
 void beforeSleep() {
-  // The progress only changes while awake; the band and Book info show it.
+  // The progress only changes while awake; the band and Book info show it,
+  // and the reader picks a new highlight as it closes.
   cover_clock::refreshProgress();
-  if (coverDisplay.ready() && SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) showLayout();
+  if (coverDisplay.ready() && textPage()) showLayout();
 }
 
 void timerWakeMaintenance() {

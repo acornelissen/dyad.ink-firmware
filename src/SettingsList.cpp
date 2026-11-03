@@ -416,7 +416,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(
            StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
            {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,
-            StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO},
+            StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO, StrId::STR_COVER_LAYOUT_HIGHLIGHT},
            "coverLayout", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_LAYOUT));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CLOCK, &CrossPointSettings::coverShowClock, "coverShowClock",

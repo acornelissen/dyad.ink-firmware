@@ -265,6 +265,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // dip-q1f.5: panel B shows the companion (chapter map, highlights) and the
   // book is read one page at a time on panel A.
   bool companionShown = false;
+  // dip-q1f.11: picks a highlight for the cover display's Highlight layout.
+  void saveCoverHighlight() const;
   void drawCompanion() const;
   // One page per turn: staggered turns, or the companion on panel B.
   bool spreadOnePage() const;

@@ -1,0 +1,4 @@
+add_executable(DiptynchCoverHighlightTest CoverHighlightTest.cpp)
+target_include_directories(DiptynchCoverHighlightTest PRIVATE ../../src)
+target_link_libraries(DiptynchCoverHighlightTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DiptynchCoverHighlightTest)

@@ -567,7 +567,7 @@ void FrontlightPanelActivity::markFocus(UiScreen& screen, const QuickRow row, co
 void FrontlightPanelActivity::addActionRows(UiScreen& screen) {
   static constexpr StrId layoutNames[CrossPointSettings::COVER_LAYOUT_COUNT] = {
       StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,
-      StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO};
+      StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO,  StrId::STR_COVER_LAYOUT_HIGHLIGHT};
   QuickRow rows[kMaxQuickRows];
   const int count = quickRows(rows);
   for (int i = 0; i < count; ++i) {

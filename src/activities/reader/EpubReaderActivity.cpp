@@ -60,6 +60,8 @@
 #include "components/UITheme.h"
 #include "diptynch/Companion.h"
 #include "diptynch/CoverDisplay.h"
+#include "diptynch/CoverHighlight.h"
+#include "diptynch/CoverInfo.h"
 #include "diptynch/DualPanel.h"
 #include "diptynch/PaceStore.h"
 #include "diptynch/SpreadLayout.h"
@@ -648,9 +650,30 @@ void EpubReaderActivity::onEnter() {
 void EpubReaderActivity::onExit() {
 #if FREEINK_DEVICE_DIPTYNCH
   if (SETTINGS.statusBarTimeLeft) pace_store::save(paceTracker.pace());
+  saveCoverHighlight();
 #endif
   ReaderActivity::onExit();
 }
+
+#if FREEINK_DEVICE_DIPTYNCH
+void EpubReaderActivity::saveCoverHighlight() const {
+  // dip-q1f.11: the cover's Highlight layout shows one of this book's
+  // highlights, picked at random as the reader closes (the clippings are
+  // unloaded before the cover redraws for sleep). With the layout off, or no
+  // highlights, nothing is kept: the text stays only in the book's clippings.
+  // ActivityManager holds the render lock around onExit.
+  std::string text;
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT && CLIPPINGS.hasClippings()) {
+    const auto count = static_cast<uint32_t>(CLIPPINGS.clippingCount());
+    char preview[clippingPreview::BUFFER_BYTES];
+    size_t length = 0;
+    if (CLIPPINGS.readClippingPreview(cover_highlight::pick(count, esp_random()), preview, sizeof(preview), length)) {
+      text.assign(preview, std::min(length, sizeof(preview) - 1));
+    }
+  }
+  cover_info::saveHighlight(APP_STATE.openEpubPath, text);
+}
+#endif
 
 void EpubReaderActivity::openClippings() {
   if (!CLIPPINGS.hasClippings()) {

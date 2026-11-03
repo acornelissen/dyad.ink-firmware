@@ -15,6 +15,15 @@ namespace cover_info {
 // render lock: panel A's renderer draws it, into scratch, not its framebuffer.
 bool buildFrame(std::string& outPath);
 
+// dip-q1f.11 Highlight: one of the open book's highlights, under its title, as
+// the cover display's frame. Falls back to Book info when none is saved for
+// the open book.
+bool buildHighlightFrame(std::string& outPath);
+
+// Keeps `text` (a highlight's text) for `bookPath`; empty text removes the
+// saved one. Book and highlight text are untrusted: tidied and capped.
+void saveHighlight(const std::string& bookPath, const std::string& text);
+
 }  // namespace cover_info
 
 #endif

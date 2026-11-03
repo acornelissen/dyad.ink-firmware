@@ -10,6 +10,7 @@
 #include <memory>
 #include <new>
 
+#include "CoverHighlight.h"
 #include "CoverPage.h"
 #include "CrossPointState.h"
 #include "RecentBooksStore.h"
@@ -55,19 +56,19 @@ void drawPage(const std::string& title, const std::string& author, const int per
 }
 }  // namespace
 
-bool buildFrame(std::string& outPath) {
+namespace {
+const RecentBook* openBook() {
   const std::string& bookPath = APP_STATE.openEpubPath;
-  if (bookPath.empty()) return false;
-  const RecentBook* book = nullptr;
+  if (bookPath.empty()) return nullptr;
   for (const auto& entry : RECENT_BOOKS.getBooks()) {
-    if (entry.path == bookPath) {
-      book = &entry;
-      break;
-    }
+    if (entry.path == bookPath) return entry.title.empty() ? nullptr : &entry;
   }
-  if (!book || book->title.empty()) return false;
-  const int percent = loadBookProgress(bookPath);
+  return nullptr;
+}
 
+// Draws a page with `draw` into the frame file at FRAME_PATH.
+template <typename Draw>
+bool writeFrame(Draw draw, std::string& outPath) {
   const int rowBytes = renderer.getDisplayWidthBytes();
   if (renderer.getDisplayHeight() < cover_page::STRIP_ROWS || renderer.getDisplayWidth() < cover_frame::HEIGHT) {
     return false;
@@ -87,7 +88,7 @@ bool buildFrame(std::string& outPath) {
     renderer.setClipRect(0, 0, cover_frame::WIDTH, cover_frame::HEIGHT);
     renderer.beginStripTarget(strip.get(), cover_page::stripFirstRow(renderer.getDisplayHeight()),
                               cover_page::STRIP_ROWS);
-    drawPage(book->title, book->author, percent);
+    draw();
     renderer.endStripTarget();
     renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
     renderer.setOrientation(orientation);
@@ -113,11 +114,100 @@ bool buildFrame(std::string& outPath) {
   }
   if (!ok) {
     Storage.remove(partPath.c_str());
-    LOG_ERR("COV", "Book info frame write failed");
+    LOG_ERR("COV", "Cover text frame write failed");
     return false;
   }
   outPath = FRAME_PATH;
   return true;
+}
+
+// The saved highlight: the book's path, a newline, then the text.
+constexpr char HIGHLIGHT_PATH[] = "/.crosspoint/cover_highlight.txt";
+constexpr size_t HIGHLIGHT_FILE_MAX = 512 + cover_highlight::MAX_BYTES + 8;
+
+std::string loadHighlight(const std::string& bookPath) {
+  HalFile in;
+  if (!Storage.openFileForRead("COV", HIGHLIGHT_PATH, in)) return std::string();
+  const size_t size = std::min<size_t>(in.size(), HIGHLIGHT_FILE_MAX);
+  std::string data(size, '\0');
+  const int got = in.read(reinterpret_cast<uint8_t*>(&data[0]), size);
+  if (got <= 0) return std::string();
+  data.resize(static_cast<size_t>(got));
+  const size_t nl = data.find('\n');
+  if (nl == std::string::npos || data.compare(0, nl, bookPath) != 0) return std::string();
+  // Saved tidied and capped; tidy again, as the file is on the card.
+  return cover_highlight::tidy(data.substr(nl + 1), cover_highlight::MAX_BYTES);
+}
+
+// The quotation sits beside its rule, inside the page margins.
+constexpr int QUOTE_INDENT = 14;
+constexpr int QUOTE_WIDTH = TEXT_WIDTH - QUOTE_INDENT;
+
+void drawHighlight(const std::string& title, const std::string& text) {
+  renderer.clearScreen();  // the strip only
+  const int top = drawLines(NOTOSANS_14_FONT_ID, title, 2, EpdFontFamily::BOLD, 40) + 28;
+  const int bottom = TEXT_BOTTOM - 24;
+  // The larger face when the whole highlight fits in it; otherwise the
+  // smaller, and a highlight too long even for that keeps its start, its last
+  // line ending in an ellipsis.
+  constexpr int UNLIMITED = 64;
+  int fontId = NOTOSANS_18_FONT_ID;
+  int lineHeight = renderer.getLineHeight(fontId);
+  if (static_cast<int>(renderer.wrappedText(fontId, text.c_str(), QUOTE_WIDTH, UNLIMITED).size()) * lineHeight >
+      bottom - top) {
+    fontId = NOTOSANS_14_FONT_ID;
+    lineHeight = renderer.getLineHeight(fontId);
+  }
+  const int fits = std::max(1, (bottom - top) / lineHeight);
+  const auto lines = renderer.wrappedText(fontId, text.c_str(), QUOTE_WIDTH, fits);
+  // A rule down the left marks it as a quotation; centred in the space left.
+  int y = top + std::max(0, (bottom - top - static_cast<int>(lines.size()) * lineHeight) / 2);
+  renderer.fillRect(MARGIN, y + 6, 3, static_cast<int>(lines.size()) * lineHeight - 12, true);
+  for (const auto& line : lines) {
+    renderer.drawText(fontId, MARGIN + QUOTE_INDENT, y, line.c_str());
+    y += lineHeight;
+  }
+}
+}  // namespace
+
+bool buildFrame(std::string& outPath) {
+  const RecentBook* book = openBook();
+  if (!book) return false;
+  const int percent = loadBookProgress(book->path);
+  return writeFrame([&] { drawPage(book->title, book->author, percent); }, outPath);
+}
+
+bool buildHighlightFrame(std::string& outPath) {
+  const RecentBook* book = openBook();
+  if (!book) return false;
+  const std::string text = loadHighlight(book->path);
+  if (text.empty()) return buildFrame(outPath);
+  return writeFrame([&] { drawHighlight(book->title, text); }, outPath);
+}
+
+void saveHighlight(const std::string& bookPath, const std::string& text) {
+  const std::string tidied = cover_highlight::tidy(text, cover_highlight::MAX_BYTES);
+  if (tidied.empty() || bookPath.empty() || bookPath.find('\n') != std::string::npos) {
+    Storage.remove(HIGHLIGHT_PATH);
+    return;
+  }
+  // Written beside the file and renamed over it: a failed write leaves no
+  // highlight rather than an older one.
+  const std::string partPath = std::string(HIGHLIGHT_PATH) + ".part";
+  const std::string data = bookPath + "\n" + tidied;
+  bool ok = false;
+  {
+    HalFile out;
+    if (Storage.openFileForWrite("COV", partPath, out)) {
+      ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
+      out.close();
+    }
+  }
+  Storage.remove(HIGHLIGHT_PATH);
+  if (!ok || !Storage.rename(partPath.c_str(), HIGHLIGHT_PATH)) {
+    Storage.remove(partPath.c_str());
+    LOG_ERR("COV", "Cover highlight write failed");
+  }
 }
 
 }  // namespace cover_info
