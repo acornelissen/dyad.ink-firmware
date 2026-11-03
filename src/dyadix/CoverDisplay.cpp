@@ -61,6 +61,8 @@ constexpr unsigned long POWER_CHECK_MS = 10000;  // awake, for an unplugging
 
 bool chargingShown() { return chargingShownMagic == CHARGING_MAGIC; }
 
+bool drawAfterPowerOn = false;  // restoreLastBook() ran before the fonts loaded
+
 // The estimate, from RTC memory. The RTC counter runs through deep sleep; a
 // power-on restarts it and loses RTC memory, so the estimate starts again.
 charge_estimate::State& chargeEstimate() {
@@ -177,8 +179,11 @@ bool showCharging() {
     }
   }
   uint8_t rows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
-  for (int first = 0; first < sharp_lcd::HEIGHT; first += LINES_PER_BURST) {
-    const int n = std::min(LINES_PER_BURST, sharp_lcd::HEIGHT - first);
+  // The band's rows are left to the band when it shows, so it does not blank
+  // on each redraw.
+  const int lastRow = cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : sharp_lcd::HEIGHT;
+  for (int first = 0; first < lastRow; first += LINES_PER_BURST) {
+    const int n = std::min(LINES_PER_BURST, lastRow - first);
     for (int i = 0; i < n; ++i) {
       charging_page::row(view, labels.get(), first + i, rows + i * sharp_lcd::ROW_BYTES);
     }
@@ -301,19 +306,26 @@ void showBook(const Epub& epub) {
 
 void restoreLastBook() {
   // Deep sleep and soft resets keep the book's frame path in RTC memory; a
-  // power-on loses it, though the frame file stays in the book's cache.
+  // power-on loses it, though the frame file stays in the book's cache. This
+  // runs before the fonts are loaded, so the layout is drawn on loop()'s
+  // first pass: with no book too, as If found needs none (dip-q1f.14).
   if (!coverDisplay.ready() || esp_reset_reason() != ESP_RST_POWERON) return;
   bookFrameMagic = 0;
+  drawAfterPowerOn = true;
   const auto& books = RECENT_BOOKS.getBooks();
   if (books.empty()) return;
   const std::string frame = cover_art::cachedFrame(books.front().path, cover_frame::Fit::Fill);
   if (frame.empty() || !store(bookFramePath, sizeof(bookFramePath), frame)) return;
   bookFrameMagic = FRAME_MAGIC;
-  if (!clockPage()) showLayout();
   LOG_INF("LCD", "Last book's cover restored");
 }
 
 void loop() {
+  // After a power-on, the layout once the fonts are in (restoreLastBook()).
+  if (drawAfterPowerOn && coverDisplay.ready()) {
+    drawAfterPowerOn = false;
+    if (!clockPage()) showLayout();
+  }
   // The layout and the band's items: a change can start the ULP clock, or add
   // or remove the band (the clock, progress and reading-goal items are its
   // only content besides the battery).
@@ -370,7 +382,13 @@ void beforeSleep() {
   // screen for when the reader is unplugged.
   const std::string frame = textPage() ? layoutFrame() : std::string();
   if (showCharging()) {
-    if (!frame.empty()) rememberFrame(frame);
+    // Under the screen, the frame unplugging brings back: none for a text
+    // layout with no frame, so it comes back white, not an older picture.
+    if (!frame.empty()) {
+      rememberFrame(frame);
+    } else if (textPage()) {
+      lastFrameMagic = 0;
+    }
   } else if (textPage()) {
     showLayoutFrame(frame);
   }

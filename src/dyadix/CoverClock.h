@@ -30,6 +30,10 @@ void noteChargerWake();
 // Redraws the band now (after the cover is rewritten under it).
 void drawNow();
 
+// Whether the clock band (or the large clock) is drawn over the cover, so a
+// page drawn under it need not write those rows.
+bool drawsBand();
+
 // Before sleeping from a full boot (settings loaded): syncs the ULP's time to
 // local time, draws the band, updates what the ULP draws, then hands back.
 void releaseBus();

@@ -115,7 +115,8 @@ void composeSides() {
   int battery = -1;
   bool charging = false;
   bool onCable = false;
-  if (SETTINGS.coverShowBattery || SETTINGS.coverBatteryDays) {
+  // Days left needs the battery item too (drainWatched): read only for it.
+  if (SETTINGS.coverShowBattery) {
     const auto status = HalPowerManager::readBatteryStatus();
     if (status.percentageKnown) battery = status.percentage;
     charging = SETTINGS.coverShowCharging && status.chargingKnown && status.charging;
@@ -340,6 +341,8 @@ void releaseBus() {
 void refreshProgress() { readProgress(); }
 
 uint32_t ticks() { return ulp_tick_count; }
+
+bool drawsBand() { return drawsAnything(); }
 
 void noteChargerWake() {
   // Plugged in, unplugged, or the charger's timer while on USB: a stretch

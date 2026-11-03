@@ -1,5 +1,6 @@
 #include "LastLine.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -81,7 +82,35 @@ bool endsInDash(const std::string& text) {
 }
 }  // namespace
 
-std::string joinWords(const std::vector<Word>& words) {
+std::string tidy(const std::string& line) {
+  std::string out;
+  out.reserve(std::min(line.size(), MAX_BYTES));
+  for (const char c : line) {
+    const auto u = static_cast<unsigned char>(c);
+    if (u == '\n' || u == '\t') {
+      out.push_back(' ');
+    } else if (u >= 0x20 && u != 0x7F) {
+      out.push_back(c);
+    }
+  }
+  if (out.size() > MAX_BYTES) {
+    size_t cut = MAX_BYTES;
+    while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80) --cut;
+    out.resize(cut);
+  }
+  return out;
+}
+
+std::string joinWords(const std::vector<Word>& source) {
+  // Laid out in visual order, a right-to-left line runs backwards: with every
+  // word's place known, they are joined in the order of the source.
+  std::vector<Word> words = source;
+  const bool placed =
+      std::all_of(words.begin(), words.end(), [](const Word& w) { return w.sourceStart != UINT32_MAX; });
+  if (placed) {
+    std::stable_sort(words.begin(), words.end(),
+                     [](const Word& a, const Word& b) { return a.sourceStart < b.sourceStart; });
+  }
   std::string out;
   const Word* previous = nullptr;
   bool previousSplit = false;  // the layout hyphenated the previous word here

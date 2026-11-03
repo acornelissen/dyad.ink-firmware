@@ -135,9 +135,9 @@ std::string loadHighlight(const std::string& bookPath) {
   if (!Storage.openFileForRead("COV", HIGHLIGHT_PATH, in)) return std::string();
   const size_t size = std::min<size_t>(in.size(), HIGHLIGHT_FILE_MAX);
   std::string data(size, '\0');
+  // A short read is a file still being written or a card fault: none.
   const int got = in.read(reinterpret_cast<uint8_t*>(&data[0]), size);
-  if (got <= 0) return std::string();
-  data.resize(static_cast<size_t>(got));
+  if (got <= 0 || static_cast<size_t>(got) != size) return std::string();
   const size_t nl = data.find('\n');
   if (nl == std::string::npos || data.compare(0, nl, bookPath) != 0) return std::string();
   // Saved tidied and capped; tidy again, as the file is on the card.
@@ -267,12 +267,12 @@ std::string loadLastLine(const std::string& bookPath) {
   if (!Storage.openFileForRead("COV", LAST_LINE_PATH, in)) return std::string();
   const size_t size = std::min<size_t>(in.size(), LAST_LINE_FILE_MAX);
   std::string data(size, '\0');
+  // A short read is a file still being written or a card fault: none.
   const int got = in.read(reinterpret_cast<uint8_t*>(&data[0]), size);
-  if (got <= 0) return std::string();
-  data.resize(static_cast<size_t>(got));
+  if (got <= 0 || static_cast<size_t>(got) != size) return std::string();
   const size_t nl = data.find('\n');
   if (nl == std::string::npos || data.compare(0, nl, bookPath) != 0) return std::string();
-  return data.substr(nl + 1, last_line::MAX_BYTES);
+  return last_line::tidy(data.substr(nl + 1));
 }
 
 void drawLastLine(const std::string& title, const std::string& line) {

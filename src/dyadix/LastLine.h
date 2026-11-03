@@ -33,6 +33,10 @@ struct Word {
 // next, and a hyphen or dash on its own keeps its spaces.
 std::string joinWords(const std::vector<Word>& words);
 
+// A line read back from the card, which anyone can edit: control characters
+// dropped (a newline becomes a space) and cut to MAX_BYTES on a character.
+std::string tidy(const std::string& line);
+
 // The last complete sentence of `text` (ending in . ! ? or an ellipsis, with
 // any closing quotes). A sentence begun before `text` starts (unless
 // `startsSentence`: the text opens a paragraph), or longer than `maxChars`,

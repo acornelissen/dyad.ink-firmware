@@ -182,3 +182,20 @@ TEST(LastLine, FitReplacesAnEllipsisAlreadyAtTheFront) {
   EXPECT_EQ(fitted.find("\xE2\x80\xA6", 3), std::string::npos);
   EXPECT_EQ(fitted.substr(0, 3), "\xE2\x80\xA6");
 }
+
+TEST(LastLine, WordsAreJoinedInSourceOrder) {
+  // A right-to-left line is laid out in visual order, last word first.
+  Word third{"three.", false, true, false, 8, 14};
+  Word second{"two", false, false, false, 4, 7};
+  Word first{"one", false, false, false, 0, 3};
+  EXPECT_EQ(last_line::joinWords({third, second, first}), "one two three.");
+}
+
+TEST(LastLine, ALineReadBackFromTheCardIsTidied) {
+  // The file is on the card: control characters go, newlines become spaces,
+  // and a cut keeps whole characters.
+  EXPECT_EQ(last_line::tidy("Line\none\x01 two\x7F."), "Line one two.");
+  std::string longLine(last_line::MAX_BYTES - 1, 'a');
+  longLine += "\xC3\xA9";  // a character across the cap
+  EXPECT_EQ(last_line::tidy(longLine), std::string(last_line::MAX_BYTES - 1, 'a'));
+}
