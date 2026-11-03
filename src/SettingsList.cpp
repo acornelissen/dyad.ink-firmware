@@ -64,6 +64,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Toggle(StrId::STR_CHAPTER_END_CARD, &CrossPointSettings::chapterEndCard, "chapterEndCard",
                            StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_CHAPTER_END_CARD));
+  emit(SettingInfo::Toggle(StrId::STR_EVENING_WARMTH, &CrossPointSettings::eveningWarmth, "eveningWarmth",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_EVENING_WARMTH));
   emit(SettingInfo::Toggle(StrId::STR_LID_BOOKMARKS, &CrossPointSettings::lidBookmarks, "lidBookmarks",
                            StrId::STR_CAT_READER)
            .withHelp(StrId::STR_HELP_LID_BOOKMARKS));

@@ -48,6 +48,7 @@
 #include "diptynch/CoverClock.h"
 #include "diptynch/CoverDisplay.h"
 #include "diptynch/DualPanel.h"
+#include "diptynch/FrontlightWarmth.h"
 #include "diptynch/PowerOff.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -756,7 +757,11 @@ void setup() {
                               : slideSwitchOwnsLight()
                                   ? gpio.isToggleSwitchOn()
                                   : (SETTINGS.frontlightOn != 0 && SETTINGS.frontlightRestoreOnWake != 0);
+#if FREEINK_DEVICE_DIPTYNCH
+  Frontlight.begin(SETTINGS.frontlightBrightness, frontlight_warmth::now(SETTINGS.frontlightWarmth), restoreLightOn);
+#else
   Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, restoreLightOn);
+#endif
 
   switch (wakeupReason) {
     case HalGPIO::WakeupReason::PowerButton:
@@ -1077,6 +1082,7 @@ void loop() {
 #if FREEINK_DEVICE_DIPTYNCH
   cover_clock::loop();
   cover_display::loop();
+  frontlight_warmth::loop();  // dip-q1f.20
   diptynch_power::loop();
   if (diptynch_power::takeSleepRequest()) {
     LOG_DBG("SLP", "Quick panel: sleeping");

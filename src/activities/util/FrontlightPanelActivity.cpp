@@ -22,6 +22,7 @@
 
 #if FREEINK_DEVICE_DIPTYNCH
 #include "activities/ActivityManager.h"
+#include "diptynch/FrontlightWarmth.h"
 #include "diptynch/PowerOff.h"
 #endif
 
@@ -60,17 +61,37 @@ uint8_t percentFromPermille(const int16_t permille) {
 }
 }  // namespace
 
+namespace {
+// The slider sets the reader's own warmth; the light shows it as the evening
+// shifts it (dip-q1f.20).
+void setLightWarmth(const uint8_t warmth) {
+#if FREEINK_DEVICE_DIPTYNCH
+  Frontlight.setWarmth(frontlight_warmth::now(warmth));
+#else
+  Frontlight.setWarmth(warmth);
+#endif
+}
+}  // namespace
+
 FrontlightPanelActivity::FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : Activity("FrontlightPanel", renderer, mappedInput), UiAppHost(renderer) {}
 
 void FrontlightPanelActivity::onEnter() {
   Activity::onEnter();
+#if FREEINK_DEVICE_DIPTYNCH
+  frontlight_warmth::panelOpen(true);  // dip-q1f.20: the slider owns the light
+#endif
 
   // A stored 0% predates the 1% floor (or came from the web settings): show it
   // as the floor rather than a level the slider can no longer produce. onExit
   // persists that, which is the intent — 0 is not a brightness any more.
   brightness = std::max(MIN_BRIGHTNESS, Frontlight.brightness());
+#if FREEINK_DEVICE_DIPTYNCH
+  // The reader's own warmth: in the evening the light shows it shifted.
+  warmth = SETTINGS.eveningWarmth ? SETTINGS.frontlightWarmth : Frontlight.warmth();
+#else
   warmth = Frontlight.warmth();
+#endif
   lightOn = Frontlight.isOn();
   lightOnChanged = false;
 
@@ -110,6 +131,9 @@ void FrontlightPanelActivity::persistLightSettings() {
 
 void FrontlightPanelActivity::onExit() {
   persistLightSettings();
+#if FREEINK_DEVICE_DIPTYNCH
+  frontlight_warmth::panelOpen(false);
+#endif
   Activity::onExit();
 }
 
@@ -129,7 +153,7 @@ void FrontlightPanelActivity::onWarmthEvent(const fui::ActionEvent& event, void*
   auto* self = static_cast<FrontlightPanelActivity*>(user);
   if (event.dragPermille < 0) return;
   self->warmth = percentFromPermille(event.dragPermille);
-  Frontlight.setWarmth(self->warmth);
+  setLightWarmth(self->warmth);
 }
 
 void FrontlightPanelActivity::onToggleEvent(const fui::ActionEvent&, void* user) {
@@ -221,7 +245,7 @@ void FrontlightPanelActivity::adjustWarmth(const int delta) {
   if (next > 100) next = 100;
   if (next == warmth) return;
   warmth = static_cast<uint8_t>(next);
-  Frontlight.setWarmth(warmth);
+  setLightWarmth(warmth);
   requestUpdate();
 }
 
