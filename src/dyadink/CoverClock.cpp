@@ -11,6 +11,7 @@
 #include <esp_attr.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
+#include <soc/rtc_cntl_reg.h>
 #include <ulp_riscv.h>
 
 #include <algorithm>
@@ -35,8 +36,20 @@ namespace cover_clock {
 namespace {
 constexpr gpio_num_t RTC_INT = GPIO_NUM_8;
 constexpr gpio_num_t LCD_PINS[] = {GPIO_NUM_9, GPIO_NUM_10, GPIO_NUM_11};  // SCLK, MOSI, SCS
-constexpr uint32_t STARTED_MAGIC = 0x554C5031;                             // 'ULP1'
+// dip-7cg.34: the ULP keeps running through software resets (an update, a
+// panic, the watchdog), so "started" names the program that was loaded: an
+// FNV-1a hash of its binary. A new image with another ULP program reloads it,
+// rather than sharing variables at addresses the old one doesn't use.
 RTC_NOINIT_ATTR uint32_t startedMagic;
+
+uint32_t ulpIdentity() {
+  static const uint32_t identity = [] {
+    uint32_t h = 2166136261u;
+    for (const uint8_t* b = ulpMainBinStart; b < ulpMainBinEnd; ++b) h = (h ^ *b) * 16777619u;
+    return h;
+  }();
+  return identity;
+}
 // dip-q1f.13: the battery drain measure, kept through deep sleep; a power-on
 // loses it and it is learnt again.
 constexpr uint32_t DRAIN_MAGIC = 0x4452414e;  // "DRAN"
@@ -263,6 +276,13 @@ void drawMinute(const uint16_t minuteOfDay, const bool full) {
 
 void takeBus() {
   running = ulpStarted();
+  if (!running && esp_reset_reason() != ESP_RST_POWERON) {
+    // Possibly another build's program, still woken by the minute pulse: stop
+    // it before anything here writes its memory. begin() loads this build's.
+    ulp_riscv_halt();
+    CLEAR_PERI_REG_MASK(RTC_CNTL_ULP_CP_TIMER_REG, RTC_CNTL_ULP_CP_GPIO_WAKEUP_ENA);
+    startedMagic = 0;
+  }
   ulp_main_owns_bus = 1;
   // ulp_drawing is set before the ULP checks main_owns_bus, so once it reads 0
   // here the ULP will leave the pins alone. A band takes tens of milliseconds,
@@ -301,7 +321,7 @@ bool begin() {
       LOG_ERR("CLK", "ULP clock: does not start");
       return false;
     }
-    startedMagic = STARTED_MAGIC;
+    startedMagic = ulpIdentity();
     running = true;
     LOG_INF("CLK", "ULP clock started (%u bytes)", static_cast<unsigned>(ulpMainBinEnd - ulpMainBinStart));
   }
@@ -310,7 +330,7 @@ bool begin() {
   return true;
 }
 
-bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == STARTED_MAGIC; }
+bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == ulpIdentity(); }
 
 void loop() {
   // A layout or item change away from the band, while awake: no stretch may
