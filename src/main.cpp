@@ -1004,6 +1004,19 @@ void loop() {
   // Let wake continue as soon as its hold has been verified. The release can
   // arrive after setup, so consume that one input frame rather than making it
   // a page turn, refresh, or other short power-button action.
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.36: a key that woke the board only wakes it, so its press and
+  // release turn no page. Two seconds at most, so a stuck key cannot hold off
+  // the lid and idle sleep below.
+  if (wakePowerReleasePending) {
+    const bool keyHeld = gpio.isPressed(HalGPIO::BTN_BACK) || gpio.isPressed(HalGPIO::BTN_CONFIRM) ||
+                         gpio.isPressed(HalGPIO::BTN_LEFT) || gpio.isPressed(HalGPIO::BTN_RIGHT) ||
+                         gpio.isPressed(HalGPIO::BTN_UP) || gpio.isPressed(HalGPIO::BTN_DOWN);
+    static unsigned long heldSince = millis();  // the first frame: boot may outlast two seconds
+    if (!keyHeld || millis() - heldSince > 2000) wakePowerReleasePending = false;
+    return;
+  }
+#endif
   if (wakePowerReleasePending && !gpio.isPressed(HalGPIO::BTN_POWER)) {
     wakePowerReleasePending = false;
     return;

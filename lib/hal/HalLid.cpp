@@ -3,6 +3,8 @@
 #include <BoardConfig.h>
 #include <PowerManager.h>
 
+#include "LidWake.h"
+
 HalLid halLid;  // Singleton instance
 
 namespace {
@@ -28,10 +30,17 @@ void HalLid::armWake() const {
   if (!present()) return;
   // Wake on the closed level while open, on the open level while closed. The
   // sleep pull goes to the level the sensor already drives, so it draws nothing.
-  const bool closedHigh = BoardConfig::ACTIVE.input.lidClosedHigh;
+  // dyad.ink's keys join while the lid is open (spec INP-02); their sleep
+  // pull-up is their idle level too.
+  const auto& in = BoardConfig::ACTIVE.input;
+  const int8_t keys[] = {in.back, in.confirm, in.left, in.right, in.up, in.down};
+  constexpr int KEY_COUNT = sizeof(keys) / sizeof(keys[0]);
+  const int keyCount = BoardConfig::isDyadink() ? KEY_COUNT : 0;
+  bool held[KEY_COUNT] = {};
+  for (int i = 0; i < keyCount; ++i) held[i] = keys[i] >= 0 && digitalRead(keys[i]) == LOW;
   closedAtSleep = isClosed();
-  const bool wakeHigh = closedAtSleep ? !closedHigh : closedHigh;
-  freeink::PowerManager::armWakeOnPins(1ULL << lidPin(), /*wakeLow=*/!wakeHigh);
+  const auto a = lid_wake::arming(lidPin(), in.lidClosedHigh, closedAtSleep, keys, held, keyCount);
+  freeink::PowerManager::armWakeOnPins(a.mask, a.wakeLow);
 }
 
 bool HalLid::changedSinceSleep() const { return present() && isClosed() != closedAtSleep; }

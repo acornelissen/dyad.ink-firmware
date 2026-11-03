@@ -231,7 +231,8 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton)
   }
   // Waits for the power button to be physically released (so holding it doesn't
   // immediately wake the device again), then arms the wake source and sleeps.
-  // Boards without a power key wake on the lid; inert elsewhere.
+  // Boards without a power key wake on the lid (and dyad.ink on its keys while
+  // the lid is open); inert elsewhere.
   halLid.armWake();
   armChargerWake();
   freeink::PowerManager::deepSleepUntilPowerButton();

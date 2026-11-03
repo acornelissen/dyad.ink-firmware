@@ -19,6 +19,7 @@ class HalLid {
   // it arms the level the lid is not at now: armed for "open" while already
   // open, the board would wake as soon as it slept. A board that slept open
   // therefore wakes when the lid closes and goes straight back to sleep.
+  // On dyad.ink a board that sleeps open also wakes on any key (LidWake.h).
   void armWake() const;
 
   // True when the lid is not where armWake() found it: a wake from another
