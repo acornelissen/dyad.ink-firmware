@@ -17,6 +17,9 @@ struct Position {
   int pageCount = 0;     // the chapter's pages, as laid out when shown
   uint32_t layout = 0;   // the layout's signature: a new one re-numbers the pages
   bool complete = true;  // laid out to its end, so pageCount is the chapter's
+  // Where the page's text starts in the chapter, when known: going back finds
+  // the same text in a layout made since (a new font size).
+  uint32_t textOffset = UINT32_MAX;
   bool valid() const { return spine >= 0 && page >= 0; }
 };
 

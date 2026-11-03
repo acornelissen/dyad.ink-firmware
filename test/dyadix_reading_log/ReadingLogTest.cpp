@@ -97,3 +97,15 @@ TEST(ReadingLog, ASavedLogDatedAfterTodayStartsAgain) {
   EXPECT_EQ(reading_log::loaded(saved, 201).streak, 1);                 // before today: kept
   EXPECT_EQ(reading_log::loaded(saved, reading_log::NO_DAY).day, 200);  // clock not set: kept
 }
+
+TEST(ReadingLog, TheStreakStopsAtItsCap) {
+  reading_log::Log log;
+  log.day = 99;
+  log.lastGoalDay = 99;
+  log.streak = reading_log::MAX_STREAK;
+  reading_log::add(log, 100, GOAL, GOAL);
+  EXPECT_EQ(log.streak, reading_log::MAX_STREAK);
+  log.streak = reading_log::MAX_STREAK - 1;
+  reading_log::add(log, 101, GOAL, GOAL);
+  EXPECT_EQ(log.streak, reading_log::MAX_STREAK);
+}

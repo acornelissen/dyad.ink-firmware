@@ -307,6 +307,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // this render (empty when not shown).
   reading_pace::Tracker paceTracker;
   reading_log::Log readingLog;  // dip-q1f.12: today's reading towards the goal
+  bool readingLogUnreadable = false;  // a file there that did not check out
   std::string spreadTimeLeft;
   uint32_t lastReaderLoopMs = 0;
   std::atomic<bool> paceRestartPending{false};  // set by the render task

@@ -15,8 +15,9 @@ reading_pace::Pace load();
 void save(const reading_pace::Pace& pace);
 
 // dip-q1f.12: the reading log (minutes today, the goal streak), or an empty
-// one when there is none or it does not check out.
-reading_log::Log loadLog();
+// one when there is none or it does not check out; `unreadable`, when given,
+// is set when a file is there but does not check out, so it is not overwritten.
+reading_log::Log loadLog(bool* unreadable = nullptr);
 void saveLog(const reading_log::Log& log);
 
 // Today's day number (reading_log::dayNumber) from the RTC's local date, or

@@ -56,9 +56,11 @@ struct LogRecord {
 };
 }  // namespace
 
-reading_log::Log loadLog() {
+reading_log::Log loadLog(bool* unreadable) {
+  if (unreadable) *unreadable = false;
   HalFile in;
   if (!Storage.openFileForRead("PACE", LOG_PATH, in)) return {};
+  if (unreadable) *unreadable = true;  // until it checks out
   LogRecord record{};
   if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) || record.magic != LOG_MAGIC) return {};
   reading_log::Log log;
@@ -67,6 +69,7 @@ reading_log::Log loadLog() {
   log.lastGoalDay = record.lastGoalDay;
   log.streak = record.streak;
   if (!reading_log::valid(log)) return {};
+  if (unreadable) *unreadable = false;
   return reading_log::loaded(log, today());
 }
 

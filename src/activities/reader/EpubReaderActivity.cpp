@@ -652,10 +652,14 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
 void EpubReaderActivity::onEnter() {
   ReaderActivity::onEnter();
 #if FREEINK_DEVICE_DYADIX
+  // dip-q1f.1: panel B starts its cleanup count where panel A's does, so the
+  // first staggered turn after opening is not a cleanup.
+  pagesUntilFullRefreshB = pagesUntilFullRefresh;
   // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
   // shown; a pace saved earlier stays on the card until it is shown again.
-  if (SETTINGS.statusBarTimeLeft) paceTracker = reading_pace::Tracker(pace_store::load());
-  if (SETTINGS.coverShowGoal) readingLog = pace_store::loadLog();
+  // The chapter-end card (dip-q1f.22) gives the next chapter's time at it too.
+  if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) paceTracker = reading_pace::Tracker(pace_store::load());
+  if (SETTINGS.coverShowGoal) readingLog = pace_store::loadLog(&readingLogUnreadable);
   paceTracker.restart(millis());
 #endif
 }
@@ -663,8 +667,10 @@ void EpubReaderActivity::onEnter() {
 void EpubReaderActivity::onExit() {
 #if FREEINK_DEVICE_DYADIX
   if (SETTINGS.lidBookmarks && halLid.isClosed()) saveClosingBookmark();
-  if (SETTINGS.statusBarTimeLeft) pace_store::save(paceTracker.pace());
-  if (SETTINGS.coverShowGoal) pace_store::saveLog(readingLog);
+  if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) pace_store::save(paceTracker.pace());
+  // A log on the card that would not load is left for the next try, not
+  // replaced by this session's alone (the streak would be lost).
+  if (SETTINGS.coverShowGoal && !readingLogUnreadable) pace_store::saveLog(readingLog);
   saveCoverHighlight();
   saveLastLineForCover();
 #endif
@@ -2566,9 +2572,11 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     const bool imagesB = !spreadDithers && imageGrayscale && spreadRightHasImages && (panels & dual_panel::PANEL_B);
     const bool spreadImages = imagesA || imagesB;
     // As on a single page, a grey image leaves ghosting the next turn cleans up.
-    if (panels == dual_panel::BOTH && spreadImages) pagesUntilFullRefresh = pagesUntilFullRefreshB = 1;
-    if (panels != dual_panel::BOTH && imagesA) pagesUntilFullRefresh = 1;
-    if (panels != dual_panel::BOTH && imagesB) pagesUntilFullRefreshB = 1;
+    // Whole spreads share panel A's count; one panel at a time, each panel
+    // keeps its own, so only the panel with the image cleans up next.
+    if (!spreadOnePage() && spreadImages) pagesUntilFullRefresh = 1;
+    if (spreadOnePage() && imagesA) pagesUntilFullRefresh = 1;
+    if (spreadOnePage() && imagesB) pagesUntilFullRefreshB = 1;
     // dip-q1f.2: whole spreads with idle-panel cleanup give a due cleanup to
     // panel B, idle while panel A is read; staggered turns already clean only
     // the panel just finished.
@@ -2984,6 +2992,13 @@ void EpubReaderActivity::drawCompanion() const {
   y += 48;
   const int rowHeight = renderer.getLineHeight(UI_10_FONT_ID) + 6;
   const int mapBottom = height * 11 / 20;
+  if (tocCount == 0) {
+    // dip-q1f.5: a book with no contents list says so, not an empty map.
+    for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, tr(STR_COMPANION_NO_TOC), textWidth, 2)) {
+      renderer.drawText(UI_10_FONT_ID, SIDE, y, line.c_str());
+      y += rowHeight;
+    }
+  }
   const auto window = companion::tocWindow(current, tocCount, std::max(0, (mapBottom - y) / rowHeight));
   for (int i = window.first; i < window.first + window.count; ++i) {
     const auto entry = epub->getTocItem(i);
@@ -4142,8 +4157,10 @@ void EpubReaderActivity::noteShownForJumpBack(const int pageCount) {
   const auto spec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
   // Every field the section cache checks: the clipping signature leaves out the indent.
   const uint32_t layout = readerRenderSpecSignature(spec) * 31u + spec.paragraphIndentSpaces;
-  const jump_back::Position shown{currentSpineIndex, section->currentPage, pageCount, layout,
-                                  !section->isBuilding() && !section->isPartial()};
+  jump_back::Position shown{currentSpineIndex, section->currentPage, pageCount, layout,
+                            !section->isBuilding() && !section->isPartial()};
+  // The page's text offset, set by this render for the page being read.
+  if (pageCount > 0 && currentPageVisibleOffset) shown.textOffset = *currentPageVisibleOffset;
   // Only that page: a render that never showed it, or a jump in between,
   // must not pass a real jump off as the reader's own move.
   const bool ownMove = shown.spine == jumpBackRepositionedSpine &&
@@ -4190,6 +4207,8 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
         clearDeferredReposition();
         currentSpineIndex = to.spine;
         nextPageNumber = to.page;
+        // The same text in whatever layout is current, as a progress sync does.
+        if (to.textOffset != UINT32_MAX) pendingOffsetJump = to.textOffset;
         section.reset();
       }
       requestUpdate();
