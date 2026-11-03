@@ -23,6 +23,7 @@
 
 #include "dyadix/ComicSpread.h"
 #include "dyadix/DualPanel.h"
+#include "dyadix/SpreadStatusBar.h"
 #endif
 
 bool XtcReaderActivity::loadBook() {
@@ -115,22 +116,8 @@ XtcReaderActivity::StatusBarInfo XtcReaderActivity::getStatusBarInfo(const uint3
                        static_cast<int>(chapterIt->endPage - chapterIt->startPage) + 1, std::move(title)};
 }
 
-void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const StatusBarOverlayPosition position,
-                                               const uint32_t page) const {
-  const auto sb = SETTINGS.statusBarSpec();
-  const bool drawBottom = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM &&
-                          position == StatusBarOverlayPosition::Bottom;
-  const bool drawTop = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP &&
-                       position == StatusBarOverlayPosition::Top;
-  if (!drawBottom && !drawTop) {
-    return;
-  }
-
+int XtcReaderActivity::clearStatusBarArea(GfxRenderer& renderer, const StatusBarOverlayPosition position) const {
   const int statusBarHeight = UITheme::getInstance().getStatusBarHeight();
-  if (statusBarHeight <= 0) {
-    return;
-  }
-
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
                                    &orientedMarginLeft);
@@ -152,6 +139,25 @@ void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const Stat
   if (clearHeight > 0) {
     renderer.fillRect(0, clearY, renderer.getScreenWidth(), clearHeight, false);
   }
+
+  return paddingBottom;
+}
+
+void XtcReaderActivity::renderStatusBarOverlay(GfxRenderer& renderer, const StatusBarOverlayPosition position,
+                                               const uint32_t page) const {
+  const auto sb = SETTINGS.statusBarSpec();
+  const bool drawBottom = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM &&
+                          position == StatusBarOverlayPosition::Bottom;
+  const bool drawTop = sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP &&
+                       position == StatusBarOverlayPosition::Top;
+  if (!drawBottom && !drawTop) {
+    return;
+  }
+
+  if (UITheme::getInstance().getStatusBarHeight() <= 0) {
+    return;
+  }
+  const int paddingBottom = clearStatusBarArea(renderer, position);
 
   const int pageCount = static_cast<int>(xtc->getPageCount());
   const int displayPage = static_cast<int>(page) + 1;
@@ -310,6 +316,41 @@ void XtcReaderActivity::renderPage() {
 }
 
 #if FREEINK_DEVICE_DYADIX
+void XtcReaderActivity::renderSpreadStatusBar(GfxRenderer& renderer, const uint32_t page, const bool panelB,
+                                              const uint32_t spreadEnd) const {
+  const auto sb = SETTINGS.statusBarSpec();
+  // A bar at the top keeps each panel's own, as before.
+  if (sb.xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP) {
+    renderStatusBarOverlay(renderer, StatusBarOverlayPosition::Top, page);
+    return;
+  }
+  if (sb.xtcMode != CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_BOTTOM ||
+      UITheme::getInstance().getStatusBarHeight() <= 0) {
+    return;
+  }
+  clearStatusBarArea(renderer, StatusBarOverlayPosition::Bottom);
+  const int pageCount = static_cast<int>(xtc->getPageCount());
+  const auto info = getStatusBarInfo(page);
+  std::string head;
+  if (sb.showsTitle()) {
+    if (!panelB) {
+      head = xtc->getTitle();
+    } else if (xtc->hasChapters()) {
+      const auto& chapters = xtc->getChapters();
+      const auto it = std::find_if(chapters.begin(), chapters.end(), [page](const xtc::ChapterInfo& chapter) {
+        return page >= chapter.startPage && page <= chapter.endPage;
+      });
+      if (it != chapters.end()) head = it->name.empty() ? tr(STR_UNNAMED) : it->name;
+    }
+  }
+  const int bookPercent = pageCount > 0 ? static_cast<int>((page + 1) * 100 / pageCount) : 0;
+  const int barPercent =
+      pageCount > 0 ? static_cast<int>(std::min<uint32_t>(spreadEnd, pageCount) * 100 / pageCount) : 0;
+  spread_status::draw(renderer, {panelB ? spread_status::Side::Right : spread_status::Side::Left, info.currentPage,
+                                 info.pageCount, false, bookPercent, barPercent, std::move(head), 0, false,
+                                 std::string(), renderer.getOrientation() != GfxRenderer::Portrait});
+}
+
 void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
   // dip-q1f.7: two pages across the panels, paired as a printed book. Panel
   // B's page is drawn first with this renderer and copied across, then panel
@@ -319,6 +360,8 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
   const uint32_t start = comic_spread::startOf(readingPage);
   const bool rightToLeft = SETTINGS.comicPageOrder == CrossPointSettings::COMIC_PAGES_RIGHT_TO_LEFT;
   const auto shown = comic_spread::panels(start, count, rightToLeft);
+  // The bar runs to the spread's last page, so its halves meet at the hinge.
+  const uint32_t spreadEnd = static_cast<uint32_t>(std::max(shown.a, shown.b) + 1);
 
   const uint16_t pageWidth = xtc->getPageWidth();
   const uint16_t pageHeight = xtc->getPageHeight();
@@ -389,14 +432,7 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
       memcpy(planes[firstPlane + 1].get(), renderer.getFrameBuffer(), frameBytes);
     }
     draw(1, 3, true);
-    if (bitDepth != 2) {
-      // The status bar shows this panel's own page number.
-      const auto position =
-          SETTINGS.statusBarSpec().xtcMode == CrossPointSettings::XTC_STATUS_BAR_MODE::XTC_STATUS_BAR_TOP
-              ? StatusBarOverlayPosition::Top
-              : StatusBarOverlayPosition::Bottom;
-      renderStatusBarOverlay(renderer, position, static_cast<uint32_t>(page));
-    }
+    if (bitDepth != 2) renderSpreadStatusBar(renderer, static_cast<uint32_t>(page), firstPlane == 2, spreadEnd);
     return true;
   };
 

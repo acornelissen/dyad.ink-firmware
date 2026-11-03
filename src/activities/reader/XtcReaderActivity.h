@@ -22,7 +22,12 @@ class XtcReaderActivity final : public ReaderActivity {
 #if FREEINK_DEVICE_DYADIX
   // dip-q1f.7: two pages across the panels (dyadix/ComicSpread.h).
   void renderSpread(uint32_t readingPage);
+  // Running heads as EPUB spreads have: the book's title over panel A, the
+  // chapter's over panel B, one progress bar across both, to `spreadEnd`.
+  void renderSpreadStatusBar(GfxRenderer& renderer, uint32_t page, bool panelB, uint32_t spreadEnd) const;
 #endif
+  // Clears the status bar's strip over a page; the padding drawStatusBar takes.
+  int clearStatusBarArea(GfxRenderer& renderer, StatusBarOverlayPosition position) const;
   void openChapterSelection();
   // For `page`: a spread draws each panel's own (dip-q1f.7).
   void renderStatusBarOverlay(GfxRenderer& renderer, StatusBarOverlayPosition position, uint32_t page) const;
