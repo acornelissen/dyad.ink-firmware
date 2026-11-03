@@ -444,6 +444,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CHARGING, &CrossPointSettings::coverShowCharging, "coverShowCharging",
                            StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_SHOW_CHARGING));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_BATTERY_DAYS, &CrossPointSettings::coverBatteryDays, "coverBatteryDays",
+                           StrId::STR_CAT_DISPLAY)
+           .withHelp(StrId::STR_HELP_COVER_BATTERY_DAYS));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_GOAL, &CrossPointSettings::coverShowGoal, "coverShowGoal",
                            StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_COVER_SHOW_GOAL));

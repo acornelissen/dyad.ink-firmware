@@ -435,6 +435,8 @@ STR_HELP_COVER_SHOW_CLOCK: "Show the time in the cover display's band. The large
 STR_COVER_SHOW_PROGRESS: "Cover: book progress"
 STR_COVER_SHOW_BATTERY: "Cover: battery"
 STR_COVER_SHOW_CHARGING: "Cover: charging sign"
+STR_COVER_BATTERY_DAYS: "Cover: battery as days left"
+STR_HELP_COVER_BATTERY_DAYS: "Show about how many days the battery will last at your recent use, in place of its percentage. Needs Cover: battery and the cover's clock on, which keeps the time it measures by. It learns from how fast the charge falls, so it shows the percentage while on the cable, and after the reader is switched on until it has seen a fall: from about six hours to three days at a light drain."
 STR_COVER_SHOW_GOAL: "Cover: reading goal"
 STR_HELP_COVER_SHOW_GOAL: "In place of the book's progress, a ring that fills as you read towards your daily goal, and the number of days in a row you have met it. Counts the time you spend turning pages forward on two-page spreads."
 STR_READING_GOAL: "Daily reading goal (min)"

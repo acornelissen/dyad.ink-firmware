@@ -236,7 +236,8 @@ void loop() {
   // or remove the band (the clock, progress and reading-goal items are its
   // only content besides the battery).
   static int applied = -1;
-  const int wanted = SETTINGS.coverLayout << 4 | (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
+  const int wanted = SETTINGS.coverLayout << 5 | (SETTINGS.coverBatteryDays ? 16 : 0) |
+                     (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
                      (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
   if (applied == wanted) return;
   const bool first = applied < 0;

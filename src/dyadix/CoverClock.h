@@ -23,6 +23,10 @@ bool begin();
 // While awake: redraws the band when the local minute changes.
 void loop();
 
+// dip-q1f.13: a charger wake while asleep (plug, unplug, or its timer on USB
+// power): on the cable, the battery-days measure starts afresh.
+void noteChargerWake();
+
 // Redraws the band now (after the cover is rewritten under it).
 void drawNow();
 

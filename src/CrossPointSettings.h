@@ -295,6 +295,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // dip-q1f.12: the band's left item shows today's reading against the daily
   // goal and the streak, in place of the book's progress (1 = shown).
   uint8_t coverShowGoal = 0;
+  // dip-q1f.13: the band's battery item shows days left rather than percent.
+  uint8_t coverBatteryDays = 0;
   uint8_t readingGoalMinutes = 20;
   // dip-q1f.1: Dyadix spreads turn as a whole, or one panel at a time so the
   // refresh lands on the panel just read.

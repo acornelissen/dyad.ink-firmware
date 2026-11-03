@@ -168,6 +168,26 @@ inline void battery(const int percent, const bool charging, uint8_t out[IMAGE_BY
   detail::batteryIcon(iconAt, ICON_TOP, value, charging, out);
 }
 
+// dip-q1f.13: days of battery left at the right edge, a small "d", then the
+// battery icon whose fill tracks the charge; blank for negative days.
+constexpr int DAY_W = 6;
+constexpr int DAY_H = 9;
+constexpr int DAY_TOP = 7;  // on the digits' baseline
+constexpr const char* DAY[DAY_H] = {"....##", "....##", ".#####", "##..##", "##..##",
+                                    "##..##", "##..##", "##..##", ".#####"};
+
+inline void batteryDays(const int days, const int percent, uint8_t out[IMAGE_BYTES]) {
+  memset(out, 0, IMAGE_BYTES);
+  if (days < 0) return;
+  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
+  const int dayAt = iconAt - ICON_GAP_PX - DAY_W;
+  const int value = std::min(days, 99);
+  const int numberW = detail::digits(value, 0, nullptr);
+  detail::digits(value, dayAt - 1 - numberW, out);
+  detail::pixels(DAY, DAY_H, dayAt, DAY_TOP, out);
+  detail::batteryIcon(iconAt, ICON_TOP, percent < 0 ? 0 : detail::clampPercent(percent), false, out);
+}
+
 // Clock (large): row `y` of the strip under the digits, a white line with the
 // items in black ink at the digit block's edges. Either image may be null.
 inline void largeStripLine(const uint8_t* left, const uint8_t* right, const int y, uint8_t out[CLOCK_LCD_ROW_BYTES]) {

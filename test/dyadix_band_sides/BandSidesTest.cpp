@@ -203,3 +203,42 @@ TEST(BandSides, GoalRingShowsASliverForAnyReadingAndClosesOnlyAtTheGoal) {
   EXPECT_GT(ring(sliver), ring(empty));
   EXPECT_LT(ring(nearly), ring(full));  // a gap until the goal is met
 }
+
+// dip-q1f.13: days of battery left.
+TEST(BandSides, BatteryDaysIsTheNumberADThenTheIconAtTheRightEdge) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  cover_band_sides::batteryDays(12, 60, image);
+  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
+  const int dayAt = iconAt - ICON_GAP_PX - DAY_W;
+  EXPECT_EQ(inkColumns(image).second, WIDTH - EDGE_PX - 1);                    // the icon's right edge
+  EXPECT_GT(inkIn(image, dayAt, 0, DAY_W, CLOCK_SIDE_ROWS), 0);                // the d
+  EXPECT_EQ(inkIn(image, dayAt + DAY_W, 0, ICON_GAP_PX, CLOCK_SIDE_ROWS), 0);  // air before the icon
+  // The number's glyph boxes end a pixel before the d (glyphs carry side bearings).
+  EXPECT_GE(inkColumns(image).first, dayAt - 1 - digitsWidth("12"));
+  EXPECT_GT(inkIn(image, dayAt - 1 - digitsWidth("12"), 0, digitsWidth("12"), CLOCK_SIDE_ROWS), 0);
+}
+
+TEST(BandSides, BatteryDaysFitsAtItsWidest) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  cover_band_sides::batteryDays(5000, 100, image);  // shown as 99
+  EXPECT_GE(inkColumns(image).first, 0);
+  EXPECT_LE(digitsWidth("99") + 1 + DAY_W + ICON_GAP_PX + BATTERY_W + EDGE_PX, WIDTH);
+}
+
+TEST(BandSides, BatteryDaysUnknownIsBlank) {
+  using namespace cover_band_sides;
+  uint8_t image[IMAGE_BYTES];
+  cover_band_sides::batteryDays(-1, 60, image);
+  EXPECT_EQ(inkColumns(image).first, -1);
+}
+
+TEST(BandSides, BatteryDaysIconFillTracksTheCharge) {
+  using namespace cover_band_sides;
+  uint8_t low[IMAGE_BYTES], high[IMAGE_BYTES];
+  cover_band_sides::batteryDays(5, 20, low);
+  cover_band_sides::batteryDays(5, 80, high);
+  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
+  EXPECT_LT(inkIn(low, iconAt, 0, BATTERY_W, CLOCK_SIDE_ROWS), inkIn(high, iconAt, 0, BATTERY_W, CLOCK_SIDE_ROWS));
+}

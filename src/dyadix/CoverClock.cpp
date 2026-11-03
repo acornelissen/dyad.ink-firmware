@@ -17,6 +17,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "BatteryDays.h"
 #include "CoverBandSides.h"
 #include "CoverDisplay.h"
 #include "CrossPointSettings.h"
@@ -35,6 +36,11 @@ constexpr gpio_num_t RTC_INT = GPIO_NUM_8;
 constexpr gpio_num_t LCD_PINS[] = {GPIO_NUM_9, GPIO_NUM_10, GPIO_NUM_11};  // SCLK, MOSI, SCS
 constexpr uint32_t STARTED_MAGIC = 0x554C5031;                             // 'ULP1'
 RTC_NOINIT_ATTR uint32_t startedMagic;
+// dip-q1f.13: the battery drain measure, kept through deep sleep; a power-on
+// loses it and it is learnt again.
+constexpr uint32_t DRAIN_MAGIC = 0x4452414e;  // "DRAN"
+RTC_NOINIT_ATTR uint32_t drainMagic;
+RTC_NOINIT_ATTR battery_days::State drain;
 
 bool running = false;
 
@@ -77,6 +83,24 @@ void readProgress() {
   if (SETTINGS.coverShowGoal) readingLog = pace_store::loadLog();
 }
 
+// RTC_NOINIT memory is undefined after a power-on: the drain measure starts
+// afresh then, whatever the settings.
+void forgetDrainAfterPowerOn() {
+  static bool checked = false;
+  if (checked) return;
+  checked = true;
+  if (esp_reset_reason() == ESP_RST_POWERON) drainMagic = 0;
+}
+
+// dip-q1f.13: the drain is watched while the band shows it.
+bool drainWatched() { return SETTINGS.coverBatteryDays && SETTINGS.coverShowBattery && drawsAnything(); }
+
+// Not watched (or on the cable): the next stretch starts afresh, keeping the rate.
+void pauseDrain() {
+  forgetDrainAfterPowerOn();
+  if (drainMagic == DRAIN_MAGIC && battery_days::valid(drain)) battery_days::pause(drain);
+}
+
 void composeSides() {
   sidesComposed = true;
   if (SETTINGS.coverShowGoal) {
@@ -89,11 +113,39 @@ void composeSides() {
   }
   int battery = -1;
   bool charging = false;
-  if (SETTINGS.coverShowBattery) {
+  bool onCable = false;
+  if (SETTINGS.coverShowBattery || SETTINGS.coverBatteryDays) {
     const auto status = HalPowerManager::readBatteryStatus();
     if (status.percentageKnown) battery = status.percentage;
     charging = SETTINGS.coverShowCharging && status.chargingKnown && status.charging;
+    onCable =
+        battery_days::onCable(status.externalPowerKnown, status.externalPower, status.chargingKnown, status.charging);
   }
+  // dip-q1f.13: days left, from the drain watched each time the band is
+  // composed (awake, before sleep, and on the hourly timer wake) while the
+  // setting is on; the charge while on the cable. Time is the ULP's minute
+  // ticks, which count real minutes through deep sleep and are never stepped
+  // like the wall clock; none while the ULP is not running.
+  forgetDrainAfterPowerOn();
+  // Watched only while the band shows it, so composed on a schedule (each
+  // minute awake, each hourly wake): with no band, only the way to sleep would
+  // compose it, and a stretch would span time on the cable it never saw.
+  if (drainWatched()) {
+    if (drainMagic != DRAIN_MAGIC || !battery_days::valid(drain)) {
+      drain = battery_days::State{};
+      drainMagic = DRAIN_MAGIC;
+    }
+    const int64_t now = running ? static_cast<int64_t>(ulp_tick_count) * 60 + 1 : 0;
+    battery_days::observe(drain, now, battery, onCable);
+    const int days = onCable ? -1 : battery_days::daysLeft(drain, battery);
+    if (SETTINGS.coverShowBattery && days >= 0) {
+      cover_band_sides::batteryDays(days, battery, sideRight);
+      return;
+    }
+  } else {
+    pauseDrain();  // watched again later, it starts afresh
+  }
+  if (!SETTINGS.coverShowBattery) battery = -1;
   cover_band_sides::battery(battery, charging, sideRight);
 }
 
@@ -234,6 +286,9 @@ bool begin() {
 bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == STARTED_MAGIC; }
 
 void loop() {
+  // A layout or item change away from the band, while awake: no stretch may
+  // span the time until it shows again.
+  if (!drainWatched()) pauseDrain();
   uint16_t minute = 0;
   if (drawsAnything() && localMinute(minute) && minute != shownMinute) drawMinute(minute, false);
 }
@@ -284,6 +339,15 @@ void releaseBus() {
 void refreshProgress() { readProgress(); }
 
 uint32_t ticks() { return ulp_tick_count; }
+
+void noteChargerWake() {
+  // Plugged in, unplugged, or the charger's timer while on USB: a stretch
+  // must not span time on the cable, whether or not the band was composed.
+  const auto status = HalPowerManager::readBatteryStatus();
+  if (battery_days::onCable(status.externalPowerKnown, status.externalPower, status.chargingKnown, status.charging)) {
+    pauseDrain();
+  }
+}
 
 }  // namespace cover_clock
 
