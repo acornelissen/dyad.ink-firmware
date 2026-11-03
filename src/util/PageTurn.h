@@ -11,4 +11,10 @@ constexpr bool forwardStaysInSection(const int page, const int pageCount, const 
   return page < pageCount - 1 || morePagesFollow;
 }
 
+// `page` clamped into a laid-out chapter of `pageCount` pages; an empty
+// chapter is at its start, so a backward turn leaves it.
+constexpr int clampToSection(const int page, const int pageCount) {
+  return pageCount <= 0 || page < 0 ? 0 : (page >= pageCount ? pageCount - 1 : page);
+}
+
 }  // namespace page_turn

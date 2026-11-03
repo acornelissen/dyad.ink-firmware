@@ -2173,9 +2173,10 @@ void EpubReaderActivity::renderBook() {
     }
   }
 
-  if (!section->isBuilding() && section->pageCount > 0 &&
-      section->currentPage >= static_cast<int>(section->pageCount)) {
-    section->currentPage = section->pageCount - 1;
+  // Clamped into the laid-out chapter: a backward turn asks for the last page
+  // as UINT16_MAX, and an empty chapter is at page 0 (dip-rix).
+  if (!section->isBuilding()) {
+    section->currentPage = page_turn::clampToSection(section->currentPage, static_cast<int>(section->pageCount));
   }
 
   applyDeferredReposition();
