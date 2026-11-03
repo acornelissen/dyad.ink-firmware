@@ -62,11 +62,13 @@ lines = [
     f"constexpr int WORDMARK_WIDTH = {width};",
     f"constexpr int WORDMARK_HEIGHT = {height};",
     f"constexpr int WORDMARK_ROW_BYTES = {row_bytes};",
+    "// clang-format off",
     "constexpr uint8_t WORDMARK[] = {",
 ]
-for i in range(0, len(data), 16):
-    lines.append("    " + ", ".join(f"0x{v:02x}" for v in data[i : i + 16]) + ",")
-lines += ["};", "", "}  // namespace dyad_logo", ""]
+for y in range(height):
+    row = data[y * row_bytes : (y + 1) * row_bytes]
+    lines.append("    " + ", ".join(f"0x{v:02x}" for v in row) + ",")
+lines += ["};", "// clang-format on", "", "}  // namespace dyad_logo", ""]
 OUT.write_text("\n".join(lines), encoding="utf-8")
 
 PREVIEW.parent.mkdir(exist_ok=True)
