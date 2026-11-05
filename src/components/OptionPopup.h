@@ -11,6 +11,7 @@
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "fontIds.h"
 
 // Modal option picker drawn over the current screen (no clear) via
 // fui::optionDialog. Touch hit-testing is the SDK's InteractionBuffer: each
@@ -152,8 +153,8 @@ class OptionPopup {
   bool processRender(GfxRenderer& renderer, const MappedInputManager& input) const {
     if (!active) return false;
     const auto popupLabels = input.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+    render(renderer);  // first: the full-screen list (dyad.ink) clears the page
     GUI.drawButtonHints(renderer, popupLabels.btn1, popupLabels.btn2, popupLabels.btn3, popupLabels.btn4);
-    render(renderer);
     renderer.displayBuffer();
     return true;
   }
@@ -161,6 +162,15 @@ class OptionPopup {
   void render(const GfxRenderer& renderer) const {
     if (!active) return;
     namespace fui = freeink::ui;
+#if FREEINK_DEVICE_DYADINK
+    // dip-7cg.52: a choice is a full-screen list on panel A, like every other
+    // list, rather than a dialog over a half-hidden one. Questions and
+    // messages keep the dialog. Panel B keeps the setting's help.
+    if (message.empty() && headline.empty()) {
+      renderList(renderer);
+      return;
+    }
+#endif
 
     // Per-render target: a GfxRendererTarget is a renderer reference plus
     // three font ids, so rebuilding it here is trivially cheap and always
@@ -260,6 +270,45 @@ class OptionPopup {
 
   bool isActive() const { return active; }
 
+ private:
+#if FREEINK_DEVICE_DYADINK
+  void renderList(const GfxRenderer& renderer) const {
+    const auto& m = UITheme::getInstance().getMetrics();
+    const int width = renderer.getScreenWidth();
+    renderer.clearScreen();
+    GUI.drawHeader(renderer, Rect{0, m.topPadding, width, m.headerHeight}, title.empty() ? nullptr : title.c_str());
+
+    const int font = m.listLabelBody ? UI_12_FONT_ID : UI_10_FONT_ID;
+    const int rowH = m.listRowHeight;
+    const int x = m.listInset;
+    const int rowW = width - 2 * m.listInset;
+    const int top = m.topPadding + m.headerHeight + m.verticalSpacing;
+    const int count = std::min<int>(ownedStrings.size(), MAX_OPTIONS);
+    const int fit = std::max(1, (renderer.getScreenHeight() - top) / rowH);
+    const int first = selectedIndex >= fit ? selectedIndex - fit + 1 : 0;
+    const int textDy = (rowH - renderer.getLineHeight(font)) / 2;
+    const char* current = tr(STR_SELECTED);
+    for (int i = first; i < count && i < first + fit; ++i) {
+      const int y = top + (i - first) * rowH;
+      if (i == selectedIndex) renderer.fillRoundedRect(x, y, rowW, rowH, m.listRowRadius, Color::LightGray);
+      int labelW = rowW - 2 * m.listSidePadding;
+      if (i == initialIndex) {
+        const int markW = renderer.getTextWidth(UI_10_FONT_ID, current);
+        const int markDy = (rowH - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+        renderer.drawText(UI_10_FONT_ID, x + rowW - m.listSidePadding - markW, y + markDy, current);
+        labelW -= markW + m.listSidePadding;
+      }
+      renderer.drawText(font, x + m.listSidePadding, y + textDy,
+                        renderer.truncatedText(font, ownedStrings[i].c_str(), labelW).c_str());
+    }
+    // Buttons only: nothing to tap, so publish an empty interaction table.
+    interactions.beginPublishCycle();
+    interactions.publish();
+    uiReady = true;
+  }
+#endif
+
+ public:
   // Close without firing the callback (the surface under the popup is going
   // away, e.g. its host screen closes from outside the popup's own input).
   void dismiss() {
@@ -279,6 +328,7 @@ class OptionPopup {
   void activate(int currentIndex, std::function<void(int)> onSelect) {
     const int count = std::min<int>(ownedStrings.size(), MAX_OPTIONS);
     selectedIndex = currentIndex >= 0 && currentIndex < count ? currentIndex : 0;
+    initialIndex = currentIndex;
     onSelectCallback = std::move(onSelect);
     message.clear();
     uiReady = false;
@@ -291,6 +341,7 @@ class OptionPopup {
   std::string message;
   std::vector<std::string> ownedStrings;
   int selectedIndex = 0;
+  int initialIndex = -1;  // the current value, marked in the full-screen list
   std::function<void(int)> onSelectCallback;
   // Written by the render task (frame registration), routed by the loop task;
   // uiReady closes the rebuild window exactly like UiListActivity::uiReady.
