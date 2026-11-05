@@ -516,7 +516,7 @@ void HomeActivity::renderOpenBook() {
     rows[2] = tr(STR_FILE_TRANSFER);
     rows[3] = tr(STR_SETTINGS_TITLE);
     dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, OPEN_BOOK_ROWS,
-                             openBookRow);
+                             openBookRow, recentsLoaded);
   }
 
   const auto labels =
@@ -524,6 +524,12 @@ void HomeActivity::renderOpenBook() {
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   GUI.drawSideButtonHints(renderer, books > 1 ? tr(STR_NEWER) : "", books > 1 ? tr(STR_OLDER) : "");
   renderer.displayBuffer();
+  // Panel B's covers, generated once at its height (thumbs are cropped, not
+  // rescaled, so each height is its own file).
+  if (!recentsLoaded && !recentsLoading) {
+    recentsLoading = true;
+    loadRecentCovers(dual_panel::OPEN_BOOK_COVER_H);
+  }
 }
 #endif
 

@@ -263,11 +263,12 @@ void showSettingContext(const char* name, const std::string& value, const char* 
 }
 
 void showOpenBook(const RecentBook& book, const int index, const int count, const std::string& chapter,
-                  const char* const* rows, const int rowCount, const int focus) {
+                  const char* const* rows, const int rowCount, const int focus, const bool coversReady) {
   claimed = true;
   if (!panelBPresent) return;
   const std::string key = std::string("\x05") + book.path + '\x1f' + std::to_string(index) + '\x1f' +
-                          std::to_string(count) + '\x1f' + std::to_string(focus) + '\x1f' + chapter;
+                          std::to_string(count) + '\x1f' + std::to_string(focus) + '\x1f' + chapter +
+                          (coversReady ? "|covers" : "");
   if (key == shownKey) return;
   settle();
   shownKey = key;
@@ -287,7 +288,7 @@ void showOpenBook(const RecentBook& book, const int index, const int count, cons
 
   // The cover at the left, its details beside it.
   constexpr int COVER_W = 150;
-  constexpr int COVER_H = 225;
+  constexpr int COVER_H = OPEN_BOOK_COVER_H;
   const Rect slot{left, 145, COVER_W, COVER_H};
   if (!drawCover(book.coverBmpPath, COVER_H, slot)) BaseTheme::drawCoverPlaceholder(rendererB, slot);
   const int textX = left + COVER_W + 20;
