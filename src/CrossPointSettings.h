@@ -327,6 +327,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t buttonChords = 0;
   // dip-q1f.8: in landscape, a page on each panel, panel A's on top (1 = on).
   uint8_t tallMode = 0;
+  // dip-7cg.55: the keys' hints at the panel edges (1 = shown).
+  uint8_t buttonHints = 1;
   // Index into the timezone table (src/util/Timezones.cpp, append-only).
   // 255 = never chosen; falls back to the legacy UTC offset, then UTC.
   uint8_t clockTimezone = 255;

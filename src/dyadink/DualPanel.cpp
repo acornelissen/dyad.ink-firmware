@@ -59,7 +59,10 @@ std::string hintSelect, hintPrev, hintNext;
 const std::string NO_HINTS = "\x1f\x1f";
 std::string shownHints = NO_HINTS;
 
-std::string hintsKey() { return hintSelect + '\x1f' + hintPrev + '\x1f' + hintNext; }
+// The Button hints setting is part of the key, so turning it redraws panel B.
+std::string hintsKey() {
+  return std::string(SETTINGS.buttonHints ? "1" : "0") + hintSelect + '\x1f' + hintPrev + '\x1f' + hintNext;
+}
 
 void drawHints() {
   dyadink_hints::drawPanelB(rendererB, hintSelect, hintPrev, hintNext);

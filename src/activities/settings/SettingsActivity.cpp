@@ -114,7 +114,7 @@ constexpr const char* PAGE_KEYS[] = {"spreadTurns",    "refreshFrequency", "spre
 constexpr const char* COVER_KEYS[] = {"coverLayout",         "coverShowClock",    "coverShowProgress",
                                       "coverShowBattery",    "coverShowCharging", "coverBatteryDays",
                                       "coverChargingScreen", "coverShowGoal",     "readingGoalMinutes"};
-constexpr const char* LOOK_KEYS[] = {"uiTheme", "hideBatteryPercentage"};
+constexpr const char* LOOK_KEYS[] = {"uiTheme", "buttonHints", "hideBatteryPercentage"};
 constexpr DisplayGroup DISPLAY_GROUPS[] = {
     {StrId::STR_GROUP_FRONTLIGHT, LIGHT_KEYS, std::size(LIGHT_KEYS)},
     {StrId::STR_GROUP_SLEEP, SLEEP_KEYS, std::size(SLEEP_KEYS)},
