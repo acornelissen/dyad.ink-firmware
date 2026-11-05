@@ -474,11 +474,13 @@ void HomeActivity::render(RenderLock&&) {
 
 #if FREEINK_DEVICE_DYADINK
   {
-    // FW-03: the selected recent book on panel B; menu items leave it blank.
+    // FW-03: the selected recent book on panel B. dip-7cg.52: on a menu row,
+    // the book Resume (MENU) opens, rather than a blank panel.
     const bool isBook = selectorIndex >= 0 && selectorIndex < static_cast<int>(recentBooks.size());
     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
-    dual_panel::showBookContext(isBook ? &recentBooks[selectorIndex] : nullptr,
-                                themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight, recentsLoaded);
+    const RecentBook* shown = isBook ? &recentBooks[selectorIndex] : (recentBooks.empty() ? nullptr : &recentBooks[0]);
+    dual_panel::showBookContext(shown, themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight,
+                                recentsLoaded);
   }
 #endif
 
