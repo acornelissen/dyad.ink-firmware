@@ -60,7 +60,11 @@ const std::string NO_HINTS = "\x1f\x1f";
 std::string shownHints = NO_HINTS;
 
 // The Button hints setting is part of the key, so turning it redraws panel B.
+// No hints is always NO_HINTS, whatever the setting: a screen with none (the
+// reader) must never look changed, or syncHints() clears the hint areas over
+// its page.
 std::string hintsKey() {
+  if (hintSelect.empty() && hintPrev.empty() && hintNext.empty()) return NO_HINTS;
   return std::string(SETTINGS.buttonHints ? "1" : "0") + hintSelect + '\x1f' + hintPrev + '\x1f' + hintNext;
 }
 
