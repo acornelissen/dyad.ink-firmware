@@ -757,6 +757,8 @@ std::string EpubReaderActivity::lastLineHere() const {
 void EpubReaderActivity::saveHomePlace() const {
   // dip-7cg.55.4: Dyadell's Open book home shows this place.
   if (SETTINGS.uiTheme != CrossPointSettings::DYADELL || !epub) return;
+  // A reader closed before its chapter loaded knows no place: keep the last one.
+  if (!section && !lastLineReleased) return;
   home_place::Place place;
   place.path = APP_STATE.openEpubPath;
   const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
