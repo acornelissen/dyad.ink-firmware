@@ -1,5 +1,7 @@
 #include "PowerOff.h"
 
+#include "BenchCommands.h"
+
 #if FREEINK_DEVICE_DYADINK
 
 #include <GfxRenderer.h>
@@ -39,6 +41,7 @@ battery_policy::Reading read() {
 
 void shutdown(const bool panelsAwake) {
   LOG_INF("PWR", "Battery empty: switching off");
+  bench::noteSleep("battery empty");
   // Held to the end once the panels are up (dip-7cg.35): a render waiting on
   // the lock would otherwise drive them after their deep sleep. A timer wake
   // has no render task to hold off.

@@ -5,6 +5,8 @@
 #include <InputManager.h>
 #include <Logging.h>
 #include <esp_attr.h>
+#include <esp_sleep.h>
+#include <esp_system.h>
 
 #include <atomic>
 #include <cstdio>
@@ -56,7 +58,7 @@ constexpr uint32_t SLEEP_MAGIC = 0x534C5052;  // "SLPR"
 RTC_NOINIT_ATTR uint32_t sleepMagic;
 RTC_NOINIT_ATTR uint32_t sleepAtMs;
 RTC_NOINIT_ATTR char sleepReason[32];
-char lastSleep[64] = "none recorded";  // this boot's copy, for CMD:LASTSLEEP
+char lastSleep[96] = "none recorded";  // this boot's copy, for CMD:LASTSLEEP
 }  // namespace
 
 void noteSleep(const char* reason) {
@@ -78,6 +80,11 @@ void logLastSleep() {
   } else {
     snprintf(lastSleep, sizeof(lastSleep), "none recorded (cold boot or reset)");
   }
+  // dip-7cg.57: the reset and wake causes too, so a power-on, brownout or
+  // watchdog reset cannot pass for "no sleep".
+  const size_t used = strlen(lastSleep);
+  snprintf(lastSleep + used, sizeof(lastSleep) - used, "; reset %d, wake %d", static_cast<int>(esp_reset_reason()),
+           static_cast<int>(esp_sleep_get_wakeup_cause()));
   LOG_INF("BENCH", "Last sleep: %s", lastSleep);
   sleepMagic = 0;
 }
