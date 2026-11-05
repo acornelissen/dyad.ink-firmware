@@ -263,6 +263,12 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
         break;
     }
     rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
+#if FREEINK_DEVICE_DYADINK
+    // dip-7cg.55: the current family and size as a solid circle, not a word.
+    rowItems_[i].currentMark =
+        (tab_ == Tab::Family && i == currentFamilyIndex_) || (tab_ == Tab::Size && i == currentSizeIndex_);
+    if (rowItems_[i].currentMark) rowItems_[i].value = nullptr;
+#endif
     if (tab_ == Tab::Style) {
       GUI.setCheckboxRow(rowItems_[i], styleRowChecked(i));
     } else if (tab_ == Tab::Layout && i == static_cast<int>(LayoutRow::ParaSpacing)) {

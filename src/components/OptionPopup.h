@@ -306,7 +306,7 @@ class OptionPopup {
     const int fit = std::max(1, (renderer.getScreenHeight() - top) / rowH);
     const int first = selectedIndex >= fit ? selectedIndex - fit + 1 : 0;
     const int textDy = (rowH - renderer.getLineHeight(font)) / 2;
-    const char* current = tr(STR_CURRENT);
+    const char* current = tr(STR_SELECTED);
     for (int i = first; i < count && i < first + fit; ++i) {
       const int y = top + (i - first) * rowH;
       const bool focused = i == selectedIndex;
@@ -316,12 +316,19 @@ class OptionPopup {
       int labelW = rowW - 2 * m.listSidePadding;
       // A choice marks its current option; a question's options have none.
       if (i == initialIndex && message.empty() && headline.empty()) {
-        const int markW = renderer.getTextWidth(UI_10_FONT_ID, current);
-        const int markDy = (rowH - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
         // Dyadell's values sit on the margin, as in every settings list.
         const int markRight = bar ? x + rowW : x + rowW - m.listSidePadding;
-        renderer.drawText(UI_10_FONT_ID, markRight - markW, y + markDy, current);
-        labelW -= markW + m.listSidePadding;
+        if (bar) {
+          // dip-7cg.55: Dyadell marks the current choice with a solid circle.
+          constexpr int DOT = 10;
+          renderer.fillRoundedRect(markRight - DOT, y + (rowH - DOT) / 2, DOT, DOT, DOT / 2, Color::Black);
+          labelW -= DOT + m.listSidePadding;
+        } else {
+          const int markW = renderer.getTextWidth(UI_10_FONT_ID, current);
+          const int markDy = (rowH - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+          renderer.drawText(UI_10_FONT_ID, markRight - markW, y + markDy, current);
+          labelW -= markW + m.listSidePadding;
+        }
       }
       const auto style = focused && m.listSelectionStyle == 4 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
       renderer.drawText(font, x + m.listSidePadding, y + textDy,
