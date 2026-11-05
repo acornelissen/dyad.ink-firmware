@@ -114,6 +114,10 @@ void showSplash();
 // after it; the theme's setHints() in between sets them, so a screen that
 // draws no hints leaves none. The context screens draw them before refreshing;
 // syncHints() refreshes panel B only when they changed since.
+// dip-7cg.52: the render loop brackets each render with these. On a screen's
+// first render, if nothing drew on panel B, it is cleared to its hints alone.
+void beginRender(uint32_t visit);
+void endRender();
 void beginHints();
 void setHints(const char* select, const char* prev, const char* next);
 void syncHints();

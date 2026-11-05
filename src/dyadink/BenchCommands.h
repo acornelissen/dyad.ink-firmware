@@ -12,7 +12,7 @@
 //   CMD:SCREENSHOT_B    panel B's framebuffer, framed like CMD:SCREENSHOT
 //   CMD:RESTART         software restart (resumes the last book, if one was open)
 //   CMD:HOME            go to Home, so a walk starts from a known screen
-//   CMD:SETTINGS <n>    open settings section n (SettingsSection order)
+//   CMD:SETTINGS <n>    open settings section n (SettingsSection order; End = the list)
 //
 // Keys are InputManager's: BACK, CONFIRM, LEFT, RIGHT, UP, DOWN. A held key
 // goes through the same debounce, hold and chord logic as a real one.

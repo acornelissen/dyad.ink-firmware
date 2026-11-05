@@ -69,7 +69,7 @@ bool handle(const String& cmd) {
   }
   if (cmd.startsWith("SETTINGS ")) {
     const int section = cmd.substring(9).toInt();
-    if (section < 0 || section >= static_cast<int>(SettingsSection::End)) {
+    if (section < 0 || section > static_cast<int>(SettingsSection::End)) {
       logSerial.printf("KEY_ERR:%d\n", section);
       return true;
     }

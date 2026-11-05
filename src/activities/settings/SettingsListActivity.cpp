@@ -1,5 +1,9 @@
 #include "SettingsListActivity.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
+#endif
+
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -108,4 +112,15 @@ void SettingsListActivity::drawChrome() {
   // conflicts with button hints on non-touch devices.
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                  tr(STR_SETTINGS_TITLE), CROSSPOINT_VERSION);
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.52: what the focused section holds, on panel B.
+  static constexpr StrId SECTION_HELP[SETTINGS_SECTION_COUNT] = {
+      StrId::STR_HELP_SECTION_GENERAL,  StrId::STR_HELP_SECTION_DISPLAY, StrId::STR_HELP_SECTION_READER,
+      StrId::STR_HELP_SECTION_CONTROLS, StrId::STR_HELP_SECTION_LIBRARY, StrId::STR_HELP_SECTION_NETWORK,
+  };
+  if (nav.selected >= 0 && nav.selected < static_cast<int>(SETTINGS_SECTION_COUNT)) {
+    dual_panel::showSettingContext(I18N.get(SETTINGS_SECTION_TITLES[nav.selected]), std::string(),
+                                   I18N.get(SECTION_HELP[nav.selected]));
+  }
+#endif
 }

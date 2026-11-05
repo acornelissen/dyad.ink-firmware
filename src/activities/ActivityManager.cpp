@@ -92,10 +92,12 @@ void ActivityManager::renderTaskLoop() {
       const uint32_t renderingVisit = screenVisit;
 #if FREEINK_DEVICE_DYADINK
       // Panel B's button hints are whatever this render sets (dip-7cg.29).
+      dual_panel::beginRender(renderingVisit);
       dual_panel::beginHints();
 #endif
       currentActivity->render(std::move(lock));
 #if FREEINK_DEVICE_DYADINK
+      dual_panel::endRender();
       dual_panel::syncHints();
 #endif
       paintedVisit.store(renderingVisit, std::memory_order_release);

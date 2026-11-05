@@ -243,7 +243,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // Always persisted; getSettingsList() hides it when the IMU probe fails.
   emit(SettingInfo::Enum(StrId::STR_TILT_PAGE_TURN, &CrossPointSettings::tiltPageTurn,
                          {StrId::STR_STATE_OFF, StrId::STR_NORMAL, StrId::STR_INVERTED}, "tiltPageTurn",
-                         StrId::STR_CAT_CONTROLS));
+                         StrId::STR_CAT_CONTROLS)
+           .withHelp(StrId::STR_HELP_TILT_PAGE_TURN));
   emit(SettingInfo::Toggle(StrId::STR_PWR_BTN_FOOTNOTE_BACK, &CrossPointSettings::pwrBtnFootnoteBack,
                            "pwrBtnFootnoteBack", StrId::STR_CAT_CONTROLS));
   if (!BoardConfig::hasTouch())

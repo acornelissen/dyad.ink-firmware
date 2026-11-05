@@ -35,6 +35,11 @@ bool panelBPresent = false;
 bool refreshPending = false;
 // What showBookContext() last put on panel B; reset when anything else draws there.
 std::string shownKey = "\x01";
+// dip-7cg.52: whether anything drew on panel B during this render, so a
+// screen that draws nothing there does not leave the last screen's behind.
+bool claimed = false;
+uint32_t renderVisit = 0, lastVisit = 0, refreshesAtStart = 0;
+const char* const BLANK = "\x03";
 
 void settle() {
   if (!refreshPending) return;
@@ -126,6 +131,7 @@ uint32_t imageHash(const uint8_t panel) {
 }
 
 void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
+  claimed = true;
   if (!panelBPresent) return;
   rendererB.waitRefreshComplete();
   const int rows = rendererB.getDisplayHeight();
@@ -136,6 +142,7 @@ void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
 }
 
 void finishPanelB() {
+  claimed = true;
   if (panelBPresent) rendererB.cleanupGrayscaleWithFrameBuffer();  // waits, reseeds its baseline
 }
 
@@ -146,6 +153,7 @@ bool spreadActive(const GfxRenderer& r) {
 }
 
 void copyFromPanelA() {
+  claimed = true;
   settle();
   shownKey = "\x01";
   shownHints = NO_HINTS;
@@ -172,6 +180,7 @@ bool drawCover(const std::string& coverBmpPath, const int height, const Rect slo
 }  // namespace
 
 void showBookContext(const RecentBook* book, const int thumbHeight, const bool coversReady) {
+  claimed = true;
   if (!panelBPresent) return;
   const std::string key = book ? book->path + (coversReady ? "|covers" : "") : std::string();
   if (key == shownKey) return;
@@ -209,12 +218,21 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
 }
 
 void showSettingContext(const char* name, const std::string& value, const char* help) {
+  claimed = true;
   if (!panelBPresent || !name) return;
   const std::string key = std::string("\x02") + name + '\x1f' + value + '\x1f' + (help ? help : "");
   if (key == shownKey) return;
   settle();
   shownKey = key;
   rendererB.clearScreen();
+  // dip-7cg.52: a row with no value and no help leaves panel B blank rather
+  // than repeating its own name.
+  if (value.empty() && !help) {
+    drawHints();
+    rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+    refreshPending = true;
+    return;
+  }
   const int width = rendererB.getScreenWidth();
   const int textWidth = width - 80;
   int y = 200;
@@ -275,6 +293,7 @@ void drawBookDetails(const std::string& title, const std::string& author, const 
 
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter,
                         const int percent) {
+  claimed = true;
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
@@ -286,6 +305,7 @@ void showReadingContext(const std::string& title, const std::string& author, con
 }
 
 void showNote(const std::string& heading, const std::string& position, const std::string& text) {
+  claimed = true;
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
@@ -363,6 +383,7 @@ void showNote(const std::string& heading, const std::string& position, const std
 }
 
 void showSleepScreen(const std::string& bookPath) {
+  claimed = true;
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
@@ -388,6 +409,7 @@ void showSleepScreen(const std::string& bookPath) {
 }
 
 void showSplash() {
+  claimed = true;
   shownKey = "\x01";
   shownHints = NO_HINTS;
   renderer.clearScreen();
@@ -399,6 +421,26 @@ void showSplash() {
   const unsigned long start = millis();
   displayBoth(HalDisplay::FULL_REFRESH);
   LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
+}
+
+void beginRender(const uint32_t visit) {
+  renderVisit = visit;
+  claimed = false;
+  refreshesAtStart = displayB.refreshCount();
+}
+
+void endRender() {
+  const bool newVisit = renderVisit != lastVisit;
+  lastVisit = renderVisit;
+  if (!panelBPresent || !newVisit || claimed || displayB.refreshCount() != refreshesAtStart || shownKey == BLANK) {
+    return;
+  }
+  settle();
+  shownKey = BLANK;
+  rendererB.clearScreen();
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
 }
 
 void beginHints() {
