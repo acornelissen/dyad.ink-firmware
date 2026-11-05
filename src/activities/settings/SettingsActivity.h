@@ -195,6 +195,7 @@ struct SettingInfo {
 class SettingsActivity final : public UiListActivity {
   const SettingsSection section;
   std::vector<SettingInfo> settings;
+  std::vector<StrId> rowHeadings;  // a group heading above row i, or STR_NONE_OPT
 
   bool preserveQuickResumeTimeoutOn = false;
   bool quickResumeTimeoutAutoEnabled = false;
