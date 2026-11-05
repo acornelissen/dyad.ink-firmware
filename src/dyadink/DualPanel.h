@@ -70,6 +70,9 @@ bool spreadActive(const GfxRenderer& renderer);
 // Copies panel A's framebuffer to panel B's: the reader draws panel B's page
 // with panel A's renderer, which holds the fonts, then copies it across.
 void copyFromPanelA();
+// dip-7cg.52: this render leaves panel B as it is (it already shows what this
+// screen wants), so the render loop does not clear it.
+void keepPanelB();
 
 // FW-03: panel B shows the selected book while a menu is on panel A: its
 // cover, title, author and progress, or a blank panel for no book. Redrawn
@@ -119,7 +122,8 @@ void showSplash();
 // draws no hints leaves none. The context screens draw them before refreshing;
 // syncHints() refreshes panel B only when they changed since.
 // dip-7cg.52: the render loop brackets each render with these. On a screen's
-// first render, if nothing drew on panel B, it is cleared to its hints alone.
+// first render, if nothing drew on panel B since the last render ended, it is
+// cleared to its hints alone.
 void beginRender(uint32_t visit);
 void endRender();
 void beginHints();

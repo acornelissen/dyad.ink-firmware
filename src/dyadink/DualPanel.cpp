@@ -36,7 +36,7 @@ bool panelBPresent = false;
 bool refreshPending = false;
 // What showBookContext() last put on panel B; reset when anything else draws there.
 std::string shownKey = "\x01";
-// dip-7cg.52: whether anything drew on panel B during this render, so a
+// dip-7cg.52: whether anything drew on panel B since the last render, so a
 // screen that draws nothing there does not leave the last screen's behind.
 bool claimed = false;
 uint32_t renderVisit = 0, lastVisit = 0, refreshesAtStart = 0;
@@ -163,6 +163,8 @@ void copyFromPanelA() {
   if (!to || !from) return;
   memcpy(to, from, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
 }
+
+void keepPanelB() { claimed = true; }
 
 void deepSleep() {
   if (!panelBPresent) return;
@@ -456,24 +458,24 @@ void showSplash() {
   LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
 }
 
-void beginRender(const uint32_t visit) {
-  renderVisit = visit;
-  claimed = false;
-  refreshesAtStart = displayB.refreshCount();
-}
+void beginRender(const uint32_t visit) { renderVisit = visit; }
 
+// Counts what drew on panel B since the previous render ended, so a context
+// drawn just before a screen opens (the reader's, for its menu) is kept.
 void endRender() {
   const bool newVisit = renderVisit != lastVisit;
   lastVisit = renderVisit;
-  if (!panelBPresent || !newVisit || claimed || displayB.refreshCount() != refreshesAtStart || shownKey == BLANK) {
-    return;
+  const bool drawn = claimed || displayB.refreshCount() != refreshesAtStart;
+  claimed = false;
+  if (panelBPresent && newVisit && !drawn && shownKey != BLANK) {
+    settle();
+    shownKey = BLANK;
+    rendererB.clearScreen();
+    drawHints();
+    rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+    refreshPending = true;
   }
-  settle();
-  shownKey = BLANK;
-  rendererB.clearScreen();
-  drawHints();
-  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
-  refreshPending = true;
+  refreshesAtStart = displayB.refreshCount();
 }
 
 void beginHints() {
