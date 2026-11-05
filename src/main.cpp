@@ -45,6 +45,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "dyadink/BenchCommands.h"
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
@@ -634,6 +635,7 @@ void setup() {
   silentRebootPayload = 0;
 
   gpio.begin();
+  bench::begin();
   powerManager.begin();
   halLid.begin();
 #if FREEINK_DEVICE_DYADINK
@@ -992,6 +994,8 @@ void loop() {
         uint8_t* buf = display.getFrameBuffer();
         logSerial.write(buf, bufferSize);
         logSerial.printf("SCREENSHOT_END\n");
+      } else {
+        bench::handle(cmd);
       }
     }
   }
