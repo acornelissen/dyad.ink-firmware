@@ -505,6 +505,7 @@ static bool holdSleepWhileUsbPowered() {
 
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
+  bench::noteSleepIfUnset("enterDeepSleep");
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
@@ -675,6 +676,7 @@ void setup() {
 
   gpio.begin();
   bench::begin();
+  bench::logLastSleep();
   powerManager.begin();
   halLid.begin();
 #if FREEINK_DEVICE_DYADINK
@@ -704,12 +706,14 @@ void setup() {
     cover_display::chargerWakeMaintenance(timerWake);
 #endif
     LOG_DBG("MAIN", "Charger wake, sleeping again");
+    bench::noteSleep("charger wake");
     powerManager.startDeepSleep(gpio);
   }
   // A board that slept with its lid open wakes when the lid closes
   // (HalLid::armWake): sleep again, armed for it opening, before anything starts.
   if (wakeupReason == HalGPIO::WakeupReason::PowerButton && halLid.isClosed()) {
     LOG_DBG("MAIN", "Woken by the lid closing, sleeping until it opens");
+    bench::noteSleep("lid closing wake");
     powerManager.startDeepSleep(gpio);
   }
   // Sample the wake hold now — a click wake is released within milliseconds of
@@ -817,6 +821,7 @@ void setup() {
       if (!wakeHoldVerified && SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::SLEEP &&
           !(FREEINK_DEVICE_PICCO && gpio.isUsbConnected())) {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
+        bench::noteSleep("wake not held");
         Storage.prepareForDeepSleep();
         powerManager.startDeepSleep(gpio);
       }
@@ -1134,6 +1139,7 @@ void loop() {
   const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
   if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
+    bench::noteSleep("idle timeout");
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
@@ -1147,6 +1153,7 @@ void loop() {
   dyadink_power::loop();
   if (dyadink_power::takeSleepRequest()) {
     LOG_DBG("SLP", "Quick panel: sleeping");
+    bench::noteSleep("quick panel");
     enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
@@ -1157,6 +1164,7 @@ void loop() {
   // awake (USB drive, file transfer); then it sleeps once that ends.
   if (halLid.isClosed() && millis() >= allowSleepAt && !activityManager.preventAutoSleep()) {
     LOG_DBG("SLP", "Lid closed, sleeping");
+    bench::noteSleep("lid closed");
     enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;
@@ -1182,6 +1190,7 @@ void loop() {
       return;
     }
     LOG_DBG("MAIN", "Power button held %lums, sleeping", gpio.getPowerButtonHeldTime());
+    bench::noteSleep("power button held");
     enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
     return;

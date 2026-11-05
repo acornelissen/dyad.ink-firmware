@@ -10,6 +10,7 @@
 //   CMD:PRESS <key>     hold a key until released
 //   CMD:RELEASE <key>   let it go; CMD:RELEASE ALL lets every key go
 //   CMD:SCREENSHOT_B    panel B's framebuffer, framed like CMD:SCREENSHOT
+//   CMD:LASTSLEEP       why the board last slept (dip-7cg.53)
 //   CMD:RESTART         software restart (resumes the last book, if one was open)
 //   CMD:HOME            go to Home, so a walk starts from a known screen
 //   CMD:SETTINGS <n>    open settings section n (SettingsSection order; End = the list)
@@ -20,10 +21,18 @@ namespace bench {
 
 #if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
 void begin();
+// dip-7cg.53: why the board last went to sleep, kept in RTC memory through
+// deep sleep and logged by the next boot (then cleared).
+void noteSleep(const char* reason);
+void noteSleepIfUnset(const char* reason);
+void logLastSleep();
 // True when `cmd` (the text after "CMD:") was a bench command.
 bool handle(const String& cmd);
 #else
 inline void begin() {}
+inline void noteSleep(const char*) {}
+inline void noteSleepIfUnset(const char*) {}
+inline void logLastSleep() {}
 inline bool handle(const String&) { return false; }
 #endif
 

@@ -4,8 +4,11 @@
 
 #include <InputManager.h>
 #include <Logging.h>
+#include <esp_attr.h>
 
 #include <atomic>
+#include <cstdio>
+#include <cstring>
 
 #include "DualPanel.h"
 #include "activities/ActivityManager.h"
@@ -48,6 +51,37 @@ int keyIndex(const String& name) {
 }
 }  // namespace
 
+namespace {
+constexpr uint32_t SLEEP_MAGIC = 0x534C5052;  // "SLPR"
+RTC_NOINIT_ATTR uint32_t sleepMagic;
+RTC_NOINIT_ATTR uint32_t sleepAtMs;
+RTC_NOINIT_ATTR char sleepReason[32];
+char lastSleep[64] = "none recorded";  // this boot's copy, for CMD:LASTSLEEP
+}  // namespace
+
+void noteSleep(const char* reason) {
+  strncpy(sleepReason, reason ? reason : "?", sizeof(sleepReason) - 1);
+  sleepReason[sizeof(sleepReason) - 1] = '\0';
+  sleepAtMs = millis();
+  sleepMagic = SLEEP_MAGIC;
+}
+
+void noteSleepIfUnset(const char* reason) {
+  if (sleepMagic != SLEEP_MAGIC) noteSleep(reason);
+}
+
+void logLastSleep() {
+  if (sleepMagic == SLEEP_MAGIC) {
+    sleepReason[sizeof(sleepReason) - 1] = '\0';
+    snprintf(lastSleep, sizeof(lastSleep), "%s, %lu ms after its boot", sleepReason,
+             static_cast<unsigned long>(sleepAtMs));
+  } else {
+    snprintf(lastSleep, sizeof(lastSleep), "none recorded (cold boot or reset)");
+  }
+  LOG_INF("BENCH", "Last sleep: %s", lastSleep);
+  sleepMagic = 0;
+}
+
 void begin() { InputManager::setButtonHook(pollHook); }
 
 bool handle(const String& cmd) {
@@ -60,6 +94,10 @@ bool handle(const String& cmd) {
     logSerial.printf("SCREENSHOT_START:%u\n", static_cast<unsigned>(size));
     logSerial.write(displayB.getFrameBuffer(), size);
     logSerial.printf("SCREENSHOT_END\n");
+    return true;
+  }
+  if (cmd == "LASTSLEEP") {
+    logSerial.printf("LASTSLEEP:%s\nKEY_OK\n", lastSleep);
     return true;
   }
   if (cmd == "HOME") {
