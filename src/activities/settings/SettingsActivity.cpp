@@ -5,6 +5,7 @@
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalDisplay.h>
+#include <HalFrontlight.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <WiFi.h>
@@ -34,6 +35,7 @@
 #include "StatusBarSettingsActivity.h"
 #include "TextSettingsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "activities/util/FrontlightPanelActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -114,6 +116,10 @@ void SettingsActivity::rebuildSettings() {
     if (target == section) settings.push_back(SettingInfo::Action(name, action));
   };
 
+  // dyad.ink: the frontlight panel from Display, as well as from MENU + SELECT.
+  if (BoardConfig::isDyadink() && Frontlight.present()) {
+    addAction(SettingsSection::Display, StrId::STR_FRONTLIGHT, SettingAction::FrontlightPanel);
+  }
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
   addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
@@ -413,6 +419,13 @@ void SettingsActivity::toggleSelectedSetting() {
           startActivityForResult(std::move(activity), nullptr);
         } else {
           LOG_ERR("SETTINGS", "OOM: AboutActivity");
+        }
+        break;
+      case SettingAction::FrontlightPanel:
+        if (auto activity = makeUniqueNoThrow<FrontlightPanelActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), nullptr);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: FrontlightPanelActivity");
         }
         break;
       case SettingAction::None:

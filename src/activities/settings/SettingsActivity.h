@@ -15,6 +15,7 @@ enum class SettingType { TOGGLE, ENUM, ACTION, VALUE, STRING };
 
 enum class SettingAction {
   None,
+  FrontlightPanel,
   RemapFrontButtons,
   CustomiseStatusBar,
   ClockSettings,
