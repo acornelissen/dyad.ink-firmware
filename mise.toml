@@ -25,3 +25,7 @@ description = "Regenerate ulp/clock_atlas.h, the cover display clock's digits"
 [tasks.logo]
 run = "uv run --no-project --with fonttools --with brotli --with pillow scripts/gen_logo.py"
 description = "Regenerate src/dyadink/LogoWordmark.h, the dyad.ink wordmark"
+
+[tasks."fonts:dyadell"]
+run = "uv run --no-project --with-requirements lib/EpdFont/scripts/requirements.txt python lib/EpdFont/scripts/convert-dyadell-fonts.py"
+description = "Regenerate Dyadell's Archivo UI faces in lib/EpdFont/builtinFonts (dip-7cg.55)"

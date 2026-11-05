@@ -49,6 +49,18 @@
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
+#if FREEINK_DEVICE_DYADINK
+#include <builtinFonts/archivo_10_bold.h>
+#include <builtinFonts/archivo_10_regular.h>
+#include <builtinFonts/archivo_11_medium.h>
+#include <builtinFonts/archivo_11_regular.h>
+#include <builtinFonts/archivo_15_light.h>
+#include <builtinFonts/archivo_7_label.h>
+#include <builtinFonts/archivo_8_bold.h>
+#include <builtinFonts/archivo_8_regular.h>
+
+#include "dyadink/DyadellFonts.h"
+#endif
 #include "dyadink/FrontlightWarmth.h"
 #include "dyadink/PowerOff.h"
 #include "fontIds.h"
@@ -116,6 +128,28 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 
 #endif  // OMIT_FONTS
 
+#if FREEINK_DEVICE_DYADINK
+// dip-7cg.55: Dyadell's UI is Archivo. The shared ids keep their roles and
+// nominal sizes (8, 10, 12 match the SD fallback sizes); the faces are the
+// Dyadell token table's: small 17 px, values 20 px, rows 22 px (500 when
+// focused, the family's bold).
+EpdFont smallFont(&archivo_8_regular);
+EpdFont smallBoldFont(&archivo_8_bold);
+EpdFontFamily smallFontFamily(8, &smallFont, &smallBoldFont);
+
+EpdFont ui10RegularFont(&archivo_10_regular);
+EpdFont ui10BoldFont(&archivo_10_bold);
+EpdFontFamily ui10FontFamily(10, &ui10RegularFont, &ui10BoldFont);
+
+EpdFont ui12RegularFont(&archivo_11_regular);
+EpdFont ui12BoldFont(&archivo_11_medium);
+EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
+
+EpdFont dyadellLabelFont(&archivo_7_label);
+EpdFontFamily dyadellLabelFamily(7, &dyadellLabelFont);
+EpdFont dyadellTitleFont(&archivo_15_light);
+EpdFontFamily dyadellTitleFamily(15, &dyadellTitleFont);
+#else
 EpdFont smallFont(&ubuntu_8_regular);
 EpdFontFamily smallFontFamily(8, &smallFont);
 
@@ -126,6 +160,7 @@ EpdFontFamily ui10FontFamily(10, &ui10RegularFont, &ui10BoldFont);
 EpdFont ui12RegularFont(&ubuntu_12_regular);
 EpdFont ui12BoldFont(&ubuntu_12_bold);
 EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
+#endif
 
 // Definitions for SilentRestart.h. RTC_NOINIT survives ESP.restart() but not power loss.
 RTC_NOINIT_ATTR uint32_t silentRebootMagic;
@@ -590,6 +625,10 @@ void setupDisplayAndFonts(bool seamless = false) {
   rendererB.insertFont(UI_10_FONT_ID, ui10FontFamily);
   rendererB.insertFont(UI_12_FONT_ID, ui12FontFamily);
   rendererB.insertFont(SMALL_FONT_ID, smallFontFamily);
+  for (GfxRenderer* r : {&renderer, &rendererB}) {
+    r->insertFont(DYADELL_LABEL_FONT_ID, dyadellLabelFamily);
+    r->insertFont(DYADELL_TITLE_FONT_ID, dyadellTitleFamily);
+  }
 #endif
 
   // Discover and load SD card fonts
