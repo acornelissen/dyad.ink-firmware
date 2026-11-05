@@ -370,7 +370,7 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // the boxes are invisible and minTouchSize pads the tap target.
   constexpr int16_t headerButtonSize = 48;
   const int16_t bandHeight = static_cast<int16_t>(metrics.headerHeight);
-  const int16_t strip = static_cast<int16_t>(metrics.batteryBarHeight);
+  const int16_t strip = metrics.headerBatteryInline ? 0 : static_cast<int16_t>(metrics.batteryBarHeight);
   const int titleFontId = uiScaleSpec().titleFontId;
   const int16_t opticalDrop =
       static_cast<int16_t>((renderer.getLineHeight(titleFontId) - renderer.getTextHeight(titleFontId)) / 2);
@@ -443,6 +443,9 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
                                     fui::Rect{static_cast<int16_t>(rect.x), static_cast<int16_t>(rect.y),
                                               static_cast<int16_t>(rect.width), static_cast<int16_t>(rect.height)},
                                     props);
+  // Inline battery: its "strip" is the whole band, so it centres on the
+  // title's line and the title reserves its width.
+  if (UITheme::getInstance().getMetrics().headerBatteryInline) props.status.stripHeight = band.height;
   if (rect.height < UITheme::getInstance().getMetrics().headerHeight) {
     // Short bands (home) are not split into strip + content row: the title
     // centers on the band, clear of the band's bottom edge.

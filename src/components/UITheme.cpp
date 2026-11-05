@@ -14,6 +14,7 @@
 #include "RecentBooksStore.h"
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
+#include "components/themes/dyadell/DyadellTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
@@ -64,6 +65,17 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<RoundedRaffTheme>();
       currentMetrics = &RoundedRaffMetrics::values;
       break;
+    case CrossPointSettings::UI_THEME::DYADELL: {
+      auto theme = makeUniqueNoThrow<DyadellTheme>();
+      if (!theme) {
+        LOG_ERR("UI", "OOM: Dyadell theme");
+        return;
+      }
+      currentTheme = std::move(theme);
+      currentMetrics = &DyadellMetrics::values;
+      LOG_DBG("UI", "Using Dyadell theme");
+      break;
+    }
     case CrossPointSettings::UI_THEME::LYRA_3_COVERS:
       LOG_DBG("UI", "Using Lyra 3 Covers theme");
       currentTheme = std::make_unique<Lyra3CoversTheme>();

@@ -9,6 +9,12 @@
 // theme says what lists look like, the scale says how big they are.
 // Everything read here is plain data from ThemeMetrics — the same values an
 // SD-card theme file will eventually supply.
+// dip-7cg.52: the list row label style. Button boards use the small font
+// unless the theme asks for body text (Dyadell).
+inline const freeink::ui::TextStyle& listLabelText(const freeink::ui::ThemeTokens& theme) {
+  return UITheme::getInstance().getMetrics().listLabelBody ? theme.bodyText : theme.smallText;
+}
+
 inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarget& target) {
   namespace fui = freeink::ui;
   const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();

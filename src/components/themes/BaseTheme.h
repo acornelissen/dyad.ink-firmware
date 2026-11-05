@@ -59,6 +59,11 @@ struct ThemeMetrics {
   int headerUnderlineSize;  // bottom rule thickness (Lyra), 0 = none
   int headerTitleAlign;     // 0 = left, 1 = center, 2 = right (fui::TextAlign order)
   int headerBatterySide;    // 0 = right edge, 1 = left edge
+  // dip-7cg.52 (Dyadell): the battery sits on the title's line, vertically
+  // centred on the band, instead of on a status strip above it.
+  bool headerBatteryInline = false;
+  // dip-7cg.52 (Dyadell): list row labels in body text on button boards too.
+  bool listLabelBody = false;
   // Header clock opt-out for themes whose title layout can't spare the left
   // reserve (RoundedRaff); the user setting still governs the themes that can.
   bool headerShowsClock = true;

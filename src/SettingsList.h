@@ -268,6 +268,14 @@ inline SettingInfo buildShortPowerButtonSetting() {
 }
 
 inline std::vector<StrId> homeThemeValues() {
+#if FREEINK_DEVICE_DYADINK
+  // Dyadell (dip-7cg.52) follows Cover Grid by index; dyad.ink always has the
+  // PSRAM Cover Grid needs, so none is trimmed.
+  static constexpr StrId ALL[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
+                                  StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
+                                  StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_DYADELL};
+  return {std::begin(ALL), std::end(ALL)};
+#endif
   static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
                                      StrId::STR_THEME_ROUNDEDRAFF, StrId::STR_THEME_COVER_GRID};
   const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 1;

@@ -17,6 +17,7 @@
 #include "SdCardFontSystem.h"
 #include "TextSettingsPreview.h"
 #include "components/UITheme.h"
+#include "components/UIThemeTokens.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -250,7 +251,7 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   // Titles match the value's font size (smallText) so both sides of a row
   // read as one unit; labels that still don't fit wrap onto a second line.
   // maxLines=2 also marks the style explicitly set (see SettingsActivity).
-  props.labelText = screen.theme().smallText;
+  props.labelText = listLabelText(screen.theme());
   props.labelText.maxLines = 2;
   syncTabListViewport(screen, props);
   screen.list(props);

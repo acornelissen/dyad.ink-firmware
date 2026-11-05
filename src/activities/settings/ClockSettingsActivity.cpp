@@ -13,6 +13,7 @@
 #include "MappedInputManager.h"
 #include "TimezonePickerActivity.h"
 #include "components/UITheme.h"
+#include "components/UIThemeTokens.h"
 #include "util/Timezones.h"
 
 namespace fui = freeink::ui;
@@ -109,7 +110,7 @@ void ClockSettingsActivity::buildScreen(UiScreen& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;
-  props.labelText = screen.theme().smallText;
+  props.labelText = listLabelText(screen.theme());
   props.labelText.maxLines = 2;
   syncListViewport(screen, props);
   screen.list(props);

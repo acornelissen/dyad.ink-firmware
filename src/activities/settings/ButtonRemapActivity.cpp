@@ -6,6 +6,7 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "components/UIThemeTokens.h"
 
 namespace fui = freeink::ui;
 
@@ -172,7 +173,7 @@ void ButtonRemapActivity::buildScreen(UiScreen& screen) {
   props.scrollIndicator = false;
   // Label at the value's font size: both sides of the row read as one unit.
   // maxLines=2 also marks the style caller-owned (see textStyleUnset).
-  props.labelText = screen.theme().smallText;
+  props.labelText = listLabelText(screen.theme());
   props.labelText.maxLines = 2;
   screen.list(props);
 }

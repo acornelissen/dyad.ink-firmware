@@ -11,6 +11,7 @@
 
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "components/UIThemeTokens.h"
 
 namespace fui = freeink::ui;
 
@@ -133,7 +134,7 @@ void AboutActivity::buildScreen(UiScreen& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;
-  props.labelText = screen.theme().smallText;
+  props.labelText = listLabelText(screen.theme());
   props.labelText.maxLines = 1;
   syncListViewport(screen, props);
   screen.list(props);
