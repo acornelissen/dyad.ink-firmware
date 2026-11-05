@@ -9,6 +9,7 @@
 
 #include <Bitmap.h>
 #include <HalStorage.h>
+#include <ImageCache.h>
 #include <Logging.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -131,7 +132,7 @@ std::string Xtc::getCoverBmpPath() const { return cachePath + "/cover.bmp"; }
 
 bool Xtc::generateCoverBmp() const {
   // Already generated
-  if (Storage.exists(getCoverBmpPath().c_str())) {
+  if (image_cache::bmpReady(getCoverBmpPath())) {
     return true;
   }
 
@@ -187,7 +188,9 @@ bool Xtc::generateCoverBmp() const {
 
   // Create BMP file
   HalFile coverBmp;
-  if (!Storage.openFileForWrite("XTC", getCoverBmpPath(), coverBmp)) {
+  // dip-7cg.56: written beside the cache and committed, so a reset mid-write
+  // leaves no half-written cover to be taken for a whole one.
+  if (!Storage.openFileForWrite("XTC", image_cache::partPath(getCoverBmpPath()), coverBmp)) {
     LOG_DBG("XTC", "Failed to create cover BMP file");
     return false;
   }
@@ -272,6 +275,8 @@ bool Xtc::generateCoverBmp() const {
       }
     }
   }
+  coverBmp.close();
+  if (!image_cache::commit(getCoverBmpPath())) return false;
   LOG_DBG("XTC", "Generated cover BMP: %s", getCoverBmpPath().c_str());
   return true;
 }
@@ -281,7 +286,7 @@ std::string Xtc::getThumbBmpPath(int height) const { return cachePath + "/thumb_
 
 bool Xtc::generateThumbBmp(int height) const {
   // Already generated
-  if (Storage.exists(getThumbBmpPath(height).c_str())) {
+  if (image_cache::bmpReady(getThumbBmpPath(height))) {
     return true;
   }
 
@@ -324,16 +329,19 @@ bool Xtc::generateThumbBmp(int height) const {
     if (generateCoverBmp()) {
       HalFile src, dst;
       if (Storage.openFileForRead("XTC", getCoverBmpPath(), src)) {
-        if (Storage.openFileForWrite("XTC", getThumbBmpPath(height), dst)) {
+        if (Storage.openFileForWrite("XTC", image_cache::partPath(getThumbBmpPath(height)), dst)) {
           uint8_t buffer[512];
           while (src.available()) {
             size_t bytesRead = src.read(buffer, sizeof(buffer));
             dst.write(buffer, bytesRead);
           }
+          dst.close();
+          src.close();
+          image_cache::commit(getThumbBmpPath(height));
         }
       }
       LOG_DBG("XTC", "Copied cover to thumb (no scaling needed)");
-      return Storage.exists(getThumbBmpPath(height).c_str());
+      return image_cache::bmpReady(getThumbBmpPath(height));
     }
     return false;
   }
@@ -369,7 +377,7 @@ bool Xtc::generateThumbBmp(int height) const {
 
   // Create thumbnail BMP file - use 1-bit format for fast home screen rendering (no gray passes)
   HalFile thumbBmp;
-  if (!Storage.openFileForWrite("XTC", getThumbBmpPath(height), thumbBmp)) {
+  if (!Storage.openFileForWrite("XTC", image_cache::partPath(getThumbBmpPath(height)), thumbBmp)) {
     LOG_DBG("XTC", "Failed to create thumb BMP file");
     return false;
   }
@@ -483,6 +491,8 @@ bool Xtc::generateThumbBmp(int height) const {
     thumbBmp.write(rowBuffer, rowSize);
     yieldDuringThumbnail(rowsSinceYield);
   }
+  thumbBmp.close();
+  if (!image_cache::commit(getThumbBmpPath(height))) return false;
   LOG_DBG("XTC", "Generated thumb BMP (%dx%d): %s", thumbWidth, thumbHeight, getThumbBmpPath(height).c_str());
   return true;
 }

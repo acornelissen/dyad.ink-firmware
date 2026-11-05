@@ -11,6 +11,7 @@
 #include <HalGPIO.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <ImageCache.h>
 #include <Memory.h>
 #include <PNGdec.h>
 #include <Xtc.h>
@@ -692,7 +693,7 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
                             std::to_string(renderer.getScreenHeight()) + (crop ? "|c" : "|f") +
                             (thresholds ? "|t" : "");
     const std::string cachePath = "/.crosspoint/sleep_" + std::to_string(std::hash<std::string>{}(key)) + ".bmp";
-    if (!Storage.exists(cachePath.c_str())) {
+    if (!image_cache::bmpReady(cachePath)) {  // dip-7cg.56: a cut-short cache is made again
       const std::string tmpPath = cachePath + ".tmp";
       HalFile out;
       bool ok = Storage.openFileForWrite("SLP", tmpPath, out) &&

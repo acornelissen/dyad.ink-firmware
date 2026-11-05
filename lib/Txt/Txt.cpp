@@ -3,6 +3,7 @@
 #include <Epub/BookMetadataCache.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
+#include <ImageCache.h>
 #include <JpegToBmpConverter.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -50,7 +51,10 @@ bool Txt::convertCoverImageToBmp(const std::string& imagePath, const std::string
   if (!isBmp && !isJpg && !isPng) return false;
 
   HalFile src, dst;
-  if (!Storage.openFileForRead("TXT", imagePath, src) || !Storage.openFileForWrite("TXT", destBmpPath, dst)) {
+  // dip-7cg.56: written beside the cache and committed, so a reset mid-write
+  // leaves no half-written cover to be taken for a whole one.
+  if (!Storage.openFileForRead("TXT", imagePath, src) ||
+      !Storage.openFileForWrite("TXT", image_cache::partPath(destBmpPath), dst)) {
     return false;
   }
 
@@ -87,9 +91,8 @@ bool Txt::convertCoverImageToBmp(const std::string& imagePath, const std::string
   src.close();
   dst.close();
 
-  if (!success) {
-    Storage.remove(destBmpPath.c_str());
-  }
+  if (success) success = image_cache::commit(destBmpPath);
+  if (!success) Storage.remove(image_cache::partPath(destBmpPath).c_str());
 
   return success;
 }

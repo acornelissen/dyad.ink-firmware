@@ -5,6 +5,7 @@
 #include <GifLimitedWriter.h>
 #include <GifToBmpConverter.h>
 #include <HalStorage.h>
+#include <ImageCache.h>
 #include <JpegToBmpConverter.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -814,7 +815,7 @@ bool generateGifBmp(const Epub& epub, const std::string& href, const std::string
   }
   const ScopedCleanup unlock{[]() { xSemaphoreGive(gifGenerationMutex); }};
   // Another caller may have completed this cache while we waited.
-  if (Storage.exists(bmpPath.c_str())) return true;
+  if (image_cache::bmpReady(bmpPath)) return true;
 
   const auto gifTempPath = epub.getCachePath() + "/.cover.gif";
   const auto bmpTempPath = bmpPath + ".tmp";
@@ -851,7 +852,7 @@ bool generateGifBmp(const Epub& epub, const std::string& href, const std::string
 
 bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
   // Already generated, return true
-  if (Storage.exists(getCoverBmpPath(cropped, originalThresholds).c_str())) {
+  if (image_cache::bmpReady(getCoverBmpPath(cropped, originalThresholds))) {
     return true;
   }
 
@@ -883,18 +884,22 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     }
 
     HalFile coverBmp;
-    if (!Storage.openFileForWrite("EBP", getCoverBmpPath(cropped, originalThresholds), coverBmp)) {
+    if (!Storage.openFileForWrite("EBP", image_cache::partPath(getCoverBmpPath(cropped, originalThresholds)),
+                                  coverBmp)) {
       return false;
     }
-    const bool success = JpegToBmpConverter::jpegFileToBmpStream(coverJpg, coverBmp, cropped, originalThresholds);
+    bool success = JpegToBmpConverter::jpegFileToBmpStream(coverJpg, coverBmp, cropped, originalThresholds);
     // Explicitly close() files before calling Storage.remove()
     coverJpg.close();
     coverBmp.close();
     Storage.remove(coverJpgTempPath.c_str());
+    // dip-7cg.56: written beside the cache and moved over it, so a reset mid-write
+    // leaves no half-written image to be taken for a whole one.
+    if (success) success = image_cache::commit(getCoverBmpPath(cropped, originalThresholds));
 
     if (!success) {
       LOG_ERR("EBP", "Failed to generate BMP from cover image");
-      Storage.remove(getCoverBmpPath(cropped, originalThresholds).c_str());
+      Storage.remove(image_cache::partPath(getCoverBmpPath(cropped, originalThresholds)).c_str());
     }
     LOG_DBG("EBP", "Generated BMP from JPG cover image, success: %s", success ? "yes" : "no");
     return success;
@@ -912,18 +917,22 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     }
 
     HalFile coverBmp;
-    if (!Storage.openFileForWrite("EBP", getCoverBmpPath(cropped, originalThresholds), coverBmp)) {
+    if (!Storage.openFileForWrite("EBP", image_cache::partPath(getCoverBmpPath(cropped, originalThresholds)),
+                                  coverBmp)) {
       return false;
     }
-    const bool success = PngToBmpConverter::pngFileToBmpStream(coverPng, coverBmp, cropped, originalThresholds);
+    bool success = PngToBmpConverter::pngFileToBmpStream(coverPng, coverBmp, cropped, originalThresholds);
     // Explicitly close() files before calling Storage.remove()
     coverPng.close();
     coverBmp.close();
     Storage.remove(coverPngTempPath.c_str());
+    // dip-7cg.56: written beside the cache and moved over it, so a reset mid-write
+    // leaves no half-written image to be taken for a whole one.
+    if (success) success = image_cache::commit(getCoverBmpPath(cropped, originalThresholds));
 
     if (!success) {
       LOG_ERR("EBP", "Failed to generate BMP from PNG cover image");
-      Storage.remove(getCoverBmpPath(cropped, originalThresholds).c_str());
+      Storage.remove(image_cache::partPath(getCoverBmpPath(cropped, originalThresholds)).c_str());
     }
     LOG_DBG("EBP", "Generated BMP from PNG cover image, success: %s", success ? "yes" : "no");
     return success;
@@ -945,9 +954,10 @@ std::string Epub::getThumbBmpPath(int height) const { return cachePath + "/thumb
 
 bool Epub::generateThumbBmp(int height) const {
   // Already generated, return true
-  if (Storage.exists(getThumbBmpPath(height).c_str())) {
+  if (image_cache::bmpReady(getThumbBmpPath(height))) {
     return true;
   }
+  if (image_cache::unavailable(getThumbBmpPath(height))) return false;
 
   if (!bookMetadataCache || !bookMetadataCache->isLoaded()) {
     LOG_ERR("EBP", "Cannot generate thumb BMP, cache not loaded");
@@ -958,7 +968,8 @@ bool Epub::generateThumbBmp(int height) const {
 }
 
 bool Epub::generateThumbBmpFromSource(int height) {
-  if (Storage.exists(getThumbBmpPath(height).c_str())) return true;
+  if (image_cache::bmpReady(getThumbBmpPath(height))) return true;
+  if (image_cache::unavailable(getThumbBmpPath(height))) return false;
   if (Txt::isTxtOrMd(filepath)) {
     std::string companionCover = Txt::findCompanionCoverImage(filepath);
     if (companionCover.empty()) return false;
@@ -1005,23 +1016,26 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     }
 
     HalFile thumbBmp;
-    if (!Storage.openFileForWrite("EBP", getThumbBmpPath(height), thumbBmp)) {
+    if (!Storage.openFileForWrite("EBP", image_cache::partPath(getThumbBmpPath(height)), thumbBmp)) {
       return false;
     }
     // Use smaller target size for Continue Reading card (half of screen: 240x400)
     // Generate 1-bit BMP for fast home screen rendering (no gray passes needed)
     int THUMB_TARGET_WIDTH = height * 0.6;
     int THUMB_TARGET_HEIGHT = height;
-    const bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(coverJpg, thumbBmp, THUMB_TARGET_WIDTH,
-                                                                             THUMB_TARGET_HEIGHT);
+    bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(coverJpg, thumbBmp, THUMB_TARGET_WIDTH,
+                                                                       THUMB_TARGET_HEIGHT);
     // Explicitly close() files before calling Storage.remove()
     coverJpg.close();
     thumbBmp.close();
     Storage.remove(coverJpgTempPath.c_str());
+    // dip-7cg.56: written beside the cache and moved over it, so a reset mid-write
+    // leaves no half-written image to be taken for a whole one.
+    if (success) success = image_cache::commit(getThumbBmpPath(height));
 
     if (!success) {
       LOG_ERR("EBP", "Failed to generate thumb BMP from JPG cover image");
-      Storage.remove(getThumbBmpPath(height).c_str());
+      Storage.remove(image_cache::partPath(getThumbBmpPath(height)).c_str());
     }
     LOG_DBG("EBP", "Generated thumb BMP from JPG cover image, success: %s", success ? "yes" : "no");
     return success;
@@ -1036,21 +1050,24 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     }
 
     HalFile thumbBmp;
-    if (!Storage.openFileForWrite("EBP", getThumbBmpPath(height), thumbBmp)) {
+    if (!Storage.openFileForWrite("EBP", image_cache::partPath(getThumbBmpPath(height)), thumbBmp)) {
       return false;
     }
     int THUMB_TARGET_WIDTH = height * 0.6;
     int THUMB_TARGET_HEIGHT = height;
-    const bool success =
+    bool success =
         PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(coverPng, thumbBmp, THUMB_TARGET_WIDTH, THUMB_TARGET_HEIGHT);
     // Explicitly close() files before calling Storage.remove()
     coverPng.close();
     thumbBmp.close();
     Storage.remove(coverPngTempPath.c_str());
+    // dip-7cg.56: written beside the cache and moved over it, so a reset mid-write
+    // leaves no half-written image to be taken for a whole one.
+    if (success) success = image_cache::commit(getThumbBmpPath(height));
 
     if (!success) {
       LOG_ERR("EBP", "Failed to generate thumb BMP from PNG cover image");
-      Storage.remove(getThumbBmpPath(height).c_str());
+      Storage.remove(image_cache::partPath(getThumbBmpPath(height)).c_str());
     }
     LOG_DBG("EBP", "Generated thumb BMP from PNG cover image, success: %s", success ? "yes" : "no");
     return success;
@@ -1062,9 +1079,9 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     LOG_ERR("EBP", "Cover image is not a supported format, skipping thumbnail");
   }
 
-  // Write an empty bmp file to avoid generation attempts in the future
-  HalFile thumbBmp;
-  Storage.openFileForWrite("EBP", getThumbBmpPath(height), thumbBmp);
+  // Remembered, so it is not tried again (dip-7cg.56: beside the thumb, not
+  // as an empty one, which would read as a write cut short).
+  image_cache::markUnavailable(getThumbBmpPath(height));
   return false;
 }
 
