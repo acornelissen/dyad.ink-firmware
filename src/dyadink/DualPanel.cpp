@@ -3,9 +3,13 @@
 #if FREEINK_DEVICE_DYADINK
 
 #include <Bitmap.h>
+#include <Epub.h>
+#include <FsHelpers.h>
 #include <HalStorage.h>
 #include <I18n.h>
+#include <ImageCache.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -183,6 +187,21 @@ bool drawCover(const std::string& coverBmpPath, const int height, const Rect slo
 }
 }  // namespace
 
+// dip-7cg.56: panel B's previews (Library, Browse files, Home) draw a 400 px
+// thumb, which nothing else makes. It is made here the first time a book is
+// shown, from the book's cover alone (no spine or TOC), and kept.
+static void ensurePreviewThumb(const RecentBook& book, const int height) {
+  if (book.coverBmpPath.empty() || !FsHelpers::hasEpubExtension(book.path)) return;
+  const std::string thumb = UITheme::getCoverThumbPath(book.coverBmpPath, height);
+  if (image_cache::bmpReady(thumb) || image_cache::unavailable(thumb)) return;
+  const unsigned long start = millis();
+  if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint")) {
+    const bool made = epub->generateThumbBmpFromSource(height);
+    LOG_DBG("DUAL", "Preview thumb %d px for %s: %s in %lu ms", height, book.title.c_str(), made ? "made" : "none",
+            millis() - start);
+  }
+}
+
 void showBookContext(const RecentBook* book, const int thumbHeight, const bool coversReady) {
   claimed = true;
   if (!panelBPresent) return;
@@ -190,6 +209,7 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
   if (key == shownKey) return;
   settle();
   shownKey = key;
+  if (book) ensurePreviewThumb(*book, 400);
   rendererB.clearScreen();
   if (book) {
     const int width = rendererB.getScreenWidth();

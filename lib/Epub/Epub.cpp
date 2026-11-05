@@ -989,6 +989,12 @@ bool Epub::generateThumbBmpFromSource(int height) {
   }
   if (!parseContentOpf(*metadata, /*writeSpineEntries=*/false, /*metadataOnly=*/false, zip.get())) return false;
   zip.reset();
+  // dip-7cg.56: a book with no cover is remembered, so a preview does not
+  // parse its package again each time it is shown.
+  if (metadata->coverItemHref.empty()) {
+    image_cache::markUnavailable(getThumbBmpPath(height));
+    return false;
+  }
   // The cover of a protected book is encrypted like everything else.
   if (!decryptor && !openProtection()) return false;
   setupCacheDir();
