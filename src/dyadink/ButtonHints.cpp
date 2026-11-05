@@ -43,7 +43,7 @@ void sideTab(const GfxRenderer& r, const bool right, const int centreY, const ch
   }
   r.fillRect(x, y, SIDE_W, SIDE_H, false);
   r.drawRoundedRect(x, y, SIDE_W, SIDE_H, 1, RADIUS, right, !right, right, !right, true);
-  const std::string text = r.truncatedText(HINT_FONT, label, SIDE_H - 2 * PADDING);
+  const std::string text = r.truncatedText(HINT_FONT, label, SIDE_H - PADDING);  // "Newer" just fits
   const int width = r.getTextWidth(HINT_FONT, text.c_str());
   r.drawTextRotated90CW(HINT_FONT, x, y + (SIDE_H + width) / 2, text.c_str());
 }

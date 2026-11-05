@@ -15,6 +15,7 @@
 #include "ButtonHints.h"
 #include "CrossPointSettings.h"
 #include "DyadLogo.h"
+#include "DyadellFonts.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
@@ -255,6 +256,79 @@ void showSettingContext(const char* name, const std::string& value, const char* 
       rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
       y += 32;
     }
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showOpenBook(const RecentBook& book, const int index, const int count, const std::string& chapter,
+                  const char* const* rows, const int rowCount, const int focus) {
+  claimed = true;
+  if (!panelBPresent) return;
+  const std::string key = std::string("\x05") + book.path + '\x1f' + std::to_string(index) + '\x1f' +
+                          std::to_string(count) + '\x1f' + std::to_string(focus) + '\x1f' + chapter;
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  // Panel B's outer edge is its right: the side tabs sit there.
+  const int left = 28;
+  const int right = rendererB.getScreenWidth() - 48;
+  const int width = right - left;
+  char crumb[40];
+  snprintf(crumb, sizeof(crumb), tr(STR_HOME_READING_N_OF), index + 1, count);
+  const std::string caps = dyadellCaps(crumb);
+  rendererB.drawText(DYADELL_LABEL_FONT_ID, left, 44, caps.c_str(), true, EpdFontFamily::REGULAR,
+                     BidiUtils::BidiBaseDir::AUTO, 2);
+  rendererB.drawText(DYADELL_TITLE_FONT_ID, left, 70,
+                     rendererB.truncatedText(DYADELL_TITLE_FONT_ID, book.title.c_str(), width).c_str());
+  rendererB.fillRect(left, 124, width, 1, true);
+
+  // The cover at the left, its details beside it.
+  constexpr int COVER_W = 150;
+  constexpr int COVER_H = 225;
+  const Rect slot{left, 145, COVER_W, COVER_H};
+  if (!drawCover(book.coverBmpPath, COVER_H, slot)) BaseTheme::drawCoverPlaceholder(rendererB, slot);
+  const int textX = left + COVER_W + 20;
+  const int textW = right - textX;
+  int y = 150;
+  if (!book.author.empty()) {
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, book.author.c_str(), textW, 2)) {
+      rendererB.drawText(UI_10_FONT_ID, textX, y, line.c_str());
+      y += 28;
+    }
+    y += 12;
+  }
+  if (!chapter.empty()) {
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, chapter.c_str(), textW, 3)) {
+      rendererB.drawText(UI_10_FONT_ID, textX, y, line.c_str());
+      y += 28;
+    }
+    y += 12;
+  }
+  const int progress = loadBookProgress(book.path);
+  if (progress >= 0) {
+    char text[8];
+    snprintf(text, sizeof(text), "%d%%", progress);
+    rendererB.drawText(UI_10_FONT_ID, textX, y, text);
+    y += 32;
+    rendererB.drawRect(textX, y, textW, 12, 1, true);
+    const int fill = (textW - 4) * std::min(progress, 100) / 100;
+    if (fill > 0) rendererB.fillRect(textX + 2, y + 2, fill, 8, true);
+  }
+
+  // The home's rows, as a Dyadell list: the focus bar 8 px before the label.
+  constexpr int ROW_H = 44;
+  int rowY = 420;
+  for (int i = 0; i < rowCount; ++i, rowY += ROW_H) {
+    const bool focused = i == focus;
+    const auto style = focused ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int textY = rowY + (ROW_H - rendererB.getLineHeight(UI_12_FONT_ID)) / 2;
+    if (focused) rendererB.fillRect(left + 8, rowY + 4, 4, ROW_H - 8, true);
+    rendererB.drawText(UI_12_FONT_ID, left + 20, textY, rows[i], true, style);
+    const char* arrow = "\u2192";
+    rendererB.drawText(UI_12_FONT_ID, right - rendererB.getTextWidth(UI_12_FONT_ID, arrow), textY, arrow);
   }
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);

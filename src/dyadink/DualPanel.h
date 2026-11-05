@@ -90,6 +90,12 @@ void showSettingContext(const char* name, const std::string& value, const char* 
 // a bar and a line of help.
 void showLevelContext(const char* name, uint8_t percent, const char* help);
 
+// dip-7cg.55.4: Dyadell's Open book home on panel B: "Reading n of m", the
+// book (cover, title, author, chapter, progress) and the home's rows, the
+// focused one marked with the focus bar.
+void showOpenBook(const RecentBook& book, int index, int count, const std::string& chapter, const char* const* rows,
+                  int rowCount, int focus);
+
 // FW-03: panel B shows the book while the reader menu is on panel A: title,
 // author, chapter (may be empty) and progress (negative for unknown).
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter, int percent);

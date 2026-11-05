@@ -80,6 +80,15 @@ class HomeActivity final : public Activity {
   void fillCoverGridFromLibrary();
   void resolveGridCoverPaths();
   void loadGridCover(RecentBook& book, int height, bool& showingLoading, Rect& popupRect);
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.55.4: Dyadell's Open book home. The side keys pick the book (A),
+  // the front keys the row on B; MENU resumes the shown book.
+  bool openBookHome() const;
+  void loopOpenBook();
+  void renderOpenBook();
+  int openBook = 0;     // into recentBooks
+  int openBookRow = 0;  // into the home's rows on B
+#endif
 
  public:
   explicit HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,

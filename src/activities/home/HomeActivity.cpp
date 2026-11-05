@@ -1,7 +1,16 @@
 #include "HomeActivity.h"
 
 #if FREEINK_DEVICE_DYADINK
+#include <HalClock.h>
+
+#include <ctime>
+
+#include "components/themes/dyadell/DyadellTheme.h"
 #include "dyadink/Breadcrumbs.h"
+#include "dyadink/DyadellFonts.h"
+#include "dyadink/HomePlace.h"
+#include "dyadink/PaceStore.h"
+#include "util/BookProgress.h"
 #endif
 
 #include <Bitmap.h>
@@ -246,7 +255,16 @@ void HomeActivity::onEnter() {
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
   }
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.55.4: the Open book home steps through every recent book.
+  if (SETTINGS.uiTheme == CrossPointSettings::DYADELL && dual_panel::present() && !coverGridUi) {
+    loadRecentBooks(RecentBooksStore::MAX_RECENT_BOOKS);
+  } else {
+    loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
+  }
+#else
   loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
+#endif
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) {
     fillCoverGridFromLibrary();
@@ -306,7 +324,216 @@ void HomeActivity::freeCoverBuffer() {
   coverBufferStored = false;
 }
 
+#if FREEINK_DEVICE_DYADINK
+namespace {
+constexpr int OPEN_BOOK_ROWS = 4;  // Library, Browse files, File transfer, Settings
+
+std::string spelled(const int n) {
+  static constexpr StrId WORDS[] = {StrId::STR_NUMBER_ONE,   StrId::STR_NUMBER_TWO,   StrId::STR_NUMBER_THREE,
+                                    StrId::STR_NUMBER_FOUR,  StrId::STR_NUMBER_FIVE,  StrId::STR_NUMBER_SIX,
+                                    StrId::STR_NUMBER_SEVEN, StrId::STR_NUMBER_EIGHT, StrId::STR_NUMBER_NINE,
+                                    StrId::STR_NUMBER_TEN};
+  return n >= 1 && n <= 10 ? I18N.get(WORDS[n - 1]) : std::to_string(n);
+}
+
+std::string timeText(const int minutes) {
+  char text[24];
+  if (minutes >= 60) {
+    snprintf(text, sizeof(text), tr(STR_TIME_LEFT_HOURS), minutes / 60, minutes % 60);
+  } else {
+    snprintf(text, sizeof(text), tr(STR_TIME_LEFT_MINUTES), std::max(1, minutes));
+  }
+  return text;
+}
+
+// "Thursday 5 November." from the clock, or nothing without one.
+std::string dateSentence() {
+  struct tm local{};
+  if (!halClock.isAvailable() || !halClock.localTime(local)) return {};
+  char day[16], month[16];
+  strftime(day, sizeof(day), "%A", &local);
+  strftime(month, sizeof(month), "%B", &local);
+  return std::string(day) + " " + std::to_string(local.tm_mday) + " " + month + ".";
+}
+
+// Today's reading against the goal, as one or two sentences.
+std::string readingSentence() {
+  const auto log = pace_store::loadLog();
+  const int32_t today = pace_store::today();
+  const uint32_t ms = log.day == today ? log.msToday : 0;
+  const int minutes = static_cast<int>(ms / 60000);
+  char text[96];
+  if (minutes <= 0) {
+    snprintf(text, sizeof(text), "%s", tr(STR_HOME_READ_NONE));
+  } else if (minutes == 1) {
+    snprintf(text, sizeof(text), "%s", tr(STR_HOME_READ_ONE));
+  } else {
+    snprintf(text, sizeof(text), tr(STR_HOME_READ_MINUTES), minutes);
+  }
+  std::string out = text;
+  const int goal = SETTINGS.readingGoalMinutes;
+  if (goal > 0 && minutes > 0) {
+    out += ' ';
+    if (minutes >= goal) {
+      out += tr(STR_HOME_GOAL_MET);
+    } else {
+      snprintf(text, sizeof(text), tr(STR_HOME_GOAL_MORE), spelled(goal - minutes).c_str());
+      out += text;
+    }
+  }
+  return out;
+}
+}  // namespace
+
+bool HomeActivity::openBookHome() const {
+  return SETTINGS.uiTheme == CrossPointSettings::DYADELL && dual_panel::present() && !coverGridUi;
+}
+
+void HomeActivity::loopOpenBook() {
+  using Button = MappedInputManager::Button;
+  const int books = static_cast<int>(recentBooks.size());
+  ButtonNavigator::onPress({Button::Up}, [this] {  // the left keys: newer
+    if (openBook > 0) {
+      --openBook;
+      requestUpdate();
+    }
+  });
+  ButtonNavigator::onPress({Button::Down}, [this, books] {  // older
+    if (openBook + 1 < books) {
+      ++openBook;
+      requestUpdate();
+    }
+  });
+  ButtonNavigator::onPress({Button::Left}, [this] {  // the right keys: B's rows
+    openBookRow = (openBookRow + OPEN_BOOK_ROWS - 1) % OPEN_BOOK_ROWS;
+    requestUpdate();
+  });
+  ButtonNavigator::onPress({Button::Right}, [this] {
+    openBookRow = (openBookRow + 1) % OPEN_BOOK_ROWS;
+    requestUpdate();
+  });
+  if (mappedInput.wasReleased(Button::Back) && openBook < books) {
+    onRecentBookSelected(recentBooks[openBook].path);
+    return;
+  }
+  if (mappedInput.wasReleased(Button::Confirm)) {
+    switch (openBookRow) {
+      case 0:
+        onLibraryOpen();
+        break;
+      case 1:
+        onFileBrowserOpen();
+        break;
+      case 2:
+        onFileTransferOpen();
+        break;
+      default:
+        onSettingsOpen();
+        break;
+    }
+  }
+}
+
+void HomeActivity::renderOpenBook() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int width = renderer.getScreenWidth();
+  const int left = DyadellTheme::OUTER;
+  const int textW = width - DyadellTheme::OUTER - DyadellTheme::INNER;
+  renderer.clearScreen();
+
+  // Header: the time on the breadcrumb line, the date as its title.
+  std::string date = dateSentence();
+  if (date.empty()) date = std::string(tr(STR_HOME_SHORTCUT)) + ".";
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, width, metrics.headerHeight}, date.c_str());
+  breadcrumbs::noteTitle(tr(STR_HOME_SHORTCUT));  // children's breadcrumb says Home, not the date
+  char clock[10];
+  if (halClock.isAvailable() && halClock.formatTime(clock, sizeof(clock), SETTINGS.clockFormat == 1)) {
+    renderer.drawText(DYADELL_LABEL_FONT_ID, left, metrics.topPadding + 2, clock, true, EpdFontFamily::REGULAR,
+                      BidiUtils::BidiBaseDir::AUTO, 2);
+  }
+
+  int y = metrics.topPadding + metrics.headerHeight + 18;
+  for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, readingSentence().c_str(), textW, 3)) {
+    renderer.drawText(UI_10_FONT_ID, left, y, line.c_str());
+    y += 30;
+  }
+
+  const int books = static_cast<int>(recentBooks.size());
+  if (openBook >= books) openBook = std::max(0, books - 1);
+  if (books == 0) {
+    y += 40;
+    for (const auto& line : renderer.wrappedText(UI_12_FONT_ID, tr(STR_HOME_NO_BOOKS), textW, 4)) {
+      renderer.drawText(UI_12_FONT_ID, left, y, line.c_str());
+      y += 34;
+    }
+  } else {
+    const RecentBook& book = recentBooks[openBook];
+    home_place::Place place;
+    const bool hasPlace = home_place::load(book.path, place);
+
+    // Where you stopped: the last sentence before the place, set large.
+    y += 30;
+    const std::string label = dyadellCaps(tr(STR_HOME_WHERE_STOPPED));
+    renderer.drawText(DYADELL_LABEL_FONT_ID, left, y, label.c_str(), true, EpdFontFamily::REGULAR,
+                      BidiUtils::BidiBaseDir::AUTO, 2);
+    y += 24;
+    renderer.fillRectDither(left, y, textW, 1, Color::LightGray);
+    y += 16;
+    const std::string big = hasPlace && !place.line.empty() ? place.line : book.title;
+    for (const auto& line : renderer.wrappedText(DYADELL_TITLE_FONT_ID, big.c_str(), textW, 8)) {
+      renderer.drawText(DYADELL_TITLE_FONT_ID, left, y, line.c_str());
+      y += 42;
+    }
+
+    // Where that is: page in the chapter, time left in it, the book's progress.
+    y = std::max(y + 20, 620);
+    char text[160];
+    std::vector<std::string> facts;
+    if (hasPlace && place.pages > 0 && !place.chapter.empty()) {
+      snprintf(text, sizeof(text), tr(STR_HOME_PAGE_IN), book.title.c_str(), place.page, place.pages,
+               place.chapter.c_str());
+      facts.emplace_back(text);
+    }
+    if (hasPlace && place.minutesLeft >= 0 && !place.chapter.empty()) {
+      snprintf(text, sizeof(text), tr(STR_HOME_LEFT_IN), timeText(place.minutesLeft).c_str(), place.chapter.c_str());
+      facts.emplace_back(text);
+    }
+    const int progress = loadBookProgress(book.path);
+    if (progress >= 0) {
+      snprintf(text, sizeof(text), tr(STR_HOME_PERCENT_READ), progress);
+      facts.emplace_back(text);
+    }
+    for (const auto& fact : facts) {
+      for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, fact.c_str(), textW, 2)) {
+        renderer.drawText(UI_10_FONT_ID, left, y, line.c_str());
+        y += 28;
+      }
+    }
+
+    static const char* rows[OPEN_BOOK_ROWS] = {nullptr, nullptr, nullptr, nullptr};
+    rows[0] = tr(STR_LIBRARY);
+    rows[1] = tr(STR_BROWSE_FILES);
+    rows[2] = tr(STR_FILE_TRANSFER);
+    rows[3] = tr(STR_SETTINGS_TITLE);
+    dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, OPEN_BOOK_ROWS,
+                             openBookRow);
+  }
+
+  const auto labels =
+      mappedInput.mapLabels(books > 0 ? tr(STR_RESUME) : "", tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  GUI.drawSideButtonHints(renderer, books > 1 ? tr(STR_NEWER) : "", books > 1 ? tr(STR_OLDER) : "");
+  renderer.displayBuffer();
+}
+#endif
+
 void HomeActivity::loop() {
+#if FREEINK_DEVICE_DYADINK
+  if (openBookHome()) {
+    loopOpenBook();
+    return;
+  }
+#endif
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -471,6 +698,10 @@ void HomeActivity::loop() {
 void HomeActivity::render(RenderLock&&) {
 #if FREEINK_DEVICE_DYADINK
   breadcrumbs::noteTitle(tr(STR_HOME_SHORTCUT));  // dip-7cg.55: Home has no header title
+  if (openBookHome()) {
+    renderOpenBook();
+    return;
+  }
 #endif
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();

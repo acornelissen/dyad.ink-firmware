@@ -16,20 +16,12 @@
 namespace {
 bool titleIsName = false;
 
-constexpr int CRUMB_DY = 2;   // breadcrumb line top, below the band's top (y 44)
-constexpr int CRUMB_H = 20;   // breadcrumb line height
-constexpr int TITLE_GAP = 6;  // breadcrumb line to title line
-constexpr int TRACKING = 2;   // +0.12 em at 14 px
+constexpr int CRUMB_DY = 2;                       // breadcrumb line top, below the band's top (y 44)
+constexpr int CRUMB_H = 20;                       // breadcrumb line height
+constexpr int TITLE_GAP = 6;                      // breadcrumb line to title line
+constexpr int TRACKING = DYADELL_LABEL_TRACKING;  // +0.12 em at 14 px
 constexpr int BATTERY_W = 16;
 constexpr int BATTERY_H = 10;
-
-std::string upper(const std::string& text) {
-  std::string out = text;
-  for (char& c : out) {
-    if (static_cast<unsigned char>(c) < 0x80) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-  }
-  return out;
-}
 
 bool endsInPunctuation(const std::string& text) {
   if (text.empty()) return true;
@@ -70,7 +62,7 @@ void DyadellTheme::drawHeader(const GfxRenderer& renderer, const Rect rect, cons
     // Strip the "« " some back labels carry.
     std::string crumb = parent;
     if (crumb.rfind("\xC2\xAB ", 0) == 0) crumb.erase(0, 3);
-    crumb = upper(crumb);
+    crumb = dyadellCaps(crumb);
     const std::string fitted =
         renderer.truncatedText(DYADELL_LABEL_FONT_ID, crumb.c_str(), pctX - 16 - left, EpdFontFamily::REGULAR);
     renderer.drawText(DYADELL_LABEL_FONT_ID, left, crumbY, fitted.c_str(), true, EpdFontFamily::REGULAR,
