@@ -10,11 +10,31 @@ namespace DyadellMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
   v.headerBatteryInline = true;
-  v.headerHeight = LyraMetrics::values.headerHeight - LyraMetrics::values.batteryBarHeight;
+  // dip-7cg.55: breadcrumb, title and rule end at y 124 on the panel; on
+  // dyad.ink topPadding is Lyra's 10 plus the 32 px hint tab.
+  v.headerHeight = 83;
   v.listLabelBody = true;
   v.listRowHeight = 44;
   return v;
 }();
 }  // namespace DyadellMetrics
 
-class DyadellTheme : public LyraTheme {};
+class DyadellTheme : public LyraTheme {
+#if FREEINK_DEVICE_DYADINK
+ public:
+  // dip-7cg.55 header: the parent screen as an uppercase breadcrumb with the
+  // battery at its right, the title as a 32 px light sentence with a full
+  // stop, and a 1 px rule from margin to margin.
+  void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
+                  bool backButton = true) const override;
+
+  // The next header's title is a name (a book, a chapter), so it takes no
+  // full stop. One header only.
+  static void nextTitleIsName();
+
+  // Dyadell's page margins: 48 px at the outer edge, where the side tabs sit,
+  // 28 px at the hinge. Panel A's outer edge is its left.
+  static constexpr int OUTER = 48;
+  static constexpr int INNER = 28;
+#endif
+};

@@ -36,6 +36,7 @@
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #if FREEINK_DEVICE_DYADINK
+#include "dyadink/Breadcrumbs.h"
 #include "dyadink/QuickPanelActivity.h"
 #endif
 #include "util/FullScreenMessageActivity.h"
@@ -231,6 +232,9 @@ void ActivityManager::loop() {
       } else {
         currentActivity = std::move(stackActivities.back());
         stackActivities.pop_back();
+#if FREEINK_DEVICE_DYADINK
+        breadcrumbs::pop();
+#endif
         LOG_DBG("ACT", "Popped from activity stack, new size = %zu", stackActivities.size());
         // Handle result if necessary
         if (currentActivity->resultHandler) {
@@ -264,9 +268,15 @@ void ActivityManager::loop() {
           stackActivities.back()->onExit();
           stackActivities.pop_back();
         }
+#if FREEINK_DEVICE_DYADINK
+        breadcrumbs::reset(pendingActivity && pendingActivity->isHomeActivity());
+#endif
       } else if (pendingAction == PendingAction::Push) {
         // Move current activity to stack
         stackActivities.push_back(std::move(currentActivity));
+#if FREEINK_DEVICE_DYADINK
+        breadcrumbs::push();
+#endif
         // The parent's header back rect must not route taps on the pushed
         // screen (which may draw no header of its own).
         HeaderBackTapTarget::clear();

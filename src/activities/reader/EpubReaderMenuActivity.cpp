@@ -2,6 +2,9 @@
 
 #if FREEINK_DEVICE_DYADINK
 #include "components/UIThemeTokens.h"
+#if FREEINK_DEVICE_DYADINK
+#include "components/themes/dyadell/DyadellTheme.h"
+#endif
 #include "dyadink/DualPanel.h"
 #endif
 
@@ -335,6 +338,9 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
 void EpubReaderMenuActivity::drawChrome() {
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
+#if FREEINK_DEVICE_DYADINK
+  DyadellTheme::nextTitleIsName();  // a book's title: no full stop
+#endif
   GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), title.c_str());
 }
 

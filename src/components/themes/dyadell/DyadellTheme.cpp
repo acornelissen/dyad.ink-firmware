@@ -1,0 +1,97 @@
+#include "DyadellTheme.h"
+
+#if FREEINK_DEVICE_DYADINK
+
+#include <GfxRenderer.h>
+#include <HalPowerManager.h>
+
+#include <cctype>
+#include <string>
+
+#include "components/HeaderBackTapTarget.h"
+#include "dyadink/Breadcrumbs.h"
+#include "dyadink/DyadellFonts.h"
+#include "fontIds.h"
+
+namespace {
+bool titleIsName = false;
+
+constexpr int CRUMB_DY = 2;   // breadcrumb line top, below the band's top (y 44)
+constexpr int CRUMB_H = 20;   // breadcrumb line height
+constexpr int TITLE_GAP = 6;  // breadcrumb line to title line
+constexpr int TRACKING = 2;   // +0.12 em at 14 px
+constexpr int BATTERY_W = 16;
+constexpr int BATTERY_H = 10;
+
+std::string upper(const std::string& text) {
+  std::string out = text;
+  for (char& c : out) {
+    if (static_cast<unsigned char>(c) < 0x80) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  }
+  return out;
+}
+
+bool endsInPunctuation(const std::string& text) {
+  if (text.empty()) return true;
+  const char last = text.back();
+  return last == '.' || last == '?' || last == '!' || last == ':' ||
+         (text.size() >= 3 && text.compare(text.size() - 3, 3, "\xE2\x80\xA6") == 0);  // …
+}
+}  // namespace
+
+void DyadellTheme::nextTitleIsName() { titleIsName = true; }
+
+void DyadellTheme::drawHeader(const GfxRenderer& renderer, const Rect rect, const char* title, const char* subtitle,
+                              bool /*backButton*/) const {
+  HeaderBackTapTarget::clear();  // no touch on dyad.ink
+  const bool name = titleIsName;
+  titleIsName = false;
+  breadcrumbs::noteTitle(title);
+
+  const int left = OUTER;
+  const int right = renderer.getScreenWidth() - INNER;
+  const int crumbY = rect.y + CRUMB_DY;
+
+  // Battery at the breadcrumb line's right: percentage, then the glyph.
+  const uint16_t pct = powerManager.getBatteryPercentage();
+  const std::string pctText = std::to_string(pct > 100 ? 100 : pct) + "%";
+  const int glyphX = right - BATTERY_W - 2;
+  const int glyphY = crumbY + (CRUMB_H - BATTERY_H) / 2;
+  drawBatteryOutline(renderer, glyphX, glyphY, BATTERY_W, BATTERY_H);
+  fillBatteryIcon(renderer, Rect{glyphX, glyphY, BATTERY_W, BATTERY_H}, pct);
+  const int pctW = renderer.getTextWidth(DYADELL_LABEL_FONT_ID, pctText.c_str());
+  const int pctX = glyphX - 6 - pctW;
+  renderer.drawText(DYADELL_LABEL_FONT_ID, pctX, crumbY, pctText.c_str());
+
+  if (!title) return;  // Home: the battery alone
+
+  const std::string& parent = breadcrumbs::parent();
+  if (!parent.empty()) {
+    // Strip the "« " some back labels carry.
+    std::string crumb = parent;
+    if (crumb.rfind("\xC2\xAB ", 0) == 0) crumb.erase(0, 3);
+    crumb = upper(crumb);
+    const std::string fitted =
+        renderer.truncatedText(DYADELL_LABEL_FONT_ID, crumb.c_str(), pctX - 16 - left, EpdFontFamily::REGULAR);
+    renderer.drawText(DYADELL_LABEL_FONT_ID, left, crumbY, fitted.c_str(), true, EpdFontFamily::REGULAR,
+                      BidiUtils::BidiBaseDir::AUTO, TRACKING);
+  }
+
+  std::string text = title;
+  if (!name && !endsInPunctuation(text)) text += '.';
+  const int titleY = crumbY + CRUMB_H + TITLE_GAP;
+  int titleRight = right;
+  if (subtitle && subtitle[0]) {
+    const int subW = renderer.getTextWidth(SMALL_FONT_ID, subtitle);
+    const int subY = titleY + renderer.getLineHeight(DYADELL_TITLE_FONT_ID) - renderer.getLineHeight(SMALL_FONT_ID);
+    renderer.drawText(SMALL_FONT_ID, right - subW, subY, subtitle);
+    titleRight = right - subW - 16;
+  }
+  renderer.drawText(DYADELL_TITLE_FONT_ID, left, titleY,
+                    renderer.truncatedText(DYADELL_TITLE_FONT_ID, text.c_str(), titleRight - left).c_str());
+
+  // The rule closes the header at its band's bottom edge.
+  renderer.fillRect(left, rect.y + rect.height - 1, right - left, 1, true);
+}
+
+#endif

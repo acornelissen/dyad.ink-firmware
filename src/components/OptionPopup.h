@@ -12,6 +12,9 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/Breadcrumbs.h"
+#endif
 
 // Modal option picker drawn over the current screen (no clear) via
 // fui::optionDialog. Touch hit-testing is the SDK's InteractionBuffer: each
@@ -276,7 +279,9 @@ class OptionPopup {
     const auto& m = UITheme::getInstance().getMetrics();
     const int width = renderer.getScreenWidth();
     renderer.clearScreen();
+    breadcrumbs::beginOverlay();  // dip-7cg.55: the breadcrumb is the screen under the list
     GUI.drawHeader(renderer, Rect{0, m.topPadding, width, m.headerHeight}, title.empty() ? nullptr : title.c_str());
+    breadcrumbs::endOverlay();
 
     const int font = m.listLabelBody ? UI_12_FONT_ID : UI_10_FONT_ID;
     const int rowH = m.listRowHeight;
