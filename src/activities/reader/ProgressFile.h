@@ -45,9 +45,13 @@ inline bool writeAtomic(const std::string& cachePath, const uint8_t* data, size_
               (unsigned)len);
       return false;
     }
-    f.flush();
-    // f (the temp file) is closed at scope exit (DESTRUCTOR_CLOSES_FILE=1) before
-    // the rename below -- SdFat must not rename a path that still has an open FsFile.
+    // dip-7cg.57: closed here and checked: a failed close must not rename a
+    // short temp over the good progress. SdFat must not rename an open file.
+    if (!f.close()) {
+      LOG_ERR("PRG", "Close failed saving progress to %s", tmpPath.c_str());
+      Storage.remove(tmpPath.c_str());
+      return false;
+    }
   }
 
   // SdFat's rename does not overwrite an existing destination, so drop the old

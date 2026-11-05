@@ -14,6 +14,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <SafeWrite.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <esp_system.h>
@@ -81,6 +82,7 @@
 void toggleFrontlight();  // main.cpp
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/HomePlace.h"
+#include "dyadink/ReadingLogKept.h"
 #endif
 
 namespace {
@@ -300,6 +302,7 @@ bool EpubReaderActivity::loadBook() {
   epub->setupCacheDir();
 
   HalFile f;
+  safe_write::recoverInterrupted(epub->getCachePath() + "/progress.bin");  // dip-7cg.57: the reader is its one writer
   if (Storage.openFileForRead("ERS", epub->getCachePath() + "/progress.bin", f)) {
     uint8_t data[10];
     int dataSize = f.read(data, sizeof(data));

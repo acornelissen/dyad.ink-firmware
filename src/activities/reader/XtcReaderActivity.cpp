@@ -5,6 +5,7 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
+#include <SafeWrite.h>
 
 #include <algorithm>
 
@@ -540,6 +541,7 @@ void XtcReaderActivity::saveProgress() const {
 void XtcReaderActivity::loadProgress() {
   if (!xtc) return;
   HalFile f;
+  safe_write::recoverInterrupted(xtc->getCachePath() + "/progress.bin");  // dip-7cg.57: the reader is its one writer
   if (Storage.openFileForRead("XTC", xtc->getCachePath() + "/progress.bin", f)) {
     uint8_t data[4];
     if (f.read(data, 4) == 4) {
