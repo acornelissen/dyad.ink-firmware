@@ -86,7 +86,12 @@ class HomeActivity final : public Activity {
   bool openBookHome() const;
   void loopOpenBook();
   void renderOpenBook();
-  int openBook = 0;     // into recentBooks
+  int openBook = 0;  // into recentBooks
+  // dip-7cg.61: the shown book's progress, read once per book this visit
+  // (each read loads the book), not on every render.
+  std::string progressPath;
+  int progressValue = -1;
+  int bookProgress(const std::string& path);
   int openBookRow = 0;  // into the home's rows on B
 #endif
 

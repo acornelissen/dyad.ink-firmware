@@ -2,6 +2,7 @@
 
 #include <BoardConfig.h>
 #include <esp_rom_sys.h>
+#include <freertos/FreeRTOS.h>
 
 #include <string>
 
@@ -19,10 +20,15 @@ RTC_NOINIT_ATTR size_t logHead = 0;
 RTC_NOINIT_ATTR uint32_t rtcLogMagic;
 static constexpr uint32_t LOG_RTC_MAGIC = 0xDEADBEEF;
 
+// dip-7cg.61: the main loop and the render task both log; the ring's head and
+// its slot are taken together so their lines cannot tear one another.
+static portMUX_TYPE logRingLock = portMUX_INITIALIZER_UNLOCKED;
+
 void addToLogRingBuffer(const char* message) {
   // Add the message to the ring buffer, overwriting old messages if necessary.
   // If the magic is wrong or logHead is out of range (RTC_NOINIT_ATTR garbage
   // on cold boot), clear the entire buffer so subsequent reads are safe.
+  portENTER_CRITICAL(&logRingLock);
   if (rtcLogMagic != LOG_RTC_MAGIC || logHead >= MAX_LOG_LINES) {
     memset(logMessages, 0, sizeof(logMessages));
     logHead = 0;
@@ -31,6 +37,7 @@ void addToLogRingBuffer(const char* message) {
   strncpy(logMessages[logHead], message, MAX_ENTRY_LEN - 1);
   logMessages[logHead][MAX_ENTRY_LEN - 1] = '\0';
   logHead = (logHead + 1) % MAX_LOG_LINES;
+  portEXIT_CRITICAL(&logRingLock);
 }
 
 // Since logging can take a large amount of flash, we want to make the format string as short as possible.

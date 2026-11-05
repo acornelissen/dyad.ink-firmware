@@ -10,6 +10,9 @@
 #include <Memory.h>
 #include <Utf8.h>
 #include <Xtc.h>
+#ifdef ESP_PLATFORM
+#include <esp_task_wdt.h>
+#endif
 
 #include <algorithm>
 #include <cstddef>
@@ -89,7 +92,14 @@ bool sortKeyLess(const SortKey& a, const SortKey& b) {
 // counter keeps the delay out of tight per-byte operations while bounding CPU
 // work between yields.
 void serviceBuilder(uint32_t& workUnits) {
-  if ((++workUnits & 0x1Fu) == 0) delay(1);
+  if ((++workUnits & 0x1Fu) == 0) {
+    delay(1);
+#ifdef ESP_PLATFORM
+    // dip-7cg.61: a large library's build is one long call; keep a watched
+    // task's watchdog fed through it.
+    if (esp_task_wdt_status(nullptr) == ESP_OK) esp_task_wdt_reset();
+#endif
+  }
 }
 
 bool recoverInterruptedInstall() {

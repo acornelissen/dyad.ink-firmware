@@ -41,7 +41,7 @@ bool buildFrame(const std::string& bmpPath, const std::string& outPath, const co
         cover.getWidth(), cover.getHeight(), fit,
         [&](const int y, uint8_t* gray) { return cover.readRowGray(y, gray, rowBuffer.get()) == BmpReaderError::Ok; },
         [&](int, const uint8_t* row) { return out.write(row, cover_frame::ROW_BYTES) == cover_frame::ROW_BYTES; });
-    out.close();
+    ok = out.close() && ok;  // dip-7cg.61: a failed close must not replace the frame
   }
   if (ok) {
     Storage.remove(outPath.c_str());

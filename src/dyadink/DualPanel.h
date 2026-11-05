@@ -95,7 +95,7 @@ void showLevelContext(const char* name, uint8_t percent, const char* help);
 // focused one marked with the focus bar.
 constexpr int OPEN_BOOK_COVER_H = 225;  // the cover thumb height panel B draws
 void showOpenBook(const RecentBook& book, int index, int count, const std::string& chapter, const char* const* rows,
-                  int rowCount, int focus, bool coversReady);
+                  int rowCount, int focus, bool coversReady, int progress);
 
 // FW-03: panel B shows the book while the reader menu is on panel A: title,
 // author, chapter (may be empty) and progress (negative for unknown).

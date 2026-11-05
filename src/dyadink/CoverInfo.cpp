@@ -114,7 +114,7 @@ bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH) 
       cover_page::rowFromStrip(strip.get(), rowBytes, y, row);
       ok = out.write(row, sizeof(row)) == sizeof(row);
     }
-    out.close();
+    ok = out.close() && ok;  // dip-7cg.61: a failed close must not replace the frame
   }
   if (ok) {
     Storage.remove(path);

@@ -211,7 +211,10 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
           GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
           bool success = epub.generateThumbBmp(thumbHeight);
           if (!success) {
-            RECENT_BOOKS.updateBook(book.path, book.title, book.author, "");
+            // dip-7cg.61: not written back to RECENT_BOOKS here: this runs on the
+            // render task while the main loop's cover display reads that store.
+            // The image cache's markers stop a cover that cannot be made from
+            // being retried; this visit drops it.
             book.coverBmpPath = "";
           }
           coverRendered = false;
@@ -228,7 +231,10 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
             GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
             bool success = xtc.generateThumbBmp(thumbHeight);
             if (!success) {
-              RECENT_BOOKS.updateBook(book.path, book.title, book.author, "");
+              // dip-7cg.61: not written back to RECENT_BOOKS here: this runs on the
+              // render task while the main loop's cover display reads that store.
+              // The image cache's markers stop a cover that cannot be made from
+              // being retried; this visit drops it.
               book.coverBmpPath = "";
             }
             coverRendered = false;
@@ -389,6 +395,14 @@ std::string readingSentence() {
 }
 }  // namespace
 
+int HomeActivity::bookProgress(const std::string& path) {
+  if (path != progressPath) {
+    progressPath = path;
+    progressValue = loadBookProgress(path);
+  }
+  return progressValue;
+}
+
 bool HomeActivity::openBookHome() const {
   return SETTINGS.uiTheme == CrossPointSettings::DYADELL && dual_panel::present() && !coverGridUi;
 }
@@ -502,7 +516,7 @@ void HomeActivity::renderOpenBook() {
       snprintf(text, sizeof(text), tr(STR_HOME_LEFT_IN), timeText(place.minutesLeft).c_str(), place.chapter.c_str());
       facts.emplace_back(text);
     }
-    const int progress = loadBookProgress(book.path);
+    const int progress = bookProgress(book.path);
     if (progress >= 0) {
       snprintf(text, sizeof(text), tr(STR_HOME_PERCENT_READ), progress);
       facts.emplace_back(text);
@@ -520,7 +534,7 @@ void HomeActivity::renderOpenBook() {
     rows[2] = tr(STR_FILE_TRANSFER);
     rows[3] = tr(STR_SETTINGS_TITLE);
     dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, OPEN_BOOK_ROWS,
-                             openBookRow, recentsLoaded);
+                             openBookRow, recentsLoaded, bookProgress(book.path));
   }
 
   const auto labels =

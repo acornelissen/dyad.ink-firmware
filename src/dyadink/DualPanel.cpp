@@ -291,7 +291,8 @@ void showSettingContext(const char* name, const std::string& value, const char* 
 }
 
 void showOpenBook(const RecentBook& book, const int index, const int count, const std::string& chapter,
-                  const char* const* rows, const int rowCount, const int focus, const bool coversReady) {
+                  const char* const* rows, const int rowCount, const int focus, const bool coversReady,
+                  const int progress) {
   claimed = true;
   if (!panelBPresent) return;
   const std::string key = std::string("\x05") + book.path + '\x1f' + std::to_string(index) + '\x1f' +
@@ -336,7 +337,6 @@ void showOpenBook(const RecentBook& book, const int index, const int count, cons
     }
     y += 12;
   }
-  const int progress = loadBookProgress(book.path);
   if (progress >= 0) {
     char text[8];
     snprintf(text, sizeof(text), "%d%%", progress);
