@@ -27,10 +27,13 @@ class EnglishOverridesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_translations(TRANSLATIONS, english_overrides=f.name)
 
+    # dyad.ink's copy fixes beyond case: UK spelling, an ellipsis, a plainer legend.
+    COPY_FIXES = {"STR_LONG_PRESS_BEHAVIOR", "STR_SYNC_BEHAVIOR", "STR_ADD_HIDDEN_NETWORK", "STR_NETWORK_LEGEND"}
+
     def test_dyadink_overrides_only_change_case(self):
         english = parse_yaml_file(str(ROOT / "lib/I18n/translations/english.yaml"))
         for key, value in parse_yaml_file(str(DYADINK)).items():
-            if key.startswith("_"):
+            if key.startswith("_") or key in self.COPY_FIXES:
                 continue
             with self.subTest(key=key):
                 self.assertEqual(value.lower(), english[key].lower())
