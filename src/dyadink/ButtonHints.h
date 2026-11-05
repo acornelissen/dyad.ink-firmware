@@ -18,9 +18,9 @@
 namespace dyadink_hints {
 
 constexpr int TAB_W = 88;  // a tab hanging from the top edge: MENU's, SELECT's
-constexpr int TAB_H = 28;
-constexpr int SIDE_W = 30;  // a tab on the outer edge, its label rotated
-constexpr int SIDE_H = 60;
+constexpr int TAB_H = 32;
+constexpr int SIDE_W = 34;   // a tab on the outer edge, its label rotated
+constexpr int SIDE_H = 64;   // the page keys are 66 px apart: 2 px between tabs
 constexpr int PREV_Y = 499;  // the page buttons' centres, from the top
 constexpr int NEXT_Y = 565;
 

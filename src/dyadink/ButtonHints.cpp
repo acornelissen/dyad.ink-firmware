@@ -10,6 +10,9 @@ namespace dyadink_hints {
 namespace {
 constexpr int RADIUS = 6;
 constexpr int PADDING = 4;
+// dip-7cg.52: hints in UI 10 rather than the small face; they are the most
+// read text on panel B.
+constexpr int HINT_FONT = UI_10_FONT_ID;
 
 bool present(const char* label) { return label && label[0] != '\0'; }
 
@@ -25,9 +28,9 @@ void topTab(const GfxRenderer& r, const int x, const char* label) {
   }
   r.fillRect(x, 0, TAB_W, TAB_H, false);
   r.drawRoundedRect(x, 0, TAB_W, TAB_H, 1, RADIUS, false, false, true, true, true);
-  const std::string text = r.truncatedText(SMALL_FONT_ID, label, TAB_W - 2 * PADDING);
-  const int width = r.getTextWidth(SMALL_FONT_ID, text.c_str());
-  r.drawText(SMALL_FONT_ID, x + (TAB_W - width) / 2, (TAB_H - r.getTextHeight(SMALL_FONT_ID)) / 2, text.c_str());
+  const std::string text = r.truncatedText(HINT_FONT, label, TAB_W - 2 * PADDING);
+  const int width = r.getTextWidth(HINT_FONT, text.c_str());
+  r.drawText(HINT_FONT, x + (TAB_W - width) / 2, (TAB_H - r.getTextHeight(HINT_FONT)) / 2, text.c_str());
 }
 
 // A tab on the left or right edge centred on centreY, its label rotated.
@@ -40,9 +43,9 @@ void sideTab(const GfxRenderer& r, const bool right, const int centreY, const ch
   }
   r.fillRect(x, y, SIDE_W, SIDE_H, false);
   r.drawRoundedRect(x, y, SIDE_W, SIDE_H, 1, RADIUS, right, !right, right, !right, true);
-  const std::string text = r.truncatedText(SMALL_FONT_ID, label, SIDE_H - 2 * PADDING);
-  const int width = r.getTextWidth(SMALL_FONT_ID, text.c_str());
-  r.drawTextRotated90CW(SMALL_FONT_ID, x, y + (SIDE_H + width) / 2, text.c_str());
+  const std::string text = r.truncatedText(HINT_FONT, label, SIDE_H - 2 * PADDING);
+  const int width = r.getTextWidth(HINT_FONT, text.c_str());
+  r.drawTextRotated90CW(HINT_FONT, x, y + (SIDE_H + width) / 2, text.c_str());
 }
 }  // namespace
 
