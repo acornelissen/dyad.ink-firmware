@@ -24,6 +24,7 @@
 #include <XteinkDetect.h>
 #include <builtinFonts/all.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <esp_wifi.h>
 #include <time.h>
 
@@ -39,10 +40,12 @@
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
+#include "SafeWrite.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/RenderLock.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "dyadink/BenchCommands.h"
@@ -70,6 +73,7 @@
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
 #include "util/SlideSwitch.h"
+#include "util/TaskWatchdog.h"
 #include "util/Timezones.h"
 
 #if CROSSPOINT_VECTOR_FONTS
@@ -577,6 +581,11 @@ void enterDeepSleep(bool fromTimeout = false) {
 #endif
 
   halTiltSensor.deepSleep();
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.57: held from here to the sleep (startDeepSleep does not return),
+  // so no render can drive a panel after its deep sleep, as PowerOff does.
+  RenderLock sleepLock;
+#endif
   display.deepSleep();
 #if FREEINK_DEVICE_DYADINK
   dual_panel::deepSleep();
@@ -689,6 +698,16 @@ void setup() {
 
   gpio.begin();
   bench::begin();
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.57: the main loop is watched too (the task watchdog watched only
+  // core 0's idle task): a hang reboots with a crash report after 120 s.
+  // Generous: a library index build is one long call.
+  {
+    const esp_task_wdt_config_t wdt = {.timeout_ms = 120000, .idle_core_mask = 1u << 0, .trigger_panic = true};
+    esp_task_wdt_reconfigure(&wdt);
+    esp_task_wdt_add(nullptr);
+  }
+#endif
   bench::logLastSleep();
   powerManager.begin();
   halLid.begin();
@@ -764,6 +783,31 @@ void setup() {
   }
 
   HalSystem::checkPanic();
+
+  // dip-7cg.57: a reset between a store's remove and rename leaves its whole
+  // temp file; finish that rename before anything reads the stores. Nothing
+  // writes them yet.
+  static const char* const STORES[] = {
+      "/.crosspoint/settings.json",
+      "/.crosspoint/state.json",
+      "/.crosspoint/recent.json",
+      "/.crosspoint/wifi.json",
+      "/.crosspoint/opds.json",
+      "/.crosspoint/opds_tokens.json",
+      "/.crosspoint/koreader.json",
+      "/.crosspoint/lcp_device.json",
+      "/.crosspoint/lcp_passphrases.json",
+      "/.crosspoint/pace.bin",
+      "/.crosspoint/reading_log.bin",
+      "/.crosspoint/home_place.txt",
+      "/.crosspoint/cover_info.bin",
+      "/.crosspoint/cover_logo.bin",
+      "/.crosspoint/cover_charging.bin",
+      "/.crosspoint/cover_highlight.txt",
+      "/.crosspoint/last_line.txt",
+      "/.crosspoint/sleep_frame.bin",
+  };
+  for (const char* store : STORES) safe_write::recoverInterrupted(store);
 
   APP_STATE.loadFromFile();
   const bool isSleepWake = wakeupReason == HalGPIO::WakeupReason::PowerButton;
@@ -974,6 +1018,7 @@ void setup() {
 }
 
 void loop() {
+  resetTaskWatchdogIfSubscribed();  // dip-7cg.57
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
