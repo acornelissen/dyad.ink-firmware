@@ -1,5 +1,9 @@
 #include "FileBrowserActivity.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "components/themes/dyadell/DyadellTheme.h"
+#endif
+
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -711,6 +715,10 @@ void FileBrowserActivity::drawChrome() {
           : ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.55: a folder's name is a name, so it takes no full stop.
+  if (mode != Mode::PickFirmware && basepath != "/") DyadellTheme::nextTitleIsName();
+#endif
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, folderName.c_str());
 }
 
