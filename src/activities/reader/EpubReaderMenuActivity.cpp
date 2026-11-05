@@ -291,8 +291,15 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
   }
   progressLine += std::string(tr(STR_BOOK_PREFIX)) + std::to_string(bookProgressPercent) + "%";
   const fui::Rect band = screen.takeTop(static_cast<int16_t>(metrics.tabBarHeight));
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.55.5: on the page's margins, like the header above it.
+  screen.target().text(band.inset(fui::Insets{0, static_cast<int16_t>(DyadellTheme::INNER), 0,
+                                              static_cast<int16_t>(DyadellTheme::OUTER)}),
+                       progressLine.c_str(), screen.theme().smallText);
+#else
   const int16_t pad = screen.theme().headerSidePadding;
   screen.target().text(band.inset(fui::Insets{0, pad, 0, pad}), progressLine.c_str(), screen.theme().smallText);
+#endif
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
   // menuRowItems's labels/actionValue were set once in the constructor (see
@@ -339,9 +346,12 @@ void EpubReaderMenuActivity::drawChrome() {
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
 #if FREEINK_DEVICE_DYADINK
-  DyadellTheme::nextTitleIsName();  // a book's title: no full stop
-#endif
+  // dip-7cg.55.5: the book is the breadcrumb (where Back lands), so the title
+  // says what this screen is rather than repeating it.
+  GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_READER_MENU));
+#else
   GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), title.c_str());
+#endif
 }
 
 void EpubReaderMenuActivity::render(RenderLock&& lock) {

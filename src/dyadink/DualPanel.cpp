@@ -260,24 +260,25 @@ void showSettingContext(const char* name, const std::string& value, const char* 
     refreshPending = true;
     return;
   }
-  const int width = rendererB.getScreenWidth();
-  const int textWidth = width - 80;
-  int y = 200;
+  // dip-7cg.55.5: flush left on panel B's margins (28 px at the hinge, 48 px
+  // at the outer edge), starting level with panel A's list.
+  constexpr int LEFT = 28;
+  const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
+  int y = 141;
   for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, name, textWidth, 2, EpdFontFamily::BOLD)) {
-    rendererB.drawCenteredText(UI_12_FONT_ID, y, line.c_str(), true, EpdFontFamily::BOLD);
-    y += 40;
+    rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 34;
   }
   if (!value.empty()) {
-    y += 8;
-    rendererB.drawCenteredText(UI_10_FONT_ID, y,
-                               rendererB.truncatedText(UI_10_FONT_ID, value.c_str(), textWidth).c_str());
-    y += 36;
+    rendererB.drawText(UI_10_FONT_ID, LEFT, y + 2,
+                       rendererB.truncatedText(UI_10_FONT_ID, value.c_str(), textWidth).c_str());
+    y += 34;
   }
   if (help) {
-    y += 40;
-    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 10)) {
-      rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
-      y += 32;
+    y += 18;
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 14)) {
+      rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
+      y += 30;
     }
   }
   drawHints();
@@ -351,7 +352,7 @@ void showOpenBook(const RecentBook& book, const int index, const int count, cons
     const int textY = rowY + (ROW_H - rendererB.getLineHeight(UI_12_FONT_ID)) / 2;
     if (focused) rendererB.fillRect(left + 8, rowY + 4, 4, ROW_H - 8, true);
     rendererB.drawText(UI_12_FONT_ID, left + 20, textY, rows[i], true, style);
-    const char* arrow = "\u2192";
+    const char* arrow = "\u203A";  // as every list's rows that open a screen
     rendererB.drawText(UI_12_FONT_ID, right - rendererB.getTextWidth(UI_12_FONT_ID, arrow), textY, arrow);
   }
   drawHints();
@@ -367,23 +368,24 @@ void showLevelContext(const char* name, const uint8_t percent, const char* help)
   settle();
   shownKey = key;
   rendererB.clearScreen();
-  const int width = rendererB.getScreenWidth();
-  const int textWidth = width - 80;
-  rendererB.drawCenteredText(UI_12_FONT_ID, 200, name, true, EpdFontFamily::BOLD);
+  // dip-7cg.55.5: flush left on panel B's margins, like a setting's help.
+  constexpr int LEFT = 28;
+  const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
+  rendererB.drawText(UI_12_FONT_ID, LEFT, 141, name, true, EpdFontFamily::BOLD);
   char pct[8];
   snprintf(pct, sizeof(pct), "%u%%", static_cast<unsigned>(percent));
-  rendererB.drawCenteredText(UI_12_FONT_ID, 250, pct, true, EpdFontFamily::BOLD);
-  constexpr int BAR_H = 28;
-  const int barX = 60;
-  const int barW = width - 2 * barX;
-  rendererB.drawRect(barX, 310, barW, BAR_H, 2, true);
-  const int fill = (barW - 8) * std::min<int>(percent, 100) / 100;
-  if (fill > 0) rendererB.fillRect(barX + 4, 314, fill, BAR_H - 8, true);
+  rendererB.drawText(UI_10_FONT_ID, LEFT, 177, pct);
+  constexpr int BAR_H = 12;  // the token table's progress bar
+  const int barX = LEFT;
+  const int barW = textWidth;
+  rendererB.drawRect(barX, 220, barW, BAR_H, 1, true);
+  const int fill = (barW - 6) * std::min<int>(percent, 100) / 100;
+  if (fill > 0) rendererB.fillRect(barX + 3, 223, fill, BAR_H - 6, true);
   if (help) {
-    int y = 380;
+    int y = 220 + BAR_H + 36;
     for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 6)) {
-      rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
-      y += 32;
+      rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
+      y += 30;
     }
   }
   drawHints();

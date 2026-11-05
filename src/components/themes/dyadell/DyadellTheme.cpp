@@ -33,6 +33,24 @@ bool endsInPunctuation(const std::string& text) {
 
 void DyadellTheme::nextTitleIsName() { titleIsName = true; }
 
+void DyadellTheme::drawSubHeader(const GfxRenderer& renderer, const Rect rect, const char* label,
+                                 const char* rightLabel) const {
+  const int left = OUTER;
+  const int right = renderer.getScreenWidth() - INNER;
+  const int textY = rect.y + (rect.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+  int labelRight = right;
+  if (rightLabel && rightLabel[0]) {
+    const std::string text = renderer.truncatedText(UI_10_FONT_ID, rightLabel, (right - left) / 2);
+    const int width = renderer.getTextWidth(UI_10_FONT_ID, text.c_str());
+    renderer.drawText(UI_10_FONT_ID, right - width, textY, text.c_str());
+    labelRight = right - width - 16;
+  }
+  if (label && labelRight > left) {
+    renderer.drawText(UI_10_FONT_ID, left, textY,
+                      renderer.truncatedText(UI_10_FONT_ID, label, labelRight - left).c_str());
+  }
+}
+
 void DyadellTheme::drawHeader(const GfxRenderer& renderer, const Rect rect, const char* title, const char* subtitle,
                               bool /*backButton*/) const {
   HeaderBackTapTarget::clear();  // no touch on dyad.ink

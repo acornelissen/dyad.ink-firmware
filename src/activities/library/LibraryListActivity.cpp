@@ -944,6 +944,15 @@ void LibraryListActivity::formatAuthorHeading(const std::string& author, std::st
 
 void LibraryListActivity::buildHeader(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.55.5: Dyadell's header like every other screen; search is the
+  // side key's hint on a button board, so it needs no icon here.
+  if (metrics.listSelectionStyle == 4) {
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
+                   headerTitle());
+    return;
+  }
+#endif
   const auto& theme = screen.theme();
   fui::HeaderProps header;
   header.title = headerTitle();
@@ -1110,7 +1119,12 @@ void LibraryListActivity::drawFooter() {
   const char* backLabel = backGoesHome ? tr(STR_HOME) : tr(STR_BACK);
   const char* confirmLabel = groupsCollapsed ? tr(STR_SELECT) : tr(STR_OPEN);
   const bool canSearch = tabsFocused() && !degraded;
-  const auto labels = mappedInput.mapLabels(backLabel, tabsFocused() ? tr(STR_TOGGLE) : confirmLabel,
+#if FREEINK_DEVICE_DYADINK
+  const char* tabsConfirm = tr(STR_NEXT_TAB);  // SELECT steps to the next tab (dip-7cg.55.5)
+#else
+  const char* tabsConfirm = tr(STR_TOGGLE);
+#endif
+  const auto labels = mappedInput.mapLabels(backLabel, tabsFocused() ? tabsConfirm : confirmLabel,
                                             canSearch ? tr(STR_SEARCH) : tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

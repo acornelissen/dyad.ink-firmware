@@ -167,12 +167,11 @@ class OptionPopup {
     namespace fui = freeink::ui;
 #if FREEINK_DEVICE_DYADINK
     // dip-7cg.52: a choice is a full-screen list on panel A, like every other
-    // list, rather than a dialog over a half-hidden one. Questions and
-    // messages keep the dialog. Panel B keeps the setting's help.
-    if (message.empty() && headline.empty()) {
-      renderList(renderer);
-      return;
-    }
+    // list, rather than a dialog over a half-hidden one; dip-7cg.55.5: so is a
+    // question or a message, its text above the options. Panel B keeps the
+    // setting's help.
+    renderList(renderer);
+    return;
 #endif
 
     // Per-render target: a GfxRendererTarget is a renderer reference plus
@@ -279,15 +278,30 @@ class OptionPopup {
     const auto& m = UITheme::getInstance().getMetrics();
     const int width = renderer.getScreenWidth();
     renderer.clearScreen();
-    breadcrumbs::beginOverlay();  // dip-7cg.55: the breadcrumb is the screen under the list
+    // dip-7cg.55: the breadcrumb is the screen under the list, unless that
+    // screen has the list's own name (a question it asks), then its parent.
+    const bool overlay = breadcrumbs::current() != title;
+    if (overlay) breadcrumbs::beginOverlay();
     GUI.drawHeader(renderer, Rect{0, m.topPadding, width, m.headerHeight}, title.empty() ? nullptr : title.c_str());
-    breadcrumbs::endOverlay();
+    if (overlay) breadcrumbs::endOverlay();
 
     const int font = m.listLabelBody ? UI_12_FONT_ID : UI_10_FONT_ID;
     const int rowH = m.listRowHeight;
     const int x = m.listInset;
     const int rowW = width - 2 * m.listInset;
-    const int top = m.topPadding + m.headerHeight + m.verticalSpacing;
+    int top = m.topPadding + m.headerHeight + m.verticalSpacing;
+    // A question's headline and a message, as body text on the page's margins.
+    const int textLeft = 48;
+    const int textW = width - 48 - 28;
+    for (const auto* text : {&headline, &message}) {
+      if (text->empty()) continue;
+      const int textFont = text == &headline ? UI_12_FONT_ID : UI_10_FONT_ID;
+      for (const auto& line : renderer.wrappedText(textFont, text->c_str(), textW, 8)) {
+        renderer.drawText(textFont, textLeft, top, line.c_str());
+        top += renderer.getLineHeight(textFont) + 4;
+      }
+      top += m.verticalSpacing;
+    }
     const int count = std::min<int>(ownedStrings.size(), MAX_OPTIONS);
     const int fit = std::max(1, (renderer.getScreenHeight() - top) / rowH);
     const int first = selectedIndex >= fit ? selectedIndex - fit + 1 : 0;
@@ -300,10 +314,13 @@ class OptionPopup {
       if (focused && bar) renderer.fillRect(x + 8, y + 4, 4, rowH - 8, true);
       if (focused && !bar) renderer.fillRoundedRect(x, y, rowW, rowH, m.listRowRadius, Color::LightGray);
       int labelW = rowW - 2 * m.listSidePadding;
-      if (i == initialIndex) {
+      // A choice marks its current option; a question's options have none.
+      if (i == initialIndex && message.empty() && headline.empty()) {
         const int markW = renderer.getTextWidth(UI_10_FONT_ID, current);
         const int markDy = (rowH - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-        renderer.drawText(UI_10_FONT_ID, x + rowW - m.listSidePadding - markW, y + markDy, current);
+        // Dyadell's values sit on the margin, as in every settings list.
+        const int markRight = bar ? x + rowW : x + rowW - m.listSidePadding;
+        renderer.drawText(UI_10_FONT_ID, markRight - markW, y + markDy, current);
         labelW -= markW + m.listSidePadding;
       }
       const auto style = focused && m.listSelectionStyle == 4 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;

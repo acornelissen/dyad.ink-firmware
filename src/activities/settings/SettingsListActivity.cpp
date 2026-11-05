@@ -57,6 +57,10 @@ void SettingsListActivity::rebuildRows() {
     item.label = I18N.get(SETTINGS_SECTION_TITLES[i]);
     item.icon = fui::bitmapFromIcon(*SECTION_ICONS[i]);
     item.actionValue = static_cast<int16_t>(i);
+#if FREEINK_DEVICE_DYADINK
+    // dip-7cg.55.5: every section opens a screen, as the chevron says elsewhere.
+    if (UITheme::getInstance().getMetrics().listSelectionStyle == 4) item.value = "\u203A";
+#endif
   }
 }
 
@@ -77,7 +81,10 @@ void SettingsListActivity::buildScreen(UiScreen& screen) {
   const int16_t textHeight = static_cast<int16_t>(screen.target().lineHeight(theme.bodyText.font) +
                                                   screen.target().lineHeight(theme.smallText.font));
   const int16_t paddingY = mappedInput.hasTouch() ? theme.listTouchRowPaddingY : theme.listRowPaddingY;
-  props.rowHeight = static_cast<int16_t>(std::max<int16_t>(textHeight, ICON_SIZE) + 2 * paddingY);
+  // Dyadell keeps its own row height here too (dip-7cg.55.5).
+  if (UITheme::getInstance().getMetrics().listSelectionStyle != 4) {
+    props.rowHeight = static_cast<int16_t>(std::max<int16_t>(textHeight, ICON_SIZE) + 2 * paddingY);
+  }
   syncListViewport(screen, props);
   screen.list(props);
 }

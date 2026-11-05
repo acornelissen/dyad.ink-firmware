@@ -648,10 +648,19 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   {
     const int pathLineHeight = renderer.getLineHeight(SMALL_FONT_ID);
     const fui::Rect band = screen.takeBottom(static_cast<int16_t>(pathLineHeight + metrics.verticalSpacing));
-    screen.target().fill(fui::Rect{band.x, band.y, band.width, 3}, fui::Paint::solid(fui::Color::Black));
+    // Dyadell (dip-7cg.55.5): a 1 px rule and the path on the page's margins.
+    const bool dyadell = metrics.listSelectionStyle == 4;
+    const int pathLeft = dyadell ? 48 : band.x + metrics.contentSidePadding;
+    const int pathMaxWidth =
+        dyadell ? renderer.getScreenWidth() - 48 - 28 : band.width - metrics.contentSidePadding * 2;
+    if (dyadell) {
+      screen.target().fill(fui::Rect{static_cast<int16_t>(pathLeft), band.y, static_cast<int16_t>(pathMaxWidth), 1},
+                           fui::Paint::solid(fui::Color::Black));
+    } else {
+      screen.target().fill(fui::Rect{band.x, band.y, band.width, 3}, fui::Paint::solid(fui::Color::Black));
+    }
     const int pathY =
         band.y + metrics.verticalSpacing / 2 + (band.height - metrics.verticalSpacing / 2 - pathLineHeight) / 2;
-    const int pathMaxWidth = band.width - metrics.contentSidePadding * 2;
     const char* pathStr = basepath.c_str();
     const char* pathDisplay = pathStr;
     char leftTruncBuf[256];
@@ -669,7 +678,7 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
       snprintf(leftTruncBuf, sizeof(leftTruncBuf), "%s%s", ellipsis, p);
       pathDisplay = leftTruncBuf;
     }
-    renderer.drawText(SMALL_FONT_ID, band.x + metrics.contentSidePadding, pathY, pathDisplay);
+    renderer.drawText(SMALL_FONT_ID, pathLeft, pathY, pathDisplay);
   }
 
   if (files.empty()) {

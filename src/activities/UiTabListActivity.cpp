@@ -174,6 +174,13 @@ void UiTabListActivity::buildTabBar(UiScreen& screen) {
     tabStyles.selected.foreground = fui::Paint::solid(fui::Color::Black);
     tabProps.selectedUnderline = 2;
   }
+  // Dyadell (dip-7cg.55.5): no fills. The active tab is underlined, 2 px, and
+  // 4 px while the tab row has the focus, as the focus bar is 4 px.
+  const bool dyadell = metrics.listSelectionStyle == 4;
+  if (dyadell) {
+    tabStyles.selected = tabStyles.normal;
+    tabProps.selectedUnderline = tabsFocused ? 4 : 2;
+  }
   // Focus/flash states keep the pill instead of falling back to an unset
   // (blank) style.
   tabStyles.focused = tabStyles.selected;
@@ -188,7 +195,7 @@ void UiTabListActivity::buildTabBar(UiScreen& screen) {
                           contentTabRect.height};
   // Focused band wash is the Lyra treatment; legacy RoundedRaff keeps the
   // band plain in both states.
-  if (tabsFocused && !metrics.tabPillFullSlot) {
+  if (tabsFocused && !metrics.tabPillFullSlot && !dyadell) {
     screen.target().fill(tabRect, fui::Paint::dither(fui::Color::LightGray));
   }
   // Leave space on both sides of the tab labels and selection highlights.
@@ -200,7 +207,14 @@ void UiTabListActivity::buildTabBar(UiScreen& screen) {
                             static_cast<int16_t>(tabRect.height - divider)};
   tabProps.divider = false;
   fui::tabBar(screen.frame(), slotsRect, tabProps);
-  screen.target().fill(fui::Rect{tabRect.x, static_cast<int16_t>(tabRect.bottom() - divider), tabRect.width, divider},
-                       fui::Paint::solid(fui::Color::Black));
+  if (dyadell) {
+    // The page's margins and a hairline, as the header's rule.
+    const auto width = static_cast<int16_t>(renderer.getScreenWidth() - 48 - 28);
+    screen.target().fill(fui::Rect{48, static_cast<int16_t>(tabRect.bottom() - 1), width, 1},
+                         fui::Paint::solid(fui::Color::Black));
+  } else {
+    screen.target().fill(fui::Rect{tabRect.x, static_cast<int16_t>(tabRect.bottom() - divider), tabRect.width, divider},
+                         fui::Paint::solid(fui::Color::Black));
+  }
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 }

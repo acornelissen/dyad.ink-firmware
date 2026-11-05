@@ -34,8 +34,8 @@ enum MenuItem {
 // these screenshots across every device language, so the labels must be
 // identical on every unit.
 const char* const menuNames[AboutActivity::ITEM_COUNT] = {
-    "Device", "Firmware",          "Chip",        "Flash", "Display Controller", "Resolution", "Touch", "Frontlight",
-    "RTC",    "Tilt Sensor (IMU)", "MAC Address",
+    "Device", "Firmware",          "Chip",        "Flash", "Display controller", "Resolution", "Touch", "Frontlight",
+    "RTC",    "Tilt sensor (IMU)", "MAC address",
 };
 
 // Chip part numbers, not user prose — deliberately untranslated.

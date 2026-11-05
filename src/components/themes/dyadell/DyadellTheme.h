@@ -43,6 +43,11 @@ class DyadellTheme : public LyraTheme {
   // full stop. One header only.
   static void nextTitleIsName();
 
+  // A sub-header (Wi-Fi's MAC address, a list's context line) on the page's
+  // margins, in body text, with no rule of its own (dip-7cg.55.5).
+  void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
+                     const char* rightLabel = nullptr) const override;
+
   // Dyadell's page margins: 48 px at the outer edge, where the side tabs sit,
   // 28 px at the hinge. Panel A's outer edge is its left.
   static constexpr int OUTER = 48;

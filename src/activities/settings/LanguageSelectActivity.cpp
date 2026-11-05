@@ -35,7 +35,11 @@ void LanguageSelectActivity::onEnter() {
     fui::ListItem item;
     item.label = I18N.getLanguageName(static_cast<Language>(SORTED_LANGUAGE_INDICES[i]));
     if (SORTED_LANGUAGE_INDICES[i] == currentLang) {
+#if FREEINK_DEVICE_DYADINK
+      item.value = tr(STR_CURRENT);  // dip-7cg.55.5: as every choice list
+#else
       item.value = tr(STR_SELECTED);
+#endif
     }
     item.actionValue = static_cast<int16_t>(i);
     rowItems[i] = item;
