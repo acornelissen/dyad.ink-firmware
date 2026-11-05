@@ -83,6 +83,10 @@ void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
 // Redrawn only when one of them changes, refreshed in the background.
 void showSettingContext(const char* name, const std::string& value, const char* help);
 
+// dip-7cg.52: a level (0-100) for the quick panel: its name, the percentage,
+// a bar and a line of help.
+void showLevelContext(const char* name, uint8_t percent, const char* help);
+
 // FW-03: panel B shows the book while the reader menu is on panel A: title,
 // author, chapter (may be empty) and progress (negative for unknown).
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter, int percent);

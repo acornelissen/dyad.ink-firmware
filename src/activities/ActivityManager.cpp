@@ -35,6 +35,9 @@
 #include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/QuickPanelActivity.h"
+#endif
 #include "util/FullScreenMessageActivity.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
@@ -136,7 +139,7 @@ void ActivityManager::loop() {
     const auto chord = quickPanelChord.update(mappedInput.isPressed(MappedInputManager::Button::Back),
                                               mappedInput.isPressed(MappedInputManager::Button::Confirm), millis());
     if (chord.fire && currentActivity && currentActivity->name != "FrontlightPanel") {
-      pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
+      pushActivity(std::make_unique<QuickPanelActivity>(renderer, mappedInput));  // dip-7cg.52
       return;
     }
     // dip-q1f.16: a tap of MENU + SELECT bookmarks; both NEXT keys skip a

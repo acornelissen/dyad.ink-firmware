@@ -8,6 +8,7 @@
 #include <Logging.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -249,6 +250,38 @@ void showSettingContext(const char* name, const std::string& value, const char* 
   if (help) {
     y += 40;
     for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 10)) {
+      rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
+      y += 32;
+    }
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showLevelContext(const char* name, const uint8_t percent, const char* help) {
+  claimed = true;
+  if (!panelBPresent || !name) return;
+  const std::string key = std::string("\x04") + name + '\x1f' + std::to_string(percent);
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  const int width = rendererB.getScreenWidth();
+  const int textWidth = width - 80;
+  rendererB.drawCenteredText(UI_12_FONT_ID, 200, name, true, EpdFontFamily::BOLD);
+  char pct[8];
+  snprintf(pct, sizeof(pct), "%u%%", static_cast<unsigned>(percent));
+  rendererB.drawCenteredText(UI_12_FONT_ID, 250, pct, true, EpdFontFamily::BOLD);
+  constexpr int BAR_H = 28;
+  const int barX = 60;
+  const int barW = width - 2 * barX;
+  rendererB.drawRect(barX, 310, barW, BAR_H, 2, true);
+  const int fill = (barW - 8) * std::min<int>(percent, 100) / 100;
+  if (fill > 0) rendererB.fillRect(barX + 4, 314, fill, BAR_H - 8, true);
+  if (help) {
+    int y = 380;
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 6)) {
       rendererB.drawCenteredText(UI_10_FONT_ID, y, line.c_str());
       y += 32;
     }

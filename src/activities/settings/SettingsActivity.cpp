@@ -36,6 +36,9 @@
 #include "TextSettingsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/FrontlightPanelActivity.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/QuickPanelActivity.h"
+#endif
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
@@ -487,7 +490,11 @@ void SettingsActivity::toggleSelectedSetting() {
         }
         break;
       case SettingAction::FrontlightPanel:
+#if FREEINK_DEVICE_DYADINK
+        if (auto activity = makeUniqueNoThrow<QuickPanelActivity>(renderer, mappedInput)) {
+#else
         if (auto activity = makeUniqueNoThrow<FrontlightPanelActivity>(renderer, mappedInput)) {
+#endif
           startActivityForResult(std::move(activity), nullptr);
         } else {
           LOG_ERR("SETTINGS", "OOM: FrontlightPanelActivity");
