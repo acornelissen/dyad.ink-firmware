@@ -17,10 +17,9 @@ void BootActivity::onEnter() {
 
   renderer.clearScreen();
 #if FREEINK_DEVICE_DYADINK
-  // dip-7cg.27: the dyad.ink lockup in place of CrossPoint's logo and name.
-  constexpr int MARK = 160;
-  const int bottom =
-      dyad_logo::drawLockup(renderer, pageWidth / 2, (pageHeight - dyad_logo::lockupHeight(MARK)) / 2 - 20, MARK);
+  // dip-7cg.49: panel A's half of the splash, where the splash drew it, so only
+  // the text below it is new; panel B keeps the wordmark.
+  const int bottom = dyad_logo::drawSplashMark(renderer);
   renderer.drawCenteredText(SMALL_FONT_ID, bottom + 36, tr(STR_BOOTING));
 #else
   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);

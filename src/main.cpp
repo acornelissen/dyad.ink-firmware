@@ -563,7 +563,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
   cover_display::restoreLastBook();
   powerManager.setBeforeDeepSleep(cover_clock::releaseBus);
-  if (!seamless) dual_panel::showBringUpPattern();
+  if (!seamless) dual_panel::showSplash();
 #endif
   activityManager.begin();
   LOG_DBG("MAIN", "Display initialized");

@@ -13,6 +13,7 @@
 
 #include "ButtonHints.h"
 #include "CrossPointSettings.h"
+#include "DyadLogo.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
@@ -386,27 +387,15 @@ void showSleepScreen(const std::string& bookPath) {
   refreshPending = true;
 }
 
-namespace {
-void drawPattern(const GfxRenderer& r, const int squares) {
-  const int w = r.getScreenWidth();
-  const int h = r.getScreenHeight();
-  r.clearScreen();
-  r.drawRect(0, 0, w, h, 8, true);
-  const int size = 40;
-  for (int row = 0; row < squares; ++row) {
-    for (int col = 0; col < squares; ++col) {
-      if ((row + col) % 2 == 0) r.fillRect(40 + col * size, 40 + row * size, size, size, true);
-    }
-  }
-}
-}  // namespace
-
-void showBringUpPattern() {
+void showSplash() {
   shownKey = "\x01";
   shownHints = NO_HINTS;
-  // Panel A gets a 4x4 checkerboard, panel B 6x6, so a swapped select shows.
-  drawPattern(renderer, 4);
-  if (panelBPresent) drawPattern(rendererB, 6);
+  renderer.clearScreen();
+  dyad_logo::drawSplashMark(renderer);
+  if (panelBPresent) {
+    rendererB.clearScreen();
+    dyad_logo::drawSplashWordmark(rendererB);
+  }
   const unsigned long start = millis();
   displayBoth(HalDisplay::FULL_REFRESH);
   LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);

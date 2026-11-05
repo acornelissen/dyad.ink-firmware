@@ -104,9 +104,10 @@ void showSleepScreen(const std::string& bookPath);
 // are never unpowered (DSP-03).
 void deepSleep();
 
-// Bring-up aid until the spread presenter (FW-02): a border and checkerboard on
-// both panels, refreshed together, with the timing logged so the overlap shows.
-void showBringUpPattern();
+// dip-7cg.49: the power-on splash, the dyad.ink mark on panel A and the
+// wordmark on panel B, in the first full refresh of both panels. A swapped
+// panel select shows as the wordmark on the left.
+void showSplash();
 
 // dip-7cg.29: the hints for panel B's buttons (SELECT, R-PREV, R-NEXT). The
 // render loop calls beginHints() before each screen renders and syncHints()

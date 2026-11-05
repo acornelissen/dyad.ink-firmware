@@ -2,6 +2,8 @@
 
 #include <array>
 
+#include "LogoWordmark.h"
+
 class GfxRenderer;
 
 // dip-7cg.26, dip-7cg.27: the dyad.ink lockup in 1-bit: the mark (two panels
@@ -58,5 +60,24 @@ int lockupHeight(int markSize);
 // Drawn pixel by pixel, so it follows the renderer's orientation. Returns the
 // row below it.
 int drawLockup(const GfxRenderer& renderer, int centreX, int top, int markSize);
+
+// The mark alone and the wordmark alone, the same way. Each returns the row
+// below its ink.
+int drawMark(const GfxRenderer& renderer, int centreX, int top, int markSize);
+int drawWordmark(const GfxRenderer& renderer, int centreX, int top);
+
+// dip-7cg.49: the boot splash across the spread, the mark on panel A and the
+// wordmark on panel B, each centred on the same row of its page.
+constexpr int SPLASH_MARK = 160;
+constexpr int splashMarkTop(const int pageHeight) {
+  const Mark m = mark(SPLASH_MARK);
+  return (pageHeight - (m.inkBottom - m.inkTop)) / 2;
+}
+constexpr int splashWordmarkTop(const int pageHeight) { return (pageHeight - WORDMARK_HEIGHT) / 2; }
+
+// Draws panel A's half (the mark) or panel B's (the wordmark), centred on the
+// page. Returns the row below the ink.
+int drawSplashMark(const GfxRenderer& renderer);
+int drawSplashWordmark(const GfxRenderer& renderer);
 
 }  // namespace dyad_logo

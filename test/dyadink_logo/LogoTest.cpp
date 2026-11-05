@@ -52,3 +52,15 @@ TEST(Wordmark, IsTheGeneratedSize) {
             static_cast<size_t>(dyad_logo::WORDMARK_ROW_BYTES * dyad_logo::WORDMARK_HEIGHT));
   EXPECT_EQ(dyad_logo::WORDMARK_ROW_BYTES, (dyad_logo::WORDMARK_WIDTH + 7) / 8);
 }
+
+// dip-7cg.49: the splash's halves read as one image across the hinge only if
+// they sit on the same row, the mark's ink and the wordmark centred together.
+TEST(Splash, MarkAndWordmarkShareACentreRow) {
+  const auto m = dyad_logo::mark(dyad_logo::SPLASH_MARK);
+  for (const int pageHeight : {480, 800}) {
+    const int markCentre2 = 2 * dyad_logo::splashMarkTop(pageHeight) + (m.inkBottom - m.inkTop);
+    const int wordCentre2 = 2 * dyad_logo::splashWordmarkTop(pageHeight) + dyad_logo::WORDMARK_HEIGHT;
+    EXPECT_LE(std::abs(markCentre2 - wordCentre2), 2) << pageHeight;
+    EXPECT_LE(std::abs(markCentre2 - pageHeight), 2) << pageHeight;
+  }
+}
