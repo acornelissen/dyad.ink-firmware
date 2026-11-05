@@ -12,8 +12,9 @@ namespace dyadink_hints {
 namespace {
 constexpr int RADIUS = 0;  // dip-7cg.55: Dyadell is square
 constexpr int PADDING = 4;
-// dip-7cg.55: hints in Dyadell's 14 px label face, like the breadcrumb.
-constexpr int HINT_FONT = DYADELL_LABEL_FONT_ID;
+// dip-7cg.55: hints in Archivo 400 at the 14 px label size: the breadcrumb's
+// capitals, lighter (Albert: quieter still).
+constexpr int HINT_FONT = DYADELL_HINT_FONT_ID;
 
 // dip-7cg.55: Display > Button hints hides them all (their areas stay clear).
 bool present(const char* label) { return SETTINGS.buttonHints && label && label[0] != '\0'; }
@@ -23,9 +24,9 @@ bool present(const char* label) { return SETTINGS.buttonHints && label && label[
 bool greyPass(const GfxRenderer& r) { return r.getRenderMode() != GfxRenderer::BW && !r.grayPlanesAreAbsolute(); }
 
 // dip-7cg.55: hints are quiet labels, not boxes: the key's word in Dyadell's
-// tracked capitals beside a 3 px notch on the panel edge at the key. The tab
+// tracked capitals beside a 2 px notch on the panel edge at the key. The tab
 // rectangles stay the areas they own, so nothing else moves.
-constexpr int NOTCH_T = 3;   // thickness, flush with the edge
+constexpr int NOTCH_T = 2;   // thickness, flush with the edge
 constexpr int NOTCH_L = 20;  // length along the edge
 
 // MENU's or SELECT's hint, hanging from the top edge.
@@ -54,7 +55,7 @@ void sideTab(const GfxRenderer& r, const bool right, const int centreY, const ch
   r.fillRect(x, y, SIDE_W, SIDE_H, false);
   r.fillRect(right ? r.getScreenWidth() - NOTCH_T : 0, centreY - NOTCH_L / 2, NOTCH_T, NOTCH_L, true);
   const std::string caps = dyadellCaps(label);
-  const std::string text = r.truncatedText(HINT_FONT, caps.c_str(), SIDE_H - PADDING);
+  const std::string text = r.truncatedText(HINT_FONT, caps.c_str(), SIDE_H);  // "SEARCH", "FORGET" fit
   const int width = r.getTextWidth(HINT_FONT, text.c_str());
   const int lineH = r.getLineHeight(HINT_FONT);
   // The label's column sits just inside the notch.

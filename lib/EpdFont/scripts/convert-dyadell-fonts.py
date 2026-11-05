@@ -28,6 +28,7 @@ ARROWS = ["0x2190,0x2193"]  # ← ↑ → ↓ for "← Back" and "→"
 # name, points, weight, fallback style ("Regular"/"Bold") or None, only-intervals
 FACES = [
     ("archivo_7_label", 7, 600, "Bold", None),
+    ("archivo_7_hint", 7, 400, "Regular", None),  # the key hints: lighter than labels
     ("archivo_8_regular", 8, 400, "Regular", None),
     ("archivo_8_bold", 8, 600, "Bold", None),
     ("archivo_10_regular", 10, 400, "Regular", None),
@@ -67,8 +68,11 @@ def main() -> None:
             for interval in only or []:
                 cmd += ["--only-intervals", interval]
             out = FONTS / f"{name}.h"
-            with out.open("w") as f:
-                subprocess.run(cmd, check=True, stdout=f, cwd=SCRIPTS)
+            text = subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=SCRIPTS).stdout
+            # Stable "Command used" comments: no temporary or home paths, so
+            # regenerating one face leaves the others unchanged.
+            text = text.replace(tmp, "<archivo-instance>").replace(str(SCRIPTS.parent.parent.parent), ".")
+            out.write_text(text)
             print(f"{out.name}: {out.stat().st_size} bytes")
 
 

@@ -3,7 +3,7 @@
  * name: archivo_15_light
  * size: 15
  * mode: 1-bit
- * Command used: /Users/albert/Development/dyadink-firmware/lib/EpdFont/scripts/fontconvert.py archivo_15_light 15 /var/folders/dw/w8y20bvj14d_67swprqkx9840000gn/T/tmpgdmgqnji/Archivo-300.ttf --additional-intervals 0x2190,0x2193 --only-intervals 0x0020,0x007E --only-intervals 0x00A0,0x00FF --only-intervals 0x0100,0x017F --only-intervals 0x2010,0x2026 --only-intervals 0x2039,0x203A
+ * Command used: ./lib/EpdFont/scripts/fontconvert.py archivo_15_light 15 <archivo-instance>/Archivo-300.ttf --additional-intervals 0x2190,0x2193 --only-intervals 0x0020,0x007E --only-intervals 0x00A0,0x00FF --only-intervals 0x0100,0x017F --only-intervals 0x2010,0x2026 --only-intervals 0x2039,0x203A
  */
 #pragma once
 #include "EpdFontData.h"

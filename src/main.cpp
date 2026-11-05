@@ -55,6 +55,7 @@
 #include <builtinFonts/archivo_11_medium.h>
 #include <builtinFonts/archivo_11_regular.h>
 #include <builtinFonts/archivo_15_light.h>
+#include <builtinFonts/archivo_7_hint.h>
 #include <builtinFonts/archivo_7_label.h>
 #include <builtinFonts/archivo_8_bold.h>
 #include <builtinFonts/archivo_8_regular.h>
@@ -147,6 +148,8 @@ EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
 
 EpdFont dyadellLabelFont(&archivo_7_label);
 EpdFontFamily dyadellLabelFamily(7, &dyadellLabelFont);
+EpdFont dyadellHintFont(&archivo_7_hint);
+EpdFontFamily dyadellHintFamily(7, &dyadellHintFont);
 EpdFont dyadellTitleFont(&archivo_15_light);
 EpdFontFamily dyadellTitleFamily(15, &dyadellTitleFont);
 #else
@@ -629,6 +632,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   for (GfxRenderer* r : {&renderer, &rendererB}) {
     r->insertFont(DYADELL_LABEL_FONT_ID, dyadellLabelFamily);
     r->insertFont(DYADELL_TITLE_FONT_ID, dyadellTitleFamily);
+    r->insertFont(DYADELL_HINT_FONT_ID, dyadellHintFamily);
   }
 #endif
 
