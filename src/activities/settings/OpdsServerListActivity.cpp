@@ -82,11 +82,13 @@ void OpdsServerListActivity::rebuildRowItems() {
     fui::ListItem item;
     item.label = servers[i].name.empty() ? servers[i].url.c_str() : servers[i].name.c_str();
     if (!servers[i].name.empty()) item.subtitle = servers[i].url.c_str();
+    if (UITheme::getInstance().getMetrics().listSelectionStyle == 4) item.value = "\u203A";  // opens a screen
     item.actionValue = static_cast<int16_t>(i);
     rowItems_.push_back(item);
   }
   fui::ListItem addServer;
   addServer.label = tr(STR_ADD_SERVER);
+  if (UITheme::getInstance().getMetrics().listSelectionStyle == 4) addServer.value = "\u203A";
   addServer.actionValue = static_cast<int16_t>(serverCount);
   rowItems_.push_back(addServer);
 
@@ -221,9 +223,16 @@ void OpdsServerListActivity::buildScreen(UiScreen& screen) {
   // reassignment onto already-owned strings — no allocation).
   if (!pickerMode) {
     const auto serverCount = static_cast<int>(OPDS_STORE.getServers().size());
-    rowItems_[serverCount + 1].subtitle =
-        SETTINGS.opdsDownloadFolder[0] ? SETTINGS.opdsDownloadFolder : tr(STR_OPDS_SD_ROOT);
-    rowItems_[serverCount + 2].subtitle = I18N.get(opdsFormatLabel(SETTINGS.opdsFilenameFormat));
+    const char* folder = SETTINGS.opdsDownloadFolder[0] ? SETTINGS.opdsDownloadFolder : tr(STR_OPDS_SD_ROOT);
+    const char* format = I18N.get(opdsFormatLabel(SETTINGS.opdsFilenameFormat));
+    // dip-7cg.55.6: Dyadell shows a setting's state as its value, on the margin.
+    if (UITheme::getInstance().getMetrics().listSelectionStyle == 4) {
+      rowItems_[serverCount + 1].value = folder;
+      rowItems_[serverCount + 2].value = format;
+    } else {
+      rowItems_[serverCount + 1].subtitle = folder;
+      rowItems_[serverCount + 2].subtitle = format;
+    }
   }
 
   fui::ListProps props;

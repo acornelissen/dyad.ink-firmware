@@ -11,6 +11,12 @@
 #include "components/UiSliderDialog.h"
 #include "fontIds.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "components/themes/dyadell/DyadellTheme.h"
+#include "dyadink/DualPanel.h"
+#include "dyadink/DyadellFonts.h"
+#endif
+
 namespace fui = freeink::ui;
 
 namespace {
@@ -176,6 +182,39 @@ void EpubReaderPercentSelectionActivity::buildPercentScreen(UiScreen& screen) {
 }
 
 void EpubReaderPercentSelectionActivity::render(RenderLock&&) {
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.55.6: Dyadell gives it a page of its own, like every list, rather
+  // than a card over the reader menu; panel B shows the place as a level.
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  if (metrics.listSelectionStyle == 4) {
+    const int width = renderer.getScreenWidth();
+    renderer.clearScreen();
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, width, metrics.headerHeight}, tr(STR_GO_TO_PERCENT));
+    const int left = DyadellTheme::OUTER;
+    const int barW = width - DyadellTheme::OUTER - DyadellTheme::INNER;
+    char readout[16];
+    snprintf(readout, sizeof(readout), "%d%%", percent);
+    const int top = metrics.topPadding + metrics.headerHeight + 30;
+    renderer.drawText(DYADELL_TITLE_FONT_ID, left, top, readout);
+    const int barY = top + 60;
+    renderer.drawRect(left, barY, barW, 12, 1, true);
+    const int fill = (barW - 4) * std::clamp(percent, 0, 100) / 100;
+    if (fill > 0) renderer.fillRect(left + 2, barY + 2, fill, 8, true);
+    char hint[64];
+    int y = barY + 40;
+    snprintf(hint, sizeof(hint), "%s %d%%", I18N.get(StrId::STR_STEP_HINT_FRONT), kSmallStep);
+    renderer.drawText(UI_10_FONT_ID, left, y, hint);
+    y += 30;
+    snprintf(hint, sizeof(hint), "%s %d%%", I18N.get(StrId::STR_STEP_HINT_SIDE), kLargeStep);
+    renderer.drawText(UI_10_FONT_ID, left, y, hint);
+    dual_panel::showLevelContext(tr(STR_GO_TO_PERCENT), static_cast<uint8_t>(std::clamp(percent, 0, 100)),
+                                 tr(STR_HELP_GO_TO_PERCENT));
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_LESS), tr(STR_MORE));
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    renderer.displayBuffer();
+    return;
+  }
+#endif
   // No clearScreen: the dialog is a popup — it dims the frame it opened over
   // and draws the card on top. Everything renders through the app so the
   // slider, -/+ zones, and Cancel/OK register touch hit rects.

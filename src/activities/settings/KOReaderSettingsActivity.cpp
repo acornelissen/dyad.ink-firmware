@@ -200,7 +200,12 @@ void KOReaderSettingsActivity::buildScreen(UiScreen& screen) {
       rowValues_[i] =
           KOREADER_STORE.getSyncBehavior() == KOReaderSyncBehavior::SMART ? tr(STR_SMART_SYNC) : tr(STR_ASK_EVERY_TIME);
     } else {
+#if FREEINK_DEVICE_DYADINK
+      // dip-7cg.55.6: plain words, no brackets, as every other value.
+      rowValues_[i] = KOREADER_STORE.hasCredentials() ? "" : std::string(tr(STR_SET_CREDENTIALS_FIRST));
+#else
       rowValues_[i] = KOREADER_STORE.hasCredentials() ? "" : std::string("[") + tr(STR_SET_CREDENTIALS_FIRST) + "]";
+#endif
     }
     rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
   }
@@ -216,7 +221,8 @@ void KOReaderSettingsActivity::buildScreen(UiScreen& screen) {
   // Label at the value's font size: both sides of the row read as one unit.
   // maxLines=2 also marks the style caller-owned (see textStyleUnset).
   props.labelText = listLabelText(screen.theme());
-  props.labelText.maxLines = 2;
+  // Dyadell's rows are one line, 44 px; a long label ends in an ellipsis.
+  props.labelText.maxLines = UITheme::getInstance().getMetrics().listLabelBody ? 1 : 2;
   syncListViewport(screen, props);
   screen.list(props);
 }

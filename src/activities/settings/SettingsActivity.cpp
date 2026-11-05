@@ -363,6 +363,11 @@ void SettingsActivity::toggleSelectedSetting() {
       SETTINGS.*(setting.valuePtr) = currentValue + setting.valueRange.step;
     }
   } else if (setting.type == SettingType::ACTION) {
+#if FREEINK_DEVICE_DYADINK
+    // dip-7cg.55.6: the row's help says what the screen it opens is for, so
+    // panel B keeps it there unless that screen draws its own.
+    dual_panel::keepPanelB();
+#endif
     auto resultHandler = [this](const ActivityResult&) { SETTINGS.saveToFile(); };
 
     switch (setting.action) {

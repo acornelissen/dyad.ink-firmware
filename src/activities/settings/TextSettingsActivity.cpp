@@ -105,7 +105,16 @@ void TextSettingsActivity::onEnter() {
   if (registry_) {
     const auto& families = registry_->getFamilies();
     for (int i = 0; i < static_cast<int>(families.size()); i++) {
+#if FREEINK_DEVICE_DYADINK
+      // dip-7cg.55.6: a family's folder name cannot hold spaces; shown with
+      // them ("Atkinson Hyperlegible Next"). Selection goes by index.
+      std::string shown = families[i].name;
+      std::replace(shown.begin(), shown.end(), '-', ' ');
+      std::replace(shown.begin(), shown.end(), '_', ' ');
+      fonts_.push_back({shown, false, static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + i)});
+#else
       fonts_.push_back({families[i].name, false, static_cast<uint8_t>(CrossPointSettings::BUILTIN_FONT_COUNT + i)});
+#endif
     }
   }
 
