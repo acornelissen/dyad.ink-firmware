@@ -2,7 +2,9 @@
 
 #if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
 
+#include <HalFrontlight.h>
 #include <InputManager.h>
+#include <WiFi.h>
 #include <Logging.h>
 #include <esp_attr.h>
 #include <esp_sleep.h>
@@ -13,6 +15,7 @@
 #include <cstring>
 
 #include "DualPanel.h"
+#include "IdleSleep.h"
 #include "activities/ActivityManager.h"
 
 namespace bench {
@@ -105,6 +108,38 @@ bool handle(const String& cmd) {
   }
   if (cmd == "LASTSLEEP") {
     logSerial.printf("LASTSLEEP:%s\nKEY_OK\n", lastSleep);
+    return true;
+  }
+  // dip-7cg.58: the light sleep counters (kept through reboots), RESET to zero
+  // them, USB <s> to allow light sleep on USB power for s seconds (0 ends it).
+  if (cmd == "LIGHTSLEEP" || cmd == "LIGHTSLEEP RESET") {
+    if (cmd == "LIGHTSLEEP RESET") idle_sleep::resetStats();
+    const auto& st = idle_sleep::stats();
+    logSerial.printf(
+        "LIGHTSLEEP:%lu sleeps, %lu ms asleep; wakes: key %lu, lid %lu, timer %lu, other %lu; "
+        "refused: key %lu, busy %lu, usb %lu; usb %s, light %s, wifi %d, held %d\nKEY_OK\n",
+        static_cast<unsigned long>(st.sleeps), static_cast<unsigned long>(st.sleptMs),
+        static_cast<unsigned long>(st.keyWakes), static_cast<unsigned long>(st.lidWakes),
+        static_cast<unsigned long>(st.timerWakes), static_cast<unsigned long>(st.otherWakes),
+        static_cast<unsigned long>(st.keyRefusals), static_cast<unsigned long>(st.busyRefusals),
+        static_cast<unsigned long>(st.usbRefusals),
+        idle_sleep::allowedOnUsb() ? "on" : "off", Frontlight.isOn() ? "on" : "off", static_cast<int>(WiFi.getMode()),
+        activityManager.preventAutoSleep() ? 1 : 0);
+    return true;
+  }
+  if (cmd.startsWith("LIGHTSLEEP USB ")) {
+    const int seconds = cmd.substring(15).toInt();
+    if (seconds < 0 || seconds > 600) {
+      logSerial.printf("KEY_ERR:%d\n", seconds);
+      return true;
+    }
+    idle_sleep::allowOnUsb(static_cast<uint32_t>(seconds));
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
+  if (cmd == "FRONTLIGHT ON" || cmd == "FRONTLIGHT OFF") {
+    Frontlight.setOn(cmd.endsWith("ON"));
+    logSerial.printf("KEY_OK\n");
     return true;
   }
   if (cmd == "HOME") {

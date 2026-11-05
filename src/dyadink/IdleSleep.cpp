@@ -1,0 +1,142 @@
+#include "IdleSleep.h"
+
+#if FREEINK_DEVICE_DYADINK
+
+#include <Arduino.h>
+#include <BatteryMonitor.h>
+#include <BoardConfig.h>
+#include <driver/gpio.h>
+#include <esp_attr.h>
+#include <esp_sleep.h>
+#include <esp_timer.h>
+
+namespace idle_sleep {
+namespace {
+constexpr uint64_t MAX_SLEEP_US = 1000ULL * 1000;
+constexpr uint32_t STATS_MAGIC = 0x4C534C50;  // "LSLP"
+RTC_NOINIT_ATTR uint32_t statsMagic;
+RTC_NOINIT_ATTR Stats counters;
+uint32_t usbUntilMs = 0;  // bench: light sleep allowed on USB until then
+bool usbAllowed = false;
+
+constexpr int KEY_COUNT = 6;
+
+void keyPins(int8_t (&keys)[KEY_COUNT]) {
+  const auto& in = BoardConfig::ACTIVE.input;
+  const int8_t pins[KEY_COUNT] = {in.back, in.confirm, in.left, in.right, in.up, in.down};
+  for (int i = 0; i < KEY_COUNT; ++i) keys[i] = pins[i];
+}
+
+bool anyKeyDown(const int8_t (&keys)[KEY_COUNT]) {
+  for (const int8_t pin : keys) {
+    if (pin >= 0 && gpio_get_level(static_cast<gpio_num_t>(pin)) == 0) return true;  // active low
+  }
+  return false;
+}
+
+// SSD1677 BUSY is high while a refresh runs.
+bool panelBusy() {
+  for (const int8_t pin : {BoardConfig::ACTIVE.display.busy, BoardConfig::ACTIVE.displayB.busy}) {
+    if (pin >= 0 && gpio_get_level(static_cast<gpio_num_t>(pin)) == 1) return true;
+  }
+  return false;
+}
+
+void arm(const int8_t pin, const gpio_int_type_t level) {
+  if (pin >= 0) gpio_wakeup_enable(static_cast<gpio_num_t>(pin), level);
+}
+
+void disarm(const int8_t pin) {
+  if (pin < 0) return;
+  gpio_wakeup_disable(static_cast<gpio_num_t>(pin));
+  // gpio_wakeup_disable keeps the level type; with the GPIO ISR service up (the
+  // panels' BUSY) a later pinMode() could enable it and storm, as on the Picco.
+  gpio_set_intr_type(static_cast<gpio_num_t>(pin), GPIO_INTR_DISABLE);
+}
+}  // namespace
+
+bool sleep() {
+  int8_t keys[KEY_COUNT];
+  keyPins(keys);
+  // A press in progress must reach the poll twice; a refresh must finish so its
+  // completion is seen on time.
+  if (statsMagic != STATS_MAGIC) resetStats();
+  // USB-Serial-JTAG stops in light sleep and the host loses the port. Only a
+  // charger that answers and reports no VIN counts as battery: a failed read
+  // must not, as HalGPIO's charging fallback reads "no USB" once charged.
+  static const BatteryMonitor battery;
+  bool known = false;
+  const bool vin = battery.isExternalPowerPresent(&known);
+  if ((vin || !known) && !allowedOnUsb()) {
+    counters.usbRefusals++;
+    return false;
+  }
+  if (anyKeyDown(keys)) {
+    counters.keyRefusals++;
+    return false;
+  }
+  if (panelBusy()) {
+    counters.busyRefusals++;
+    return false;
+  }
+
+  const int8_t lid = BoardConfig::ACTIVE.input.lidSensor;
+  const int lidBefore = lid >= 0 ? gpio_get_level(static_cast<gpio_num_t>(lid)) : -1;
+
+  for (const int8_t pin : keys) arm(pin, GPIO_INTR_LOW_LEVEL);
+  // The lid wakes on the level it is not at: closing sleeps the board (FW-08).
+  if (lid >= 0) arm(lid, lidBefore ? GPIO_INTR_LOW_LEVEL : GPIO_INTR_HIGH_LEVEL);
+  // RTC_INT keeps the low-level wake the cover clock gave it for its ULP, so
+  // its minute pulse wakes this sleep too; it is left as it is.
+  esp_sleep_enable_gpio_wakeup();
+  esp_sleep_enable_timer_wakeup(MAX_SLEEP_US);
+
+  const int64_t start = esp_timer_get_time();
+  const esp_err_t slept = esp_light_sleep_start();
+  const int64_t elapsed = esp_timer_get_time() - start;
+  const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+
+  for (const int8_t pin : keys) disarm(pin);
+  disarm(lid);
+  // Only the two sources this armed: deep sleep arms its own at the time.
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+
+  if (slept != ESP_OK) return false;
+  counters.sleeps++;
+  counters.sleptMs += static_cast<uint32_t>(elapsed / 1000);
+  if (cause == ESP_SLEEP_WAKEUP_TIMER) {
+    counters.timerWakes++;
+  } else if (anyKeyDown(keys)) {
+    counters.keyWakes++;
+  } else if (lid >= 0 && gpio_get_level(static_cast<gpio_num_t>(lid)) != lidBefore) {
+    counters.lidWakes++;
+  } else {
+    counters.otherWakes++;
+  }
+  return true;
+}
+
+const Stats& stats() {
+  if (statsMagic != STATS_MAGIC) resetStats();
+  return counters;
+}
+
+void resetStats() {
+  counters = {};
+  statsMagic = STATS_MAGIC;
+}
+
+void allowOnUsb(const uint32_t seconds) {
+  usbAllowed = seconds > 0;
+  usbUntilMs = millis() + seconds * 1000;
+}
+
+bool allowedOnUsb() {
+  if (usbAllowed && static_cast<int32_t>(millis() - usbUntilMs) >= 0) usbAllowed = false;
+  return usbAllowed;
+}
+
+}  // namespace idle_sleep
+
+#endif

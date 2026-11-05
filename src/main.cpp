@@ -66,6 +66,7 @@
 #include "dyadink/DyadellFonts.h"
 #endif
 #include "dyadink/FrontlightWarmth.h"
+#include "dyadink/IdleSleep.h"
 #include "dyadink/PowerOff.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -1323,6 +1324,22 @@ void loop() {
     if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
+#if FREEINK_DEVICE_DYADINK
+      // dip-7cg.58: light sleep, the screens untouched. Not with a radio up
+      // (idle_sleep checks USB power itself). The frontlight stays lit
+      // only where its PWM runs from RC_FAST (FREEINK_FRONTLIGHT_LS); APB stops
+      // in light sleep. The render lock is held through it so no render starts
+      // mid-sleep.
+#ifdef FREEINK_FRONTLIGHT_LS
+      constexpr bool lightBlocks = false;
+#else
+      const bool lightBlocks = Frontlight.isOn();
+#endif
+      if (WiFi.getMode() == WIFI_MODE_NULL && !lightBlocks && !activityManager.preventAutoSleep()) {
+        RenderLock lock(RenderLock::Mode::Try);
+        if (lock.ownsLock() && idle_sleep::sleep()) return;
+      }
+#endif
       // Sleep in short slices and wake the poll as soon as a button contact closes.
       // InputManager commits a press only when two consecutive polls agree, so a
       // press shorter than one 50 ms sleep could land in a single sample and be lost.
