@@ -2,8 +2,6 @@
 
 #include <string>
 
-#include "CrossPointSettings.h"
-
 // dip-7cg.55.4: where the last book was left, for Dyadell's Open book home:
 // its chapter, page in the chapter, minutes left in it, and the last sentence
 // before the place. One record, the last book closed, saved as the reader
@@ -22,8 +20,5 @@ struct Place {
 void save(const Place& place);
 // The record for `path`, or false when the last book closed was another.
 bool load(const std::string& path, Place& out);
-
-// The Open book home shows today's reading, so the log is kept for it too.
-inline bool readingLogKept() { return SETTINGS.coverShowGoal || SETTINGS.uiTheme == CrossPointSettings::DYADELL; }
 
 }  // namespace home_place

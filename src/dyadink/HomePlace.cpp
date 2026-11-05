@@ -25,12 +25,20 @@ void save(const Place& place) {
                            '\n' + std::to_string(place.pages) + '\n' + std::to_string(place.minutesLeft) + '\n' +
                            oneLine(place.line) + '\n';
   const std::string part = std::string(PATH) + ".part";
-  HalFile out;
-  if (!Storage.openFileForWrite("HOME", part.c_str(), out)) return;
-  const bool ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
-  out.close();
+  bool ok = false;
+  {
+    HalFile out;
+    if (!Storage.openFileForWrite("HOME", part.c_str(), out)) return;
+    ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
+    ok = out.close() && ok;
+  }
+  // dip-7cg.57: the good record goes only once the new one is whole.
+  if (!ok) {
+    Storage.remove(part.c_str());
+    return;
+  }
   Storage.remove(PATH);
-  if (!ok || !Storage.rename(part.c_str(), PATH)) Storage.remove(part.c_str());
+  if (!Storage.rename(part.c_str(), PATH)) Storage.remove(part.c_str());
 }
 
 bool load(const std::string& path, Place& out) {

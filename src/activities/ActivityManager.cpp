@@ -35,6 +35,7 @@
 #include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
+#include "util/TaskWatchdog.h"
 #if FREEINK_DEVICE_DYADINK
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/QuickPanelActivity.h"
@@ -83,8 +84,19 @@ void ActivityManager::renderTaskTrampoline(void* param) {
 }
 
 void ActivityManager::renderTaskLoop() {
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.57: watched, so a hang in a render reboots with a crash report
+  // instead of leaving the board silent. It wakes to feed the watchdog while
+  // idle.
+  esp_task_wdt_add(nullptr);
+#endif
   while (true) {
+#if FREEINK_DEVICE_DYADINK
+    while (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(30000)) == 0) resetTaskWatchdogIfSubscribed();
+    resetTaskWatchdogIfSubscribed();
+#else
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+#endif
     // Acquire the lock before reading currentActivity to avoid a TOCTOU race
     // where the main task deletes the activity between the null-check and render().
     RenderLock lock;
