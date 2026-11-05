@@ -63,7 +63,7 @@ void relayout(PreviewLayout& layout, const GfxRenderer& renderer, int fontId, in
 }  // namespace
 
 void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
-                   const char* caption) {
+                   const char* caption, const int paragraphs) {
   const int top = bounds.y;
   const int height = bounds.height;
   const int left = bounds.x + previewPadding;
@@ -116,10 +116,11 @@ void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previ
     layout.key = key;
   }
 
-  // Draw the sample twice so the paragraph gap is visible
+  // Draw the sample at least twice so the paragraph gap is visible; a full
+  // page (dyad.ink's panel B) asks for as many as fit.
   int y = top + previewPadding;
   const int textBottomLimit = top + height - labelReserved;
-  for (int paragraph = 0; paragraph < 2; paragraph++) {
+  for (int paragraph = 0; paragraph < paragraphs; paragraph++) {
     for (const auto& line : layout.lines) {
       if (y + lineH > textBottomLimit) return;
       line->render(renderer, fontId, textLeft, y);

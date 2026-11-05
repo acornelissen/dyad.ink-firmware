@@ -40,6 +40,6 @@ struct PreviewLayout {
 // Draws the sample-text pane via the reader engine, reusing layout across redraws.
 // The caption is borrowed for this draw; only the sample layout is cached.
 void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
-                   const char* caption);
+                   const char* caption, int paragraphs = 2);
 
 }  // namespace textsettings

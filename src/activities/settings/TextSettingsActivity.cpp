@@ -20,6 +20,11 @@
 #include "components/UIThemeTokens.h"
 #include "fontIds.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/ButtonHints.h"
+#include "dyadink/DualPanel.h"
+#endif
+
 namespace fui = freeink::ui;
 
 namespace {
@@ -79,6 +84,12 @@ void TextSettingsActivity::onEnter() {
   afterHeader = safeArea.y + metrics_.topPadding + metrics_.headerHeight + metrics_.verticalSpacing;
   const int usableHeight = safeBottom - afterHeader - metrics_.verticalSpacing;
   previewHeight = usableHeight * metrics_.previewHeightPercent / 100;
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.52: the preview is a full page on panel B, so panel A keeps the
+  // whole height for the settings.
+  if (dual_panel::present()) previewHeight = 0;
+  previewHash_ = 0;
+#endif
 
   fonts_.clear();
   fonts_.reserve(CrossPointSettings::BUILTIN_FONT_COUNT + (registry_ ? registry_->getFamilyCount() : 0));
@@ -273,7 +284,13 @@ const char* TextSettingsActivity::confirmLabelText() const {
 }
 
 void TextSettingsActivity::drawChrome() {
+#if !FREEINK_DEVICE_DYADINK
   GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS));
+#else
+  if (!dual_panel::present()) {
+    GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS));
+  }
+#endif
 
   const char* familyName = (currentFamilyIndex_ >= 0 && currentFamilyIndex_ < static_cast<int>(fonts_.size()))
                                ? fonts_[currentFamilyIndex_].name.c_str()
@@ -284,6 +301,29 @@ void TextSettingsActivity::drawChrome() {
   char labelBuf[128];
   snprintf(labelBuf, sizeof(labelBuf), "%s \"%s, %s\"", tr(STR_PREVIEW), familyName, sizeName);
   const Rect safeArea = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+#if FREEINK_DEVICE_DYADINK
+  if (dual_panel::present()) {
+    // Panel B has no reader fonts, so the page is laid out in panel A's
+    // framebuffer, copied across, and panel A is drawn afresh. Clear of the
+    // hint tabs on B's top and right edges. Copied only when it changed; the
+    // hint sync after this render refreshes panel B.
+    renderer.clearScreen();
+    const int top = safeArea.y + dyadink_hints::TAB_H + metrics_.verticalSpacing;
+    const Rect page{safeArea.x, top, safeArea.width - dyadink_hints::SIDE_W, safeArea.y + safeArea.height - top};
+    textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding, metrics_.verticalSpacing, page,
+                                labelBuf, /*paragraphs=*/64);
+    const uint32_t hash = dual_panel::imageHash(dual_panel::PANEL_A);
+    if (hash != previewHash_) {
+      dual_panel::copyFromPanelA();
+      previewHash_ = hash;
+    } else {
+      dual_panel::keepPanelB();
+    }
+    renderer.clearScreen();
+    GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS));
+    return;
+  }
+#endif
   const Rect previewBounds{safeArea.x, afterHeader, safeArea.width, previewHeight};
   const auto [savedX, savedY, savedWidth, savedHeight] = renderer.getClipRect();
   const int clipLeft = std::max(previewBounds.x, savedX);
