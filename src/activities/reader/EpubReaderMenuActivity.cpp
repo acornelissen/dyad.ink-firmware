@@ -33,8 +33,48 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       totalPages(totalPages),
       bookProgressPercent(bookProgressPercent) {
   buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings);
+#if FREEINK_DEVICE_DYADINK
+  arrangeForDyadink();
+#endif
   buildMenuRowItems();
 }
+
+#if FREEINK_DEVICE_DYADINK
+void EpubReaderMenuActivity::arrangeForDyadink() {
+  // Go home third, not first: the menu opens on the first row, and a stray
+  // SELECT should not leave the book.
+  static constexpr MenuAction ORDER[] = {
+      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,        MenuAction::BOOKMARKS,
+      MenuAction::FOOTNOTES,      MenuAction::SAVE_CLIPPING,   MenuAction::VIEW_CLIPPINGS, MenuAction::COMPANION,
+      MenuAction::TEXT_SETTINGS,  MenuAction::NIGHT_MODE,      MenuAction::FRONTLIGHT,     MenuAction::ROTATE_SCREEN,
+      MenuAction::AUTO_PAGE_TURN, MenuAction::GO_TO_PERCENT,   MenuAction::DICTIONARY,     MenuAction::BLUETOOTH,
+      MenuAction::SYNC,
+  };
+  static constexpr MenuAction RARE[] = {MenuAction::SCREENSHOT, MenuAction::DISPLAY_QR, MenuAction::DELETE_CACHE};
+  std::vector<MenuItem> arranged;
+  arranged.reserve(MAX_MENU_ITEMS);
+  moreItems.clear();
+  for (const MenuAction action : ORDER) {
+    for (const auto& item : menuItems) {
+      if (item.action == action) arranged.push_back(item);
+    }
+  }
+  for (const MenuAction action : RARE) {
+    for (const auto& item : menuItems) {
+      if (item.action == action) moreItems.push_back(item);
+    }
+  }
+  // Anything neither list names stays, after the rest.
+  for (const auto& item : menuItems) {
+    const bool placed =
+        std::any_of(arranged.begin(), arranged.end(), [&](const MenuItem& m) { return m.action == item.action; }) ||
+        std::any_of(moreItems.begin(), moreItems.end(), [&](const MenuItem& m) { return m.action == item.action; });
+    if (!placed) arranged.push_back(item);
+  }
+  if (!moreItems.empty()) arranged.push_back({MenuAction::MORE, StrId::STR_MORE_ACTIONS});
+  menuItems = std::move(arranged);
+}
+#endif
 
 void EpubReaderMenuActivity::onEnter() {
   RenderLock lock;
@@ -173,6 +213,20 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     return;
   }
 
+#if FREEINK_DEVICE_DYADINK
+  if (selectedAction == MenuAction::MORE) {
+    moreLabels.clear();
+    for (const auto& item : moreItems) moreLabels.push_back(I18N.get(item.labelId));
+    optionPopup.show(tr(STR_MORE_ACTIONS), moreLabels.data(), static_cast<int>(moreLabels.size()), -1, [this](int idx) {
+      if (idx < 0 || idx >= static_cast<int>(moreItems.size())) return;
+      setResult(MenuResult{static_cast<int>(moreItems[idx].action), pendingOrientation, selectedPageTurnOption});
+      finish();
+    });
+    requestUpdate();
+    return;
+  }
+#endif
+
   if (selectedAction == MenuAction::NIGHT_MODE) {
     SETTINGS.screenInverted = SETTINGS.screenInverted == 0 ? 1 : 0;
     SETTINGS.saveToFile();
@@ -253,6 +307,15 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
     } else if (action == MenuAction::FRONTLIGHT) {
       GUI.setCheckboxRow(menuRowItems[i], Frontlight.isOn());
     }
+#if FREEINK_DEVICE_DYADINK
+    // dip-7cg.52: a row that opens another screen says so.
+    else if (action == MenuAction::SELECT_CHAPTER || action == MenuAction::BOOKMARKS ||
+             action == MenuAction::FOOTNOTES || action == MenuAction::VIEW_CLIPPINGS ||
+             action == MenuAction::TEXT_SETTINGS || action == MenuAction::GO_TO_PERCENT ||
+             action == MenuAction::DICTIONARY || action == MenuAction::COMPANION || action == MenuAction::MORE) {
+      menuRowItems[i].value = "\u203A";
+    }
+#endif
   }
 
   fui::ListProps props;

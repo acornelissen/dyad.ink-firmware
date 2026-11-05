@@ -31,7 +31,8 @@ class EpubReaderMenuActivity final : public UiListActivity {
     SYNC,
     DELETE_CACHE,
     DICTIONARY,
-    COMPANION  // dip-q1f.5, dyad.ink spreads
+    COMPANION,  // dip-q1f.5, dyad.ink spreads
+    MORE        // dip-7cg.52: dyad.ink, the rarely used actions in one list
   };
 
   struct MenuItem {
@@ -41,6 +42,12 @@ class EpubReaderMenuActivity final : public UiListActivity {
 
   static void toggleBluetooth();
   static void buildMenuItems(std::vector<MenuItem>& items, bool hasFootnotes, bool hasBookmarks, bool hasClippings);
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.52: the reader's most used actions first, the rare ones under More.
+  void arrangeForDyadink();
+  std::vector<MenuItem> moreItems;
+  std::vector<const char*> moreLabels;
+#endif
 
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title,
                                   const int currentPage, const int totalPages, const int bookProgressPercent,
