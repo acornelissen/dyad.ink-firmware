@@ -123,6 +123,7 @@ def parse_yaml_file(filepath: str) -> Dict[str, str]:
 def load_translations(
     translations_dir: str,
     verbose: bool = False,
+    english_overrides: Optional[str] = None,
 ) -> Tuple[List[str], List[str], List[str], List[str], Dict[str, List[str]], List[Set[str]]]:
     """
     Read every YAML file in *translations_dir* and return:
@@ -215,6 +216,16 @@ def load_translations(
     # String keys come from English (order matters)
     english_data = parsed[english_file]
     string_keys = [k for k in english_data if not k.startswith("_")]
+
+    # A board's English overrides (custom_i18n_english_overrides): same keys,
+    # different English text, e.g. dyad.ink's sentence-case labels.
+    if english_overrides:
+        for key, value in parse_yaml_file(english_overrides).items():
+            if key.startswith("_"):
+                continue
+            if key not in english_data:
+                raise ValueError(f"{english_overrides}: '{key}' is not in {english_file}")
+            english_data[key] = value
 
     # Validate all keys are valid C++ identifiers
     for key in string_keys:
@@ -878,6 +889,7 @@ def main(
     strip_unused: bool = False,
     verbose: bool = False,
     builtin_langs: Optional[str] = None,
+    english_overrides: Optional[str] = None,
 ) -> None:
     # Default paths (relative to project root)
     default_translations_dir = "lib/I18n/translations"
@@ -911,7 +923,7 @@ def main(
 
     try:
         languages, language_names, language_bcp47, string_keys, translations, inherited_sets = (
-            load_translations(translations_dir, verbose)
+            load_translations(translations_dir, verbose, english_overrides or None)
         )
         builtin = parse_builtin_langs(builtin_langs, languages)
 
@@ -1074,4 +1086,5 @@ else:
         main(
             strip_unused=True,
             builtin_langs=env.GetProjectOption("custom_i18n_builtin_langs", "all"),
+            english_overrides=env.GetProjectOption("custom_i18n_english_overrides", ""),
         )

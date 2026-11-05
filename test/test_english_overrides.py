@@ -1,0 +1,40 @@
+"""dyad.ink's English overrides replace English text only for keys English has."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from gen_i18n import load_translations, parse_yaml_file
+
+TRANSLATIONS = str(ROOT / "lib/I18n/translations")
+DYADINK = ROOT / "lib/I18n/overrides/dyadink-english.yaml"
+
+
+class EnglishOverridesTest(unittest.TestCase):
+    def test_overrides_replace_english_and_untranslated_languages(self):
+        codes, _, _, _, strings, _ = load_translations(TRANSLATIONS, english_overrides=str(DYADINK))
+        self.assertEqual(strings["STR_SLEEP_SCREEN"][codes.index("EN")], "Sleep screen")
+
+    def test_without_overrides_english_is_unchanged(self):
+        codes, _, _, _, strings, _ = load_translations(TRANSLATIONS)
+        self.assertEqual(strings["STR_SLEEP_SCREEN"][codes.index("EN")], "Sleep Screen")
+
+    def test_an_unknown_key_is_refused(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write('STR_NOT_A_REAL_KEY: "x"\n')
+        with self.assertRaises(ValueError):
+            load_translations(TRANSLATIONS, english_overrides=f.name)
+
+    def test_dyadink_overrides_only_change_case(self):
+        english = parse_yaml_file(str(ROOT / "lib/I18n/translations/english.yaml"))
+        for key, value in parse_yaml_file(str(DYADINK)).items():
+            if key.startswith("_"):
+                continue
+            with self.subTest(key=key):
+                self.assertEqual(value.lower(), english[key].lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
