@@ -154,6 +154,24 @@ void HalPowerManager::setPowerSaving(bool enabled) {
   xSemaphoreGive(modeMutex);
 }
 
+void HalPowerManager::busyWaitBegin() {
+  if (normalFreq <= 0 || !modeMutex) return;
+  xSemaphoreTake(modeMutex, portMAX_DELAY);
+  if (busyWaits++ == 0 && !isLowPower && setCpuFrequencyMhz(LOW_POWER_FREQ)) busyLowered = true;
+  xSemaphoreGive(modeMutex);
+}
+
+void HalPowerManager::busyWaitEnd() {
+  if (normalFreq <= 0 || !modeMutex) return;
+  xSemaphoreTake(modeMutex, portMAX_DELAY);
+  if (busyWaits > 0 && --busyWaits == 0 && busyLowered) {
+    // Idle power saving may have begun meanwhile: then the clock stays low.
+    if (!isLowPower) setCpuFrequencyMhz(normalFreq);
+    busyLowered = false;
+  }
+  xSemaphoreGive(modeMutex);
+}
+
 void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton) const {
   if (beforeDeepSleep) beforeDeepSleep();
 #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO

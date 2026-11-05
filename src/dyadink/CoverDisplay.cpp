@@ -471,6 +471,9 @@ void chargerWakeMaintenance(const bool timer) {
 void timerWakeMaintenance() {
   // Count in the ULP's minute ticks; no RTC read needed to decide.
   if (cover_clock::ulpStarted() && cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
+  // dip-7cg.57: the hourly rewrite is SD and SPI bound; 80 MHz does it at a
+  // fraction of 240's current. The wake ends in deep sleep, so no restore.
+  setCpuFrequencyMhz(80);
   halClock.begin();
   if (!Storage.begin()) return;
   // This runs before setup() loads them: the layout and band items come from

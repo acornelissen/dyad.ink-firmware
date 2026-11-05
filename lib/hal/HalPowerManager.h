@@ -16,6 +16,9 @@ extern HalPowerManager powerManager;  // Singleton
 class HalPowerManager {
   int normalFreq = 0;  // MHz
   bool isLowPower = false;
+  // dip-7cg.57: panel refresh waits run at LOW_POWER_FREQ (see busyWaitBegin).
+  int busyWaits = 0;
+  bool busyLowered = false;
 
   mutable int _batteryCachedPercent = 0;         // Last read battery percentage (0-100)
   mutable unsigned long _batteryLastPollMs = 0;  // Timestamp of last battery read in milliseconds
@@ -39,6 +42,12 @@ class HalPowerManager {
 
   // Control CPU frequency for power saving
   void setPowerSaving(bool enabled);
+
+  // dip-7cg.57: a panel's BUSY wait (0.3-3.5 s per refresh) needs no CPU, so
+  // the clock drops to LOW_POWER_FREQ for it, even under a Lock, and comes back
+  // when the last overlapping wait ends. For the display's busy-wait hooks.
+  void busyWaitBegin();
+  void busyWaitEnd();
 
   // Setup wake up GPIO and enter deep sleep
   // Should be called inside main loop() to handle the currentLockMode

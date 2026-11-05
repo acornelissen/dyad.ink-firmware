@@ -510,6 +510,12 @@ static bool holdSleepWhileUsbPowered() {
 void enterDeepSleep(bool fromTimeout = false) {
   bench::noteSleepIfUnset("enterDeepSleep");
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.57 (FLT-05): the light goes off as sleep begins, not after the
+  // plugin delivery and both sleep screens' refreshes; SETTINGS keeps the
+  // reader's choice for restore-on-wake.
+  if (Frontlight.present()) Frontlight.setOn(false);
+#endif
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
   // Sleep may end in a power-off (battery death, latch); persist the clock
@@ -598,6 +604,9 @@ void setupDisplayAndFonts(bool seamless = false) {
   display.begin(seamless);
   renderer.begin();
 #if FREEINK_DEVICE_DYADINK
+  // dip-7cg.57: both panels' refresh waits at a low clock.
+  display.setBusyWaitHooks([] { powerManager.busyWaitBegin(); }, [] { powerManager.busyWaitEnd(); });
+  displayB.setBusyWaitHooks([] { powerManager.busyWaitBegin(); }, [] { powerManager.busyWaitEnd(); });
   dual_panel::begin(seamless);
   coverDisplay.begin(halClock.oneHzClockOut());
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
