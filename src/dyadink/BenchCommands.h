@@ -6,10 +6,13 @@
 // both panels, for UI audits and checking a change on the glass. Compiled
 // only with DYADINK_BENCH; a release build leaves it out (dip-7cg.45).
 //
+//   CMD:TAP <key> [ms]  press for ms (80) from the first poll that sees it
 //   CMD:PRESS <key>     hold a key until released
 //   CMD:RELEASE <key>   let it go; CMD:RELEASE ALL lets every key go
 //   CMD:SCREENSHOT_B    panel B's framebuffer, framed like CMD:SCREENSHOT
-//   CMD:RESTART         software restart, so a walk starts from Home
+//   CMD:RESTART         software restart (resumes the last book, if one was open)
+//   CMD:HOME            go to Home, so a walk starts from a known screen
+//   CMD:SETTINGS <n>    open settings section n (SettingsSection order)
 //
 // Keys are InputManager's: BACK, CONFIRM, LEFT, RIGHT, UP, DOWN. A held key
 // goes through the same debounce, hold and chord logic as a real one.
