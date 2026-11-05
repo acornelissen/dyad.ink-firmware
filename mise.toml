@@ -29,3 +29,7 @@ description = "Regenerate src/dyadink/LogoWordmark.h, the dyad.ink wordmark"
 [tasks."fonts:dyadell"]
 run = "uv run --no-project --with-requirements lib/EpdFont/scripts/requirements.txt python lib/EpdFont/scripts/convert-dyadell-fonts.py"
 description = "Regenerate Dyadell's Archivo UI faces in lib/EpdFont/builtinFonts (dip-7cg.55)"
+
+[tasks.bench]
+run = "uv run --no-project --with pyserial --with pillow python scripts/bench_drive.py"
+description = "Drive a bench build over USB serial: tap/hold/chord/home/settings/shot/spread (dip-7cg.51)"
