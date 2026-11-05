@@ -1,5 +1,9 @@
 #include "HomeActivity.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/Breadcrumbs.h"
+#endif
+
 #include <Bitmap.h>
 #include <Epub.h>
 #include <FsHelpers.h>
@@ -465,6 +469,9 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
+#if FREEINK_DEVICE_DYADINK
+  breadcrumbs::noteTitle(tr(STR_HOME_SHORTCUT));  // dip-7cg.55: Home has no header title
+#endif
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();

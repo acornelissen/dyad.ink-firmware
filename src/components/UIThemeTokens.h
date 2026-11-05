@@ -30,6 +30,10 @@ inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarg
   tokens.listSelectionStyle = static_cast<fui::SelectionStyle>(metrics.listSelectionStyle);
   tokens.listScrollWidth = static_cast<int16_t>(metrics.listScrollWidth);
   tokens.listScrollSide = static_cast<uint8_t>(metrics.listScrollSide);
+  tokens.listHeaderLabel = metrics.listHeaderLabel;
+  tokens.listHeaderRuleDotted = metrics.listHeaderLabel;
+  tokens.listHeaderCaps = metrics.listHeaderLabel;
+  tokens.listValueFlush = metrics.listHeaderLabel;  // Dyadell: values on the 452 px margin
   // No extra scroll-track inset: the bezel is already compensated once at the
   // frame level (GfxRendererTarget::deviceContext() feeds the board's
   // viewable insets into the fui safe area, and every list band derives from

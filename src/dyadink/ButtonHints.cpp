@@ -8,7 +8,7 @@
 namespace dyadink_hints {
 
 namespace {
-constexpr int RADIUS = 6;
+constexpr int RADIUS = 0;  // dip-7cg.55: Dyadell is square
 constexpr int PADDING = 4;
 // dip-7cg.52: hints in UI 10 rather than the small face; they are the most
 // read text on panel B.

@@ -569,6 +569,7 @@ STR_HELP_QUICK_LEVEL: "Less and More change it by 1%. Hold either to keep going.
 STR_HELP_FILE_TRANSFER: "Send books to the reader from a computer over Wi-Fi."
 STR_HELP_SLEEP_NOW: "Put the reader to sleep now."
 STR_MORE_ACTIONS: "More"
+STR_CURRENT: "Current"
 STR_HELP_RESTORE_LIGHT_ON_WAKE: "Turn the front light back on after sleep if it was on before."
 STR_HELP_NIGHT_MODE: "Light text on a dark page."
 STR_XTC_STATUS_BAR: "XTC Status Bar"

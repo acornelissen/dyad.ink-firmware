@@ -46,7 +46,7 @@ void DyadellTheme::drawHeader(const GfxRenderer& renderer, const Rect rect, cons
   HeaderBackTapTarget::clear();  // no touch on dyad.ink
   const bool name = titleIsName;
   titleIsName = false;
-  breadcrumbs::noteTitle(title);
+  if (title) breadcrumbs::noteTitle(title);  // Home draws an untitled band; keep its own title
 
   const int left = OUTER;
   const int right = renderer.getScreenWidth() - INNER;

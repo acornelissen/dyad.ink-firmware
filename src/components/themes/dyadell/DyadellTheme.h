@@ -15,6 +15,17 @@ constexpr ThemeMetrics values = [] {
   v.headerHeight = 83;
   v.listLabelBody = true;
   v.listRowHeight = 44;
+  // dip-7cg.55: focus is a 4 px bar beside a 500-weight label, no fill;
+  // corners are square; rows sit 28 px in, labels at the 48 px margin.
+  v.listSelectionStyle = 4;  // fui::SelectionStyle::Bar
+  v.listRowRadius = 0;
+  v.listInset = 28;
+  v.listSidePadding = 20;
+  v.listHeaderLabel = true;
+  v.popupCornerRadius = 0;
+  v.controlRadius = 0;
+  v.sheetRadius = 0;
+  v.capsuleRadius = 0;
   return v;
 }();
 }  // namespace DyadellMetrics

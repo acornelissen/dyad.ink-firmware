@@ -27,6 +27,14 @@
 
 namespace fui = freeink::ui;
 
+// dip-7cg.55: Dyadell marks the current choice "Current", not "Selected",
+// which reads like the SELECT key.
+#if FREEINK_DEVICE_DYADINK
+#define SELECTED_LABEL STR_CURRENT
+#else
+#define SELECTED_LABEL STR_SELECTED
+#endif
+
 namespace {
 // Tab labels for Font | Size | Layout | Style.
 constexpr StrId TAB_NAME_IDS[] = {StrId::STR_FONT, StrId::STR_SIZE, StrId::STR_LAYOUT, StrId::STR_STYLE};
@@ -234,10 +242,10 @@ void TextSettingsActivity::buildScreen(UiScreen& screen) {
   for (int i = 0; i < count; i++) {
     switch (tab_) {
       case Tab::Family:
-        rowValues_[i] = (i == currentFamilyIndex_) ? tr(STR_SELECTED) : "";
+        rowValues_[i] = (i == currentFamilyIndex_) ? tr(SELECTED_LABEL) : "";
         break;
       case Tab::Size:
-        rowValues_[i] = (i == currentSizeIndex_) ? tr(STR_SELECTED) : "";
+        rowValues_[i] = (i == currentSizeIndex_) ? tr(SELECTED_LABEL) : "";
         break;
       case Tab::Layout:
         rowValues_[i] = layoutValueText(i);

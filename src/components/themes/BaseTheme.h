@@ -64,6 +64,9 @@ struct ThemeMetrics {
   bool headerBatteryInline = false;
   // dip-7cg.52 (Dyadell): list row labels in body text on button boards too.
   bool listLabelBody = false;
+  // dip-7cg.55 (Dyadell): group headings in the label face, in capitals,
+  // over a dotted hairline.
+  bool listHeaderLabel = false;
   // Header clock opt-out for themes whose title layout can't spare the left
   // reserve (RoundedRaff); the user setting still governs the themes that can.
   bool headerShowsClock = true;

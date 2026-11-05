@@ -79,6 +79,7 @@
 
 #if FREEINK_DEVICE_DYADINK
 void toggleFrontlight();  // main.cpp
+#include "dyadink/Breadcrumbs.h"
 #endif
 
 namespace {
@@ -376,6 +377,7 @@ void EpubReaderActivity::openReaderMenu() {
     // FW-03: the book on panel B while the menu is on A; closing the menu
     // redraws the spread.
     const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+    breadcrumbs::noteTitle(epub->getTitle().c_str());  // dip-7cg.55: the menu's breadcrumb
     dual_panel::showReadingContext(epub->getTitle(), epub->getAuthor(),
                                    tocIndex >= 0 ? epub->getTocItem(tocIndex).title : std::string(),
                                    bookProgressPercent);

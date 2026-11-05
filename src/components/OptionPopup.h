@@ -292,10 +292,13 @@ class OptionPopup {
     const int fit = std::max(1, (renderer.getScreenHeight() - top) / rowH);
     const int first = selectedIndex >= fit ? selectedIndex - fit + 1 : 0;
     const int textDy = (rowH - renderer.getLineHeight(font)) / 2;
-    const char* current = tr(STR_SELECTED);
+    const char* current = tr(STR_CURRENT);
     for (int i = first; i < count && i < first + fit; ++i) {
       const int y = top + (i - first) * rowH;
-      if (i == selectedIndex) renderer.fillRoundedRect(x, y, rowW, rowH, m.listRowRadius, Color::LightGray);
+      const bool focused = i == selectedIndex;
+      const bool bar = m.listSelectionStyle == 4;  // Dyadell: a bar, not a fill (dip-7cg.55)
+      if (focused && bar) renderer.fillRect(x + 8, y + 4, 4, rowH - 8, true);
+      if (focused && !bar) renderer.fillRoundedRect(x, y, rowW, rowH, m.listRowRadius, Color::LightGray);
       int labelW = rowW - 2 * m.listSidePadding;
       if (i == initialIndex) {
         const int markW = renderer.getTextWidth(UI_10_FONT_ID, current);
@@ -303,8 +306,9 @@ class OptionPopup {
         renderer.drawText(UI_10_FONT_ID, x + rowW - m.listSidePadding - markW, y + markDy, current);
         labelW -= markW + m.listSidePadding;
       }
+      const auto style = focused && m.listSelectionStyle == 4 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
       renderer.drawText(font, x + m.listSidePadding, y + textDy,
-                        renderer.truncatedText(font, ownedStrings[i].c_str(), labelW).c_str());
+                        renderer.truncatedText(font, ownedStrings[i].c_str(), labelW, style).c_str(), true, style);
     }
     // Buttons only: nothing to tap, so publish an empty interaction table.
     interactions.beginPublishCycle();
