@@ -248,6 +248,7 @@ class EpubReaderActivity final : public ReaderActivity {
   bool spreadRightHasImages = false;  // the last renderSpreadRightPage() page
   // dip-q1f.9: keeps the last sentence before the reading place for the cover.
   void saveLastLineForCover() const;
+  void saveHomePlace() const;
   std::string lastLineHere() const;
   // The line for the place, taken when the section was released for a child screen.
   std::optional<std::string> lastLineReleased;

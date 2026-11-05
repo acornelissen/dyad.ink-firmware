@@ -80,6 +80,7 @@
 #if FREEINK_DEVICE_DYADINK
 void toggleFrontlight();  // main.cpp
 #include "dyadink/Breadcrumbs.h"
+#include "dyadink/HomePlace.h"
 #endif
 
 namespace {
@@ -664,7 +665,7 @@ void EpubReaderActivity::onEnter() {
   // shown; a pace saved earlier stays on the card until it is shown again.
   // The chapter-end card (dip-q1f.22) gives the next chapter's time at it too.
   if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) paceTracker = reading_pace::Tracker(pace_store::load());
-  if (SETTINGS.coverShowGoal) readingLog = pace_store::loadLog(&readingLogUnreadable);
+  if (home_place::readingLogKept()) readingLog = pace_store::loadLog(&readingLogUnreadable);
   paceTracker.restart(millis());
 #endif
 }
@@ -675,9 +676,10 @@ void EpubReaderActivity::onExit() {
   if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) pace_store::save(paceTracker.pace());
   // A log on the card that would not load is left for the next try, not
   // replaced by this session's alone (the streak would be lost).
-  if (SETTINGS.coverShowGoal && !readingLogUnreadable) pace_store::saveLog(readingLog);
+  if (home_place::readingLogKept() && !readingLogUnreadable) pace_store::saveLog(readingLog);
   saveCoverHighlight();
   saveLastLineForCover();
+  saveHomePlace();
 #endif
   ReaderActivity::onExit();
 }
@@ -750,6 +752,26 @@ std::string EpubReaderActivity::lastLineHere() const {
   }
   const bool startsParagraph = !words.empty() && words.front().startsParagraph;
   return last_line::lastSentence(last_line::joinWords(words), last_line::MAX_CHARS, startsParagraph);
+}
+
+void EpubReaderActivity::saveHomePlace() const {
+  // dip-7cg.55.4: Dyadell's Open book home shows this place.
+  if (SETTINGS.uiTheme != CrossPointSettings::DYADELL || !epub) return;
+  home_place::Place place;
+  place.path = APP_STATE.openEpubPath;
+  const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  if (tocIndex >= 0) place.chapter = epub->getTocItem(tocIndex).title;
+  if (section) {
+    const auto page = static_cast<int>(section->currentPage);
+    place.page = page + 1;
+    place.pages = static_cast<int>(section->estimatedTotalPages() + 0.5f);
+    place.minutesLeft =
+        reading_pace::minutesLeft(paceTracker.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
+    place.line = lastLineHere();
+  } else if (lastLineReleased) {
+    place.line = *lastLineReleased;
+  }
+  home_place::save(place);
 }
 
 void EpubReaderActivity::saveLastLineForCover() const {
@@ -1726,7 +1748,7 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
         const uint32_t readMs = paceTracker.turned(millis(), staggered ? 1 : 2);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
         // dip-q1f.12: the reading counted towards today's goal.
-        const int32_t day = SETTINGS.coverShowGoal && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
+        const int32_t day = home_place::readingLogKept() && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
         if (day != reading_log::NO_DAY) {
           reading_log::add(readingLog, day, readMs, static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u);
         }
