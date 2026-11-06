@@ -63,6 +63,11 @@ class HalDisplay {
   void displayBufferAsync(RefreshMode mode = RefreshMode::FAST_REFRESH);
   // Block until a pending deferred refresh completes (no-op when none is).
   void waitRefreshComplete();
+  // dyad.ink menus: a fast displayBuffer() returns once the frame is sent and
+  // lets the waveform run on (keeping its own copy as the next baseline), so
+  // panel B's refresh overlaps it instead of waiting 400 ms behind it.
+  // Anything blocking on this panel waits for the refresh first.
+  void setAsyncFast(bool on) { asyncFast = on; }
   // True when displayBufferAsync() genuinely overlaps (panel driver defers);
   // false where it falls back to a blocking refresh.
   bool supportsAsyncRefresh() const;
@@ -137,6 +142,7 @@ class HalDisplay {
  private:
   EInkDisplay einkDisplay;
   uint32_t refreshes = 0;
+  bool asyncFast = false;
 };
 
 extern HalDisplay display;

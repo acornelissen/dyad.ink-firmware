@@ -60,6 +60,11 @@ EInkDisplay::RefreshMode convertRefreshMode(HalDisplay::RefreshMode mode) {
 }
 
 void HalDisplay::displayBuffer(HalDisplay::RefreshMode mode, bool turnOffScreen) {
+  if (asyncFast && mode == RefreshMode::FAST_REFRESH && !turnOffScreen) {
+    ++refreshes;
+    einkDisplay.displayBufferAsync(convertRefreshMode(mode));
+    return;
+  }
   ++refreshes;
   if (gpio.deviceIsX3() && mode == RefreshMode::HALF_REFRESH) {
     einkDisplay.requestResync(1);

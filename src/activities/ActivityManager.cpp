@@ -109,6 +109,9 @@ void ActivityManager::renderTaskLoop() {
 #if FREEINK_DEVICE_DYADINK
       // Panel B's button hints are whatever this render sets (dip-7cg.29).
       dual_panel::beginRender(renderingVisit);
+      // Menus let panel A's fast refresh run on while panel B's starts, so the
+      // two land together; the reader keeps its own refresh sequencing.
+      display.setAsyncFast(!currentActivity->isReaderActivity());
       dual_panel::beginHints();
 #endif
       currentActivity->render(std::move(lock));
