@@ -320,11 +320,14 @@ class OptionPopup {
     const int first = selectedIndex >= fit ? selectedIndex - fit + 1 : 0;
     const int textDy = (rowH - renderer.getLineHeight(font)) / 2;
     const char* current = tr(STR_SELECTED);
+    // The settings lists (FreeInkUI) draw their bar and labels 3 px further in;
+    // measured on the glass, so a choice list lines up with the list it opens from.
+    constexpr int ALIGN = 3;
     for (int i = first; i < count && i < first + fit; ++i) {
       const int y = top + (i - first) * rowH;
       const bool focused = i == selectedIndex;
       const bool bar = m.listSelectionStyle == 4;  // Dyadell: a bar, not a fill (dip-7cg.55)
-      if (focused && bar) renderer.fillRect(x + 8, y + 4, 4, rowH - 8, true);
+      if (focused && bar) renderer.fillRect(x + 8 + ALIGN, y + 4, 4, rowH - 8, true);
       if (focused && !bar) renderer.fillRoundedRect(x, y, rowW, rowH, m.listRowRadius, Color::LightGray);
       int labelW = rowW - 2 * m.listSidePadding;
       // A choice marks its current option; a question's options have none.
@@ -344,7 +347,7 @@ class OptionPopup {
         }
       }
       const auto style = focused && m.listSelectionStyle == 4 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-      renderer.drawText(font, x + m.listSidePadding, y + textDy,
+      renderer.drawText(font, x + m.listSidePadding + (bar ? ALIGN : 0), y + textDy,
                         renderer.truncatedText(font, ownedStrings[i].c_str(), labelW, style).c_str(), true, style);
     }
     // Buttons only: nothing to tap, so publish an empty interaction table.
