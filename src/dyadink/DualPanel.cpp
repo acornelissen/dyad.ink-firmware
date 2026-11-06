@@ -20,6 +20,7 @@
 #include "CrossPointSettings.h"
 #include "DyadLogo.h"
 #include "DyadellFonts.h"
+#include "SpreadStatusBar.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
@@ -248,10 +249,43 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
   refreshPending = true;
 }
 
+namespace {
+void drawSettingContext(const char* name, const std::string& value, const char* help, const std::string& keyExtra,
+                        void (*extra)());
+}  // namespace
+
 void showSettingContext(const char* name, const std::string& value, const char* help) {
+  drawSettingContext(name, value, help, std::string(), nullptr);
+}
+
+void showStatusBarContext(const char* name, const std::string& value, const char* help, const std::string& signature) {
+  drawSettingContext(name, value, help, signature, [] {
+    const auto sb = SETTINGS.statusBarSpec();
+    char timeLeft[24];
+    snprintf(timeLeft, sizeof(timeLeft), tr(STR_TIME_LEFT_MINUTES), 12);
+    spread_status::Bar bar{spread_status::Side::Right,
+                           9,
+                           32,
+                           false,
+                           75,
+                           75,
+                           sb.showsTitle() ? tr(STR_EXAMPLE_CHAPTER) : std::string(),
+                           0,
+                           false,
+                           SETTINGS.statusBarTimeLeft ? std::string(timeLeft) : std::string(),
+                           false,
+                           true,
+                           SETTINGS.screenMargin};
+    spread_status::draw(rendererB, bar);
+  });
+}
+
+namespace {
+void drawSettingContext(const char* name, const std::string& value, const char* help, const std::string& keyExtra,
+                        void (*extra)()) {
   claimed = true;
   if (!panelBPresent || !name) return;
-  const std::string key = std::string("\x02") + name + '\x1f' + value + '\x1f' + (help ? help : "");
+  const std::string key = std::string("\x02") + name + '\x1f' + value + '\x1f' + (help ? help : "") + '\x1f' + keyExtra;
   if (key == shownKey) return;
   settle();
   shownKey = key;
@@ -285,10 +319,12 @@ void showSettingContext(const char* name, const std::string& value, const char* 
       y += 30;
     }
   }
+  if (extra) extra();
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
 }
+}  // namespace
 
 void showOpenBook(const RecentBook& book, const int index, const int count, const std::string& chapter,
                   const char* const* rows, const int rowCount, const int focus, const bool coversReady,

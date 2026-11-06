@@ -12,6 +12,10 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "fontIds.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
+#include "dyadink/SpreadStatusBar.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -52,6 +56,15 @@ const StrId menuNames[FULL_MENU_ITEMS] = {
 #endif
     StrId::STR_CLOCK,
 };
+
+#if FREEINK_DEVICE_DYADINK
+// Panel B explains the focused row beside a preview of the right page.
+const StrId menuHelp[FULL_MENU_ITEMS] = {
+    StrId::STR_HELP_SB_PAGE_COUNT,    StrId::STR_HELP_SB_BOOK_PERCENT, StrId::STR_HELP_SB_PROGRESS_BAR,
+    StrId::STR_HELP_SB_BAR_THICKNESS, StrId::STR_HELP_SB_TITLE,        StrId::STR_HELP_SB_BATTERY,
+    StrId::STR_HELP_SB_XTC,           StrId::STR_HELP_SB_TIME_LEFT,    StrId::STR_HELP_SB_CLOCK,
+};
+#endif
 
 constexpr int PROGRESS_BAR_ITEMS = 3;
 const StrId progressBarNames[PROGRESS_BAR_ITEMS] = {StrId::STR_BOOK, StrId::STR_CHAPTER, StrId::STR_HIDE};
@@ -256,8 +269,15 @@ void StatusBarSettingsActivity::render(RenderLock&&) {
     title = tr(STR_EXAMPLE_CHAPTER);
   }
 
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.30: the left page's footer as a spread draws it; its running head
+  // and the right page show on panel B.
+  spread_status::draw(renderer, spread_status::Bar{spread_status::Side::Left, 8, 32, false, 75, 75, std::string(), 0,
+                                                   false, std::string(), false, true, SETTINGS.screenMargin});
+#else
   // Anchor the preview as a footer directly above the button hints.
   GUI.drawStatusBar(renderer, 75, 8, 32, title, metrics.buttonHintsHeight, 0, false);
+#endif
 
   renderer.drawCenteredText(UI_10_FONT_ID,
                             renderer.getScreenHeight() - UITheme::getInstance().getStatusBarHeight() -
@@ -265,4 +285,24 @@ void StatusBarSettingsActivity::render(RenderLock&&) {
                             tr(STR_PREVIEW));
 
   renderer.displayBuffer();
+#if FREEINK_DEVICE_DYADINK
+  const int row = nav.selected;
+  if (row >= 0 && row < visibleItemCount) {
+    // Everything the preview draws, so panel B redraws when any of it changes.
+    char signature[48];
+    snprintf(signature, sizeof(signature), "%u%u%u%u%u%u%u%u%u", SETTINGS.statusBarChapterPageCount,
+             SETTINGS.statusBarBookProgressPercentage, SETTINGS.statusBarProgressBar,
+             SETTINGS.statusBarProgressBarThickness, SETTINGS.statusBarTitle, SETTINGS.statusBarBattery,
+             SETTINGS.statusBarTimeLeft, SETTINGS.statusBarClock, SETTINGS.screenMargin);
+    std::string value = rowValueText(row);
+    if (value.empty()) {  // the checkbox rows
+      const uint8_t on = row == ITEM_CHAPTER_PAGE_COUNT         ? SETTINGS.statusBarChapterPageCount
+                         : row == ITEM_BOOK_PROGRESS_PERCENTAGE ? SETTINGS.statusBarBookProgressPercentage
+                         : row == ITEM_BATTERY                  ? SETTINGS.statusBarBattery
+                                                                : SETTINGS.statusBarTimeLeft;
+      value = on ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    }
+    dual_panel::showStatusBarContext(I18N.get(menuNames[row]), value, I18N.get(menuHelp[row]), signature);
+  }
+#endif
 }

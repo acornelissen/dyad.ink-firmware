@@ -86,6 +86,11 @@ void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
 // Redrawn only when one of them changes, refreshed in the background.
 void showSettingContext(const char* name, const std::string& value, const char* help);
 
+// dip-7cg.30: as above, with the right page's running head and footer drawn
+// as the reader draws them, to preview the status bar settings on a spread.
+// `signature` changes whenever anything the preview shows does.
+void showStatusBarContext(const char* name, const std::string& value, const char* help, const std::string& signature);
+
 // dip-7cg.52: a level (0-100) for the quick panel: its name, the percentage,
 // a bar and a line of help.
 void showLevelContext(const char* name, uint8_t percent, const char* help);
