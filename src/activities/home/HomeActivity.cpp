@@ -434,7 +434,7 @@ void HomeActivity::loopOpenBook() {
     onRecentBookSelected(recentBooks[openBook].path);
     return;
   }
-  if (mappedInput.wasReleased(Button::Confirm)) {
+  if (mappedInput.takePress(Button::Confirm)) {
     switch (openBookRow) {
       case 0:
         onLibraryOpen();
@@ -714,7 +714,7 @@ void HomeActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+  if (mappedInput.takePress(MappedInputManager::Button::Confirm)) {
     activateSelection();
   }
 }

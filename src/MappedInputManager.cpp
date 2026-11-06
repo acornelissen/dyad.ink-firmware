@@ -424,6 +424,16 @@ bool MappedInputManager::wasLongPressed(const Button button, const unsigned long
   return true;
 }
 
+bool MappedInputManager::takePress(const Button button) const {
+#if FREEINK_DEVICE_DYADINK
+  if (!wasPressed(button)) return false;
+  suppressNextRelease(button);
+  return true;
+#else
+  return wasReleased(button);
+#endif
+}
+
 void MappedInputManager::suppressNextRelease(const Button button) const {
   suppressedReleaseButtons |= 1u << static_cast<uint8_t>(button);
 }
