@@ -16,6 +16,9 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "util/OpdsFilename.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -250,4 +253,23 @@ void OpdsServerListActivity::render(RenderLock&& lock) {
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the base skeleton.
   UiListActivity::render(std::move(lock));
+#if FREEINK_DEVICE_DYADINK
+  // FW-03: panel B explains the focused row.
+  const int row = nav.selected;
+  if (row < 0 || row >= static_cast<int>(rowItems_.size())) return;
+  const int serverCount = static_cast<int>(OPDS_STORE.getServers().size());
+  StrId help = StrId::STR_HELP_OPDS_SERVER;
+  if (row == serverCount) help = StrId::STR_HELP_OPDS_ADD;
+  if (row == serverCount + 1) help = StrId::STR_HELP_OPDS_FOLDER;
+  if (row == serverCount + 2) help = StrId::STR_HELP_OPDS_FORMAT;
+  const auto& item = rowItems_[row];
+  // A server's address, or a setting's value (not the "opens a screen" chevron).
+  std::string value;
+  if (item.subtitle) {
+    value = item.subtitle;
+  } else if (item.value && std::strcmp(item.value, "\u203A") != 0) {
+    value = item.value;
+  }
+  dual_panel::showSettingContext(item.label, value, I18N.get(help));
+#endif
 }
