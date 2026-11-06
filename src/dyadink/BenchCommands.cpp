@@ -4,8 +4,8 @@
 
 #include <HalFrontlight.h>
 #include <InputManager.h>
-#include <WiFi.h>
 #include <Logging.h>
+#include <WiFi.h>
 #include <esp_attr.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -17,6 +17,10 @@
 #include "DualPanel.h"
 #include "IdleSleep.h"
 #include "activities/ActivityManager.h"
+#include "activities/RenderLock.h"
+#include "components/UITheme.h"
+
+extern GfxRenderer renderer;
 
 namespace bench {
 
@@ -122,9 +126,8 @@ bool handle(const String& cmd) {
         static_cast<unsigned long>(st.keyWakes), static_cast<unsigned long>(st.lidWakes),
         static_cast<unsigned long>(st.timerWakes), static_cast<unsigned long>(st.otherWakes),
         static_cast<unsigned long>(st.keyRefusals), static_cast<unsigned long>(st.busyRefusals),
-        static_cast<unsigned long>(st.usbRefusals),
-        idle_sleep::allowedOnUsb() ? "on" : "off", Frontlight.isOn() ? "on" : "off", static_cast<int>(WiFi.getMode()),
-        activityManager.preventAutoSleep() ? 1 : 0);
+        static_cast<unsigned long>(st.usbRefusals), idle_sleep::allowedOnUsb() ? "on" : "off",
+        Frontlight.isOn() ? "on" : "off", static_cast<int>(WiFi.getMode()), activityManager.preventAutoSleep() ? 1 : 0);
     return true;
   }
   if (cmd.startsWith("LIGHTSLEEP USB ")) {
@@ -139,6 +142,13 @@ bool handle(const String& cmd) {
   }
   if (cmd == "FRONTLIGHT ON" || cmd == "FRONTLIGHT OFF") {
     Frontlight.setOn(cmd.endsWith("ON"));
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
+  // A popup over the current screen, to see the theme's popup on the glass.
+  if (cmd.startsWith("POPUP ")) {
+    RenderLock lock;
+    GUI.drawPopup(renderer, cmd.substring(6).c_str());
     logSerial.printf("KEY_OK\n");
     return true;
   }

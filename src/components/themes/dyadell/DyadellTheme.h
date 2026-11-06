@@ -54,6 +54,10 @@ class DyadellTheme : public LyraTheme {
   void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
                      const char* rightLabel = nullptr) const override;
 
+  // A popup with softly rounded corners, a 3 px border and a light dithered
+  // shadow down and to the right, black text on white (Albert, 2026-11-06).
+  Rect drawPopup(const GfxRenderer& renderer, const char* message) const override;
+
   // Dyadell's page margins: 48 px at the outer edge, where the side tabs sit,
   // 28 px at the hinge. Panel A's outer edge is its left.
   static constexpr int OUTER = 48;

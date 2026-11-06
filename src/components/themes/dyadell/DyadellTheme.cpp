@@ -9,6 +9,7 @@
 #include <string>
 
 #include "components/HeaderBackTapTarget.h"
+#include "components/UITheme.h"
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/DyadellFonts.h"
 #include "fontIds.h"
@@ -102,6 +103,29 @@ void DyadellTheme::drawHeader(const GfxRenderer& renderer, const Rect rect, cons
 
   // The rule closes the header at its band's bottom edge.
   renderer.fillRect(left, rect.y + rect.height - 1, right - left, 1, true);
+}
+
+Rect DyadellTheme::drawPopup(const GfxRenderer& renderer, const char* message) const {
+  constexpr int RADIUS = 6;  // inside the border
+  constexpr int BORDER = 3;
+  constexpr int SHADOW = 5;  // offset down and right
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto style = metrics.popupTextBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+  const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, message, style);
+  const int w = textWidth + metrics.popupMarginX * 2;
+  const int h = renderer.getLineHeight(UI_12_FONT_ID) + metrics.popupMarginY * 2;
+  const int x = (renderer.getScreenWidth() - w) / 2;
+  const int y = static_cast<int>(renderer.getScreenHeight() * metrics.popupTopOffsetRatio);
+
+  const int outerW = w + BORDER * 2;
+  const int outerH = h + BORDER * 2;
+  renderer.fillRoundedRect(x - BORDER + SHADOW, y - BORDER + SHADOW, outerW, outerH, RADIUS + BORDER, Color::LightGray);
+  renderer.fillRoundedRect(x - BORDER, y - BORDER, outerW, outerH, RADIUS + BORDER, Color::Black);
+  renderer.fillRoundedRect(x, y, w, h, RADIUS, Color::White);
+  renderer.drawText(UI_12_FONT_ID, x + (w - textWidth) / 2, y + metrics.popupMarginY + metrics.popupTextBaselineOffsetY,
+                    message, true, style);
+  renderer.displayBuffer();
+  return Rect{x, y, w, h};
 }
 
 #endif
