@@ -60,6 +60,7 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "components/themes/dyadell/DyadellTheme.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
 #include "dyadink/CoverDisplay.h"
@@ -1968,6 +1969,15 @@ void EpubReaderActivity::renderBook() {
   const auto showBuildError = [this](const char* message = nullptr) {
     renderer.clearScreen();
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
+#if FREEINK_DEVICE_DYADINK
+    if (!message) {
+      DyadellTheme::drawMessagePage(renderer, tr(STR_BOOK_WONT_OPEN), tr(STR_BOOK_WONT_OPEN_BODY));
+      GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+      renderer.displayBuffer();
+      automaticPageTurnActive = false;
+      return;
+    }
+#endif
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     GUI.drawPopup(renderer, message ? message : tr(STR_INDEX_FAILED));
     automaticPageTurnActive = false;
@@ -2327,7 +2337,11 @@ void EpubReaderActivity::renderBook() {
         LOG_ERR("ERS", "Page load retry limit reached, aborting");
         pageLoadRetryCount = 0;
         renderer.clearScreen();
+#if FREEINK_DEVICE_DYADINK
+        DyadellTheme::drawMessagePage(renderer, tr(STR_PAGE_WONT_LOAD), tr(STR_PAGE_WONT_LOAD_BODY));
+#else
         renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
+#endif
         renderer.displayBuffer();
         showPendingSyncSaveError();
         return;

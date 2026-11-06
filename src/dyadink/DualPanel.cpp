@@ -602,19 +602,22 @@ void beginRender(const uint32_t visit) { renderVisit = visit; }
 
 // Counts what drew on panel B since the previous render ended, so a context
 // drawn just before a screen opens (the reader's, for its menu) is kept.
+void showBlank() {
+  if (!panelBPresent || shownKey == BLANK) return;
+  settle();
+  shownKey = BLANK;
+  rendererB.clearScreen();
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
 void endRender() {
   const bool newVisit = renderVisit != lastVisit;
   lastVisit = renderVisit;
   const bool drawn = claimed || displayB.refreshCount() != refreshesAtStart;
   claimed = false;
-  if (panelBPresent && newVisit && !drawn && shownKey != BLANK) {
-    settle();
-    shownKey = BLANK;
-    rendererB.clearScreen();
-    drawHints();
-    rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
-    refreshPending = true;
-  }
+  if (newVisit && !drawn) showBlank();
   refreshesAtStart = displayB.refreshCount();
 }
 

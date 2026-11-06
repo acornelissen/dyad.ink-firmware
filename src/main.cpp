@@ -200,6 +200,11 @@ enum class BootResume : uint8_t {
 // startDeepSleep() does not return, so a set latch only ends at the wakeup reset.
 static bool deepSleepInProgress = false;
 
+#if FREEINK_DEVICE_DYADINK
+// Set when setup() found no SD card: loop() then waits for one.
+static bool waitingForCard = false;
+#endif
+
 // A silent restart is internal maintenance, so the light must come back exactly
 // as the user left it. SETTINGS.frontlightOn is the saved preference and
 // legitimately diverges from the live state (a wake with Restore Light on Wake
@@ -790,7 +795,13 @@ void setup() {
   if (!Storage.begin()) {
     LOG_ERR("MAIN", "SD card initialization failed");
     setupDisplayAndFonts(isSilentReboot);
+#if FREEINK_DEVICE_DYADINK
+    // Say what to do, and start as soon as a card goes in (loop()).
+    activityManager.goToFullScreenMessage(std::string(tr(STR_NO_CARD)) + "\n" + tr(STR_NO_CARD_BODY));
+    waitingForCard = true;
+#else
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
+#endif
     return;
   }
 
@@ -1031,6 +1042,22 @@ void setup() {
 
 void loop() {
   resetTaskWatchdogIfSubscribed();  // dip-7cg.57
+#if FREEINK_DEVICE_DYADINK
+  // Booted without a card: look for one every two seconds and start afresh
+  // when it is in.
+  if (waitingForCard) {
+    static unsigned long lastTry = 0;
+    if (millis() - lastTry >= 2000) {
+      lastTry = millis();
+      if (Storage.begin()) {
+        LOG_INF("MAIN", "SD card in, restarting");
+        ESP.restart();
+      }
+    }
+    delay(50);
+    return;
+  }
+#endif
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;

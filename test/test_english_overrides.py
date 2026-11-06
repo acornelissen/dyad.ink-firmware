@@ -27,8 +27,15 @@ class EnglishOverridesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_translations(TRANSLATIONS, english_overrides=f.name)
 
-    # dyad.ink's copy fixes beyond case: UK spelling, an ellipsis, a plainer legend.
-    COPY_FIXES = {"STR_LONG_PRESS_BEHAVIOR", "STR_SYNC_BEHAVIOR", "STR_ADD_HIDDEN_NETWORK", "STR_NETWORK_LEGEND"}
+    # dyad.ink's copy fixes beyond case: UK spelling, an ellipsis, a plainer
+    # legend, a low battery warning that says what to do.
+    COPY_FIXES = {
+        "STR_LONG_PRESS_BEHAVIOR",
+        "STR_SYNC_BEHAVIOR",
+        "STR_ADD_HIDDEN_NETWORK",
+        "STR_NETWORK_LEGEND",
+        "STR_BATTERY_LOW",
+    }
 
     def test_dyadink_overrides_only_change_case(self):
         english = parse_yaml_file(str(ROOT / "lib/I18n/translations/english.yaml"))

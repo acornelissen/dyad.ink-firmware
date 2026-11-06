@@ -105,6 +105,19 @@ void DyadellTheme::drawHeader(const GfxRenderer& renderer, const Rect rect, cons
   renderer.fillRect(left, rect.y + rect.height - 1, right - left, 1, true);
 }
 
+void DyadellTheme::drawMessagePage(const GfxRenderer& renderer, const char* title, const char* body) {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title);
+  if (!body) return;
+  const int width = renderer.getScreenWidth() - OUTER - INNER;
+  int y = metrics.topPadding + metrics.headerHeight + 28;
+  const int line = renderer.getLineHeight(UI_12_FONT_ID) + 4;
+  for (const auto& text : renderer.wrappedText(UI_12_FONT_ID, body, width, 10)) {
+    renderer.drawText(UI_12_FONT_ID, OUTER, y, text.c_str());
+    y += line;
+  }
+}
+
 Rect DyadellTheme::drawPopup(const GfxRenderer& renderer, const char* message) const {
   constexpr int RADIUS = 6;  // inside the border
   constexpr int BORDER = 3;

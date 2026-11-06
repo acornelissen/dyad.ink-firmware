@@ -137,6 +137,9 @@ void showSplash();
 // first render, if nothing drew on panel B since the last render ended, it is
 // cleared to its hints alone.
 void beginRender(uint32_t visit);
+// Panel B to its hints alone now, for a screen drawn outside the render loop
+// (a full-screen message).
+void showBlank();
 void endRender();
 void beginHints();
 void setHints(const char* select, const char* prev, const char* next);

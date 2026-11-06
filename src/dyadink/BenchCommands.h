@@ -16,6 +16,7 @@
 //                       seconds (0 ends it); the port is silent meanwhile
 //   CMD:FRONTLIGHT ON|OFF  switch the frontlight
 //   CMD:POPUP <text>    the theme's popup over the current screen
+//   CMD:MESSAGE <title>|<body>  a message page, as for no card
 //   CMD:RESTART         software restart (resumes the last book, if one was open)
 //   CMD:HOME            go to Home, so a walk starts from a known screen
 //   CMD:SETTINGS <n>    open settings section n (SettingsSection order; End = the list)

@@ -152,6 +152,15 @@ bool handle(const String& cmd) {
     logSerial.printf("KEY_OK\n");
     return true;
   }
+  // A message page ("title|what to do"), as for no card or a broken book.
+  if (cmd.startsWith("MESSAGE ")) {
+    std::string text = cmd.substring(8).c_str();
+    const auto bar = text.find('|');
+    if (bar != std::string::npos) text[bar] = '\n';
+    activityManager.goToFullScreenMessage(text);
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
   if (cmd == "HOME") {
     activityManager.goHome();
     logSerial.printf("KEY_OK\n");
