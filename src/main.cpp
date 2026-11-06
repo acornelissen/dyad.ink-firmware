@@ -24,6 +24,7 @@
 #include <XteinkDetect.h>
 #include <builtinFonts/all.h>
 #include <esp_heap_caps.h>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <esp_wifi.h>
 #include <time.h>
@@ -617,6 +618,16 @@ void setupDisplayAndFonts(bool seamless = false) {
   // dip-7cg.57: both panels' refresh waits at a low clock.
   display.setBusyWaitHooks([] { powerManager.busyWaitBegin(); }, [] { powerManager.busyWaitEnd(); });
   displayB.setBusyWaitHooks([] { powerManager.busyWaitBegin(); }, [] { powerManager.busyWaitEnd(); });
+  // Menus return before a fast refresh finishes, so a restart straight after
+  // a popup (the silent restart's "Loading", an update) cut its waveform short
+  // and left a half-driven box on panel A. Every restart waits them out first.
+  static bool shutdownWaitArmed = false;
+  if (!shutdownWaitArmed) {
+    shutdownWaitArmed = esp_register_shutdown_handler([] {
+                          display.waitRefreshComplete();
+                          displayB.waitRefreshComplete();
+                        }) == ESP_OK;
+  }
   dual_panel::begin(seamless);
   coverDisplay.begin(halClock.oneHzClockOut());
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
