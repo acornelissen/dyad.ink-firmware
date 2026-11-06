@@ -14,6 +14,7 @@
 #include "fontIds.h"
 #if FREEINK_DEVICE_DYADINK
 #include "dyadink/Breadcrumbs.h"
+#include "dyadink/DualPanel.h"
 #endif
 
 // Modal option picker drawn over the current screen (no clear) via
@@ -74,6 +75,12 @@ class OptionPopup {
     headline.clear();
     ownedStrings = options;
     activate(currentIndex, std::move(onSelect));
+  }
+
+  // After show(): one help string per option, in order. dyad.ink shows the
+  // highlighted option's on panel B; a count that does not match is ignored.
+  void setOptionHelp(const std::vector<StrId>& ids) {
+    optionHelp = ids.size() == ownedStrings.size() ? ids : std::vector<StrId>();
   }
 
   bool handleInput(MappedInputManager& input, const std::function<void()>& requestUpdate) {
@@ -159,6 +166,12 @@ class OptionPopup {
     render(renderer);  // first: the full-screen list (dyad.ink) clears the page
     GUI.drawButtonHints(renderer, popupLabels.btn1, popupLabels.btn2, popupLabels.btn3, popupLabels.btn4);
     renderer.displayBuffer();
+#if FREEINK_DEVICE_DYADINK
+    if (selectedIndex >= 0 && selectedIndex < static_cast<int>(optionHelp.size())) {
+      dual_panel::showSettingContext(ownedStrings[selectedIndex].c_str(), std::string(),
+                                     I18N.get(optionHelp[selectedIndex]));
+    }
+#endif
     return true;
   }
 
@@ -364,6 +377,7 @@ class OptionPopup {
     initialIndex = currentIndex;
     onSelectCallback = std::move(onSelect);
     message.clear();
+    optionHelp.clear();
     uiReady = false;
     active = count > 0;
   }
@@ -373,6 +387,7 @@ class OptionPopup {
   std::string headline;
   std::string message;
   std::vector<std::string> ownedStrings;
+  std::vector<StrId> optionHelp;
   int selectedIndex = 0;
   int initialIndex = -1;  // the current value, marked in the full-screen list
   std::function<void(int)> onSelectCallback;

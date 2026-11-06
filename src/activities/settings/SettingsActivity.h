@@ -60,6 +60,9 @@ struct SettingInfo {
 
   // One-line explanation; dyad.ink shows it on panel B for the focused row (FW-03).
   StrId helpId = StrId::STR_NONE_OPT;
+  // One per enum value, in its order: dyad.ink shows the highlighted choice's
+  // on panel B while the choices are open.
+  std::vector<StrId> optionHelpIds;
 
   // Direct char[] string fields (for settings stored in CrossPointSettings)
   size_t stringOffset = 0;
@@ -88,6 +91,11 @@ struct SettingInfo {
 
   SettingInfo& withHelp(const StrId id) {
     helpId = id;
+    return *this;
+  }
+
+  SettingInfo& withOptionHelp(std::initializer_list<StrId> ids) {
+    optionHelpIds.assign(ids);
     return *this;
   }
 

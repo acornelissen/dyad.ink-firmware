@@ -332,6 +332,7 @@ void SettingsActivity::toggleSelectedSetting() {
                          rebuildSettings();
                          applyUiSettingChange(valuePtr);
                        });
+      optionPopup.setOptionHelp(setting.optionHelpIds);
       requestUpdate();
       return;
     }

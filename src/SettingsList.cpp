@@ -34,7 +34,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // --- Display ---
   emit(SettingInfo::StaticEnum(StrId::STR_SLEEP_SCREEN, &CrossPointSettings::sleepScreen, SLEEP_SCREEN_VALUES,
                                "sleepScreen", StrId::STR_CAT_DISPLAY)
-           .withHelp(StrId::STR_HELP_SLEEP_SCREEN));
+           .withHelp(StrId::STR_HELP_SLEEP_SCREEN)
+           .withOptionHelp({StrId::STR_HELP_SLEEP_DARK, StrId::STR_HELP_SLEEP_LIGHT, StrId::STR_HELP_SLEEP_CUSTOM,
+                            StrId::STR_HELP_SLEEP_COVER, StrId::STR_HELP_SLEEP_COVER_CUSTOM, StrId::STR_HELP_SLEEP_NONE,
+                            StrId::STR_HELP_SLEEP_QUICK_RESUME, StrId::STR_HELP_SLEEP_TRANSPARENT,
+                            StrId::STR_HELP_SLEEP_COVER_TRANSPARENT}));
+  static_assert(CrossPointSettings::SLEEP_SCREEN_MODE_COUNT == 9, "one help per sleep screen, in enum order");
   emit(SettingInfo::Enum(StrId::STR_SLEEP_COVER_MODE, &CrossPointSettings::sleepScreenCoverMode,
                          {StrId::STR_FIT, StrId::STR_CROP}, "sleepScreenCoverMode", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_SLEEP_COVER_MODE));
