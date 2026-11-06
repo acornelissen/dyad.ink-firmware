@@ -58,6 +58,10 @@ class HalPowerManager {
   // Runs first on every deep-sleep path, fast paths included (dyad.ink hands
   // the cover display's bus to its ULP clock there).
   void setBeforeDeepSleep(void (*hook)()) { beforeDeepSleep = hook; }
+  // The longest the charger's timer backstop may sleep, set by the hook for a
+  // sooner wake it needs (dyad.ink: the cover's date at midnight). 0 = none.
+  static void capChargerTimerUs(const uint64_t us) { chargerTimerCapUs = us; }
+  static uint64_t chargerTimerCapUs;
 
 #if FREEINK_DEVICE_PICCO
   // While USB powers the device, light-sleep instead of deep sleep (deep sleep

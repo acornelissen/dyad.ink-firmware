@@ -11,9 +11,14 @@ extern "C" {
 
 #define CLOCK_LCD_ROW_BYTES 42
 #define CLOCK_LCD_HEIGHT 536
-// A solid strip across the bottom of the display, white digits on black.
+// A solid strip across the bottom of the display, white digits on black: the
+// clock's rows, which the ULP redraws, over the date's, which only the main
+// core draws (it wakes at midnight for them).
 #define CLOCK_BAND_ROWS 72
-#define CLOCK_BAND_FIRST_ROW (CLOCK_LCD_HEIGHT - CLOCK_BAND_ROWS)
+#define CLOCK_DATE_TEXT_ROWS 19  // dyadink/CoverDateFont.h's ROWS
+#define CLOCK_BAND_DATE_ROWS 26  // the date's text and the air under it
+#define CLOCK_BAND_FIRST_ROW (CLOCK_LCD_HEIGHT - CLOCK_BAND_ROWS - CLOCK_BAND_DATE_ROWS)
+#define CLOCK_BAND_DATE_ROW (CLOCK_LCD_HEIGHT - CLOCK_BAND_DATE_ROWS)
 #define CLOCK_GLYPH_BLANK (-1)
 #define CLOCK_GLYPH_COLON 10
 // FW-05: two side items, white ink, vertically centred on the band at its
@@ -29,19 +34,23 @@ extern "C" {
 #define CLOCK_MODE_LARGE 2
 
 // Clock (large): HH stacked over MM, the band's digits at 3x, black on white,
-// with the side items below as a strip the main core draws. The block is
+// then the date and the side items as lines the main core draws. The block is
 // centred on the display.
 #define CLOCK_LARGE_SCALE 3
 #define CLOCK_LARGE_DIGIT_ROWS 135  // 3 x the atlas's 45 rows
 #define CLOCK_LARGE_DIGIT_BYTES 15  // 3 x its 5 bytes
 #define CLOCK_LARGE_LEFT ((CLOCK_LCD_ROW_BYTES - 2 * CLOCK_LARGE_DIGIT_BYTES) / 2)
 #define CLOCK_LARGE_GAP 24        // between HH and MM
-#define CLOCK_LARGE_STRIP_GAP 40  // between MM and the strip
-#define CLOCK_LARGE_TOP \
-  ((CLOCK_LCD_HEIGHT - (2 * CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_GAP + CLOCK_LARGE_STRIP_GAP + CLOCK_SIDE_ROWS)) / 2)
+#define CLOCK_LARGE_DATE_GAP 28   // between MM and the date
+#define CLOCK_LARGE_STRIP_GAP 28  // between the date and the strip
+#define CLOCK_LARGE_TOP                                                                                              \
+  ((CLOCK_LCD_HEIGHT - (2 * CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_GAP + CLOCK_LARGE_DATE_GAP + CLOCK_DATE_TEXT_ROWS + \
+                        CLOCK_LARGE_STRIP_GAP + CLOCK_SIDE_ROWS)) /                                                  \
+   2)
 #define CLOCK_LARGE_HOURS_ROW CLOCK_LARGE_TOP
 #define CLOCK_LARGE_MINUTES_ROW (CLOCK_LARGE_HOURS_ROW + CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_GAP)
-#define CLOCK_LARGE_STRIP_ROW (CLOCK_LARGE_MINUTES_ROW + CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_STRIP_GAP)
+#define CLOCK_LARGE_DATE_ROW (CLOCK_LARGE_MINUTES_ROW + CLOCK_LARGE_DIGIT_ROWS + CLOCK_LARGE_DATE_GAP)
+#define CLOCK_LARGE_STRIP_ROW (CLOCK_LARGE_DATE_ROW + CLOCK_DATE_TEXT_ROWS + CLOCK_LARGE_STRIP_GAP)
 
 // The five cells (H H : M M) for a minute of the day (0..1439), 24-hour or
 // 12-hour (a leading hour digit 0 is left blank).

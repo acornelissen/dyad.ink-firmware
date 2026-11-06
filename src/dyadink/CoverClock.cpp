@@ -20,6 +20,7 @@
 
 #include "BatteryDays.h"
 #include "CoverBandSides.h"
+#include "CoverDate.h"
 #include "CoverDisplay.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -81,7 +82,20 @@ uint32_t clockMode() {
 }
 
 int shownMinute = -1;
-uint8_t bandLines[CLOCK_BAND_ROWS * CLOCK_LCD_ROW_BYTES];
+// The band's clock and date rows, or a band's worth of the large page.
+uint8_t bandLines[(CLOCK_BAND_ROWS + CLOCK_BAND_DATE_ROWS) * CLOCK_LCD_ROW_BYTES];
+// The date under the clock, read with each draw; and the one on the display.
+char dateText[cover_date::TEXT_BYTES] = "";
+char dateShown[cover_date::TEXT_BYTES] = "";
+
+void readDate() {
+  struct tm local{};
+  if (halClock.isAvailable() && halClock.localTime(local)) {
+    cover_date::text(local, dateText);
+  } else {
+    dateText[0] = '\0';
+  }
+}
 uint8_t sideLeft[cover_band_sides::IMAGE_BYTES];
 uint8_t sideRight[cover_band_sides::IMAGE_BYTES];
 
@@ -244,6 +258,8 @@ void largeRow(const int8_t glyphs[5], const int row, uint8_t* out) {
     clock_large_line(glyphs[0], glyphs[1], row - CLOCK_LARGE_HOURS_ROW, out);
   } else if (row >= CLOCK_LARGE_MINUTES_ROW && row < CLOCK_LARGE_MINUTES_ROW + CLOCK_LARGE_DIGIT_ROWS) {
     clock_large_line(glyphs[3], glyphs[4], row - CLOCK_LARGE_MINUTES_ROW, out);
+  } else if (row >= CLOCK_LARGE_DATE_ROW && row < CLOCK_LARGE_DATE_ROW + CLOCK_DATE_TEXT_ROWS) {
+    cover_date::line(dateText, row - CLOCK_LARGE_DATE_ROW, false, out);
   } else if (row >= CLOCK_LARGE_STRIP_ROW && row < CLOCK_LARGE_STRIP_ROW + CLOCK_SIDE_ROWS) {
     cover_band_sides::largeStripLine(sideLeft, sideRight, row - CLOCK_LARGE_STRIP_ROW, out);
   } else {
@@ -267,6 +283,7 @@ void drawMinute(const uint16_t minuteOfDay, const bool full) {
   clock_band_glyphs(minuteOfDay, SETTINGS.clockFormat == 1, glyphs);
   if (full) readProgress();
   composeSides();
+  readDate();
   bool ok = true;
   if (large()) {
     if (full) {
@@ -277,17 +294,26 @@ void drawMinute(const uint16_t minuteOfDay, const bool full) {
       }
       ok = ok && writeLarge(glyphs, CLOCK_LARGE_MINUTES_ROW, CLOCK_LARGE_DIGIT_ROWS) &&
            writeLarge(glyphs, CLOCK_LARGE_STRIP_ROW, CLOCK_SIDE_ROWS);
+      if (ok && strcmp(dateText, dateShown) != 0) ok = writeLarge(glyphs, CLOCK_LARGE_DATE_ROW, CLOCK_DATE_TEXT_ROWS);
     }
   } else {
+    // The date goes with the clock: a band of side items only has neither.
     if (!SETTINGS.coverShowClock) {
       for (int8_t& g : glyphs) g = CLOCK_GLYPH_BLANK;
+      dateText[0] = '\0';
     }
     for (int row = 0; row < CLOCK_BAND_ROWS; ++row) {
       clock_band_line(glyphs, sideLeft, sideRight, row, &bandLines[row * CLOCK_LCD_ROW_BYTES]);
     }
-    ok = coverDisplay.writeRows(CLOCK_BAND_FIRST_ROW, CLOCK_BAND_ROWS, bandLines);
+    for (int row = 0; row < CLOCK_BAND_DATE_ROWS; ++row) {
+      cover_date::line(dateText, row, true, &bandLines[(CLOCK_BAND_ROWS + row) * CLOCK_LCD_ROW_BYTES]);
+    }
+    ok = coverDisplay.writeRows(CLOCK_BAND_FIRST_ROW, CLOCK_BAND_ROWS + CLOCK_BAND_DATE_ROWS, bandLines);
   }
-  if (ok) shownMinute = minuteOfDay;
+  if (ok) {
+    shownMinute = minuteOfDay;
+    memcpy(dateShown, dateText, sizeof(dateShown));
+  }
 }
 }  // namespace
 
@@ -397,6 +423,16 @@ void handBack() {
     SharedMinute ulp;
     if (!ulp_minute::store(anchor, ulp)) LOG_ERR("CLK", "ULP minute not synced");
   }
+  // The date under the clock changes at midnight: wake for it when that comes
+  // before the hourly rewrite, and keep the charger's timer from sleeping past it.
+  HalPowerManager::capChargerTimerUs(0);
+  if (ulpWord(ulp_clock_mode) != CLOCK_MODE_OFF) {
+    const uint32_t seconds = cover_date::secondsToMidnight(ulpWord(ulp_minute_of_day));
+    if (seconds < 60 * 60) {
+      esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000 * 1000);
+      HalPowerManager::capChargerTimerUs(static_cast<uint64_t>(seconds) * 1000 * 1000);
+    }
+  }
   ulpWord(ulp_main_owns_bus) = 0;
 }
 
@@ -418,6 +454,10 @@ void releaseBus() {
 void refreshProgress() { readProgress(); }
 
 uint32_t ticks() { return ulp_tick_count; }
+
+bool crossedMidnightSince(const uint32_t tick) {
+  return ulpStarted() && cover_date::crossedMidnight(ulpWord(ulp_minute_of_day), ulpWord(ulp_tick_count) - tick);
+}
 
 bool drawsBand() { return drawsAnything(); }
 

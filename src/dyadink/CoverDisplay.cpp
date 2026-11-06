@@ -437,7 +437,11 @@ bool rewriteLast() {
   return true;
 }
 
-bool rewriteDue() { return !cover_clock::ulpStarted() || cover_clock::ticks() - lastRewriteTick >= REWRITE_MINUTES; }
+// The hourly rewrite, or the midnight one for the date under the clock.
+bool rewriteDue() {
+  return !cover_clock::ulpStarted() || cover_clock::ticks() - lastRewriteTick >= REWRITE_MINUTES ||
+         cover_clock::crossedMidnightSince(lastRewriteTick);
+}
 }  // namespace
 
 void chargerWakeMaintenance(const bool timer) {
@@ -470,7 +474,7 @@ void chargerWakeMaintenance(const bool timer) {
 
 void timerWakeMaintenance() {
   // Count in the ULP's minute ticks; no RTC read needed to decide.
-  if (cover_clock::ulpStarted() && cover_clock::ticks() - lastRewriteTick < REWRITE_MINUTES) return;
+  if (!rewriteDue()) return;
   // dip-7cg.57: the hourly rewrite is SD and SPI bound; 80 MHz does it at a
   // fraction of 240's current. The wake ends in deep sleep, so no restore.
   setCpuFrequencyMhz(80);

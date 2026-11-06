@@ -57,6 +57,10 @@ bool ulpStarted();
 // Minute ticks the ULP has counted since it was started.
 uint32_t ticks();
 
+// Whether local midnight has passed since the ULP's tick count was `tick`, so
+// the date under the clock is out of date. False without the ULP.
+bool crossedMidnightSince(uint32_t tick);
+
 }  // namespace cover_clock
 
 #endif

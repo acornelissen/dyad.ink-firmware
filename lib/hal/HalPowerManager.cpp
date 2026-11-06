@@ -52,11 +52,18 @@ void HalPowerManager::begin() {
   assert(modeMutex != nullptr);
 }
 
+uint64_t HalPowerManager::chargerTimerCapUs = 0;
+
 namespace {
 // Timer backstop while the charge window needs watching in deep sleep: the
 // charger's /INT is a 128 us pulse, and PWR_INT can be held low by a latched
 // gauge alert, when it cannot be armed at all.
 constexpr uint64_t CHARGE_WINDOW_SLEEP_US = 15ULL * 60 * 1000 * 1000;
+
+[[maybe_unused]] uint64_t chargeWindowSleepUs() {
+  const uint64_t cap = HalPowerManager::chargerTimerCapUs;
+  return cap > 0 && cap < CHARGE_WINDOW_SLEEP_US ? cap : CHARGE_WINDOW_SLEEP_US;
+}
 
 void applyChargeWindowLogged() {
   bool allowed = false;
@@ -92,7 +99,7 @@ void armChargerWake() {
   }
   const bool wokeOnInt =
       esp_reset_reason() == ESP_RST_DEEPSLEEP && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
-  if (vin || !idleHigh || wokeOnInt) esp_sleep_enable_timer_wakeup(CHARGE_WINDOW_SLEEP_US);
+  if (vin || !idleHigh || wokeOnInt) esp_sleep_enable_timer_wakeup(chargeWindowSleepUs());
 #endif  // the C3 boards have no ext0 and no charger interrupt line
 }
 }  // namespace
