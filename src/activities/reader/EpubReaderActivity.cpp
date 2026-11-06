@@ -537,7 +537,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 
   int marginTop, marginRight, marginBottom, marginLeft;
   renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
-  marginTop += SETTINGS.screenMargin;
+  marginTop = textTop(marginTop);
   marginLeft += SETTINGS.screenMargin;
 
   std::string chapterTitle;
@@ -583,9 +583,8 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       }
       int top, right, bottom, left;
       renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
-                                                                    left + SETTINGS.screenMargin,
-                                                                    top + SETTINGS.screenMargin, clipping.text);
+      auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(
+          renderer, mappedInput, std::move(page), left + SETTINGS.screenMargin, textTop(top), clipping.text);
       if (!lookup) {
         LOG_ERR("CLIP", "OOM: dictionary lookup activity");
         requestUpdate();
@@ -635,7 +634,7 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
                                    &orientedMarginLeft);
-  orientedMarginTop += SETTINGS.screenMargin;
+  orientedMarginTop = textTop(orientedMarginTop);
   orientedMarginLeft += SETTINGS.screenMargin;
   auto selector = makeUniqueNoThrow<EpubReaderFootnoteSelectActivity>(renderer, mappedInput, std::move(page),
                                                                       orientedMarginLeft, orientedMarginTop);
@@ -1984,7 +1983,7 @@ void EpubReaderActivity::renderBook() {
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
                                    &orientedMarginLeft);
-  orientedMarginTop += SETTINGS.screenMargin;
+  orientedMarginTop = textTop(orientedMarginTop);
   orientedMarginLeft += SETTINGS.screenMargin;
   orientedMarginRight += SETTINGS.screenMargin;
 
@@ -3196,6 +3195,25 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const uint8_t panels,
 }
 #endif
 
+// Where the page's text starts: the screen margin, and on a dyad.ink spread
+// the running heads above it (dip-7cg.30). Every layout and hit test uses it,
+// so the pages, links and clippings agree.
+int EpubReaderActivity::textTop(const int viewableTop) const {
+  int top = viewableTop + SETTINGS.screenMargin;
+#if FREEINK_DEVICE_DYADINK
+  if (headsAtTop()) top += spread_status::headReserve(renderer);
+#endif
+  return top;
+}
+
+bool EpubReaderActivity::headsAtTop() const {
+#if FREEINK_DEVICE_DYADINK
+  return dual_panel::spreadActive(renderer) && !companionActive() && SETTINGS.statusBarSpec().showsTitle();
+#else
+  return false;
+#endif
+}
+
 int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int y) const {
   int top, right, bottom, left;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
@@ -3216,8 +3234,7 @@ int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int
                                                  block->getBlockStyle().characterSpacing);
       if (width <= 0) continue;
       const uint16_t index = wordIndex++;
-      const Rect rect =
-          clippingWordRect(renderer, fontId, line, i, top + SETTINGS.screenMargin, left + SETTINGS.screenMargin, width);
+      const Rect rect = clippingWordRect(renderer, fontId, line, i, textTop(top), left + SETTINGS.screenMargin, width);
       if (x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height) continue;
       const auto range = block->wordSourceRange(i);
       for (size_t j = 0; j < CLIPPINGS.clippingCount(); ++j) {
@@ -3382,12 +3399,12 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
     const float barProgress = sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS
                                   ? (epub ? epub->calculateProgress(currentSpineIndex, spreadChapterProg) * 100 : 0)
                                   : spreadChapterProg * 100;
-    spread_status::draw(
-        renderer,
-        {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage, static_cast<int>(pageCount),
-         section ? section->isBuilding() : false, static_cast<int>(std::lround(bookProgress)),
-         static_cast<int>(barProgress), std::move(head), textYOffset, currentPageBookmarked,
-         spreadRight ? spreadTimeLeft : std::string(), renderer.getOrientation() != GfxRenderer::Portrait});
+    spread_status::draw(renderer,
+                        {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
+                         static_cast<int>(pageCount), section ? section->isBuilding() : false,
+                         static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress), std::move(head),
+                         textYOffset, currentPageBookmarked, spreadRight ? spreadTimeLeft : std::string(),
+                         renderer.getOrientation() != GfxRenderer::Portrait, headsAtTop(), SETTINGS.screenMargin});
     return;
   }
 #endif

@@ -335,6 +335,10 @@ class EpubReaderActivity final : public ReaderActivity {
   bool onButtonChord(ButtonChord chord) override;
   bool takesButtonChords() const override { return !inputOverPage() && !isAtEndOfBook(); }
 #endif
+  // Where the page's text starts below the viewable top: the screen margin,
+  // and on a dyad.ink spread the running heads (dip-7cg.30).
+  int textTop(int viewableTop) const;
+  bool headsAtTop() const;
   uint32_t sectionSerial = 0;  // bumped for every new Section: a re-layout
   void applyOrientation(uint8_t orientation);
   void applyInitialOrientation() override;

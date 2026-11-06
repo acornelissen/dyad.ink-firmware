@@ -22,6 +22,7 @@ constexpr int BOOKMARK_W = 16;
 constexpr int BOOKMARK_H = 14;
 constexpr int BOOKMARK_GAP = 4;
 constexpr int BOOKMARK_TOP_CROP = 2;
+constexpr int HEAD_GAP = 14;  // between the running head and the text
 
 // BaseTheme's status bar bookmark: the icon's top rows cropped.
 void drawBookmark(const GfxRenderer& r, const int x, const int y) {
@@ -119,8 +120,22 @@ void draw(const GfxRenderer& renderer, const Bar& bar) {
     renderer.fillRect(0, y, fill, sb.progressBarHeightPx + marginBottom - 1, true);
   }
 
-  // The title: centred on the panel if it fits there, else between the corners.
   if (bar.title.empty()) return;
+
+  // dip-7cg.30: a running head, centred over the text, nothing beside it.
+  if (bar.headAtTop) {
+    const int laneWidth = renderer.getScreenWidth() - 2 * metrics.statusBarHorizontalMargin - marginLeft - marginRight;
+    std::string head = bar.title;
+    if (renderer.getTextWidth(SMALL_FONT_ID, head.c_str()) > laneWidth) {
+      head = renderer.truncatedText(SMALL_FONT_ID, head.c_str(), laneWidth);
+    }
+    const int w = renderer.getTextWidth(SMALL_FONT_ID, head.c_str());
+    renderer.drawText(SMALL_FONT_ID, marginLeft + metrics.statusBarHorizontalMargin + (laneWidth - w) / 2,
+                      marginTop + bar.screenMargin, head.c_str());
+    return;
+  }
+
+  // The title: centred on the panel if it fits there, else between the corners.
   textY -= bar.titleYOffset;
   const int laneWidth = renderer.getScreenWidth() - metrics.statusBarHorizontalMargin * 2 - marginLeft - marginRight;
   const int marginL = leftUsed + TITLE_GAP;
@@ -141,6 +156,8 @@ void draw(const GfxRenderer& renderer, const Bar& bar) {
   renderer.drawText(SMALL_FONT_ID, offset + metrics.statusBarHorizontalMargin + marginLeft + (space - titleW) / 2,
                     textY, title.c_str());
 }
+
+int headReserve(const GfxRenderer& renderer) { return renderer.getLineHeight(SMALL_FONT_ID) + HEAD_GAP; }
 
 }  // namespace spread_status
 

@@ -26,9 +26,16 @@ struct Bar {
   bool bookmarked;
   std::string timeLeft;  // dip-q1f.10: panel B's time left in the chapter, or empty
   bool stacked = false;  // dip-q1f.8: tall mode, panels one above the other
+  // The title as a running head above the text, as in a printed book, rather
+  // than in the bar; drawn screenMargin below the panel's top.
+  bool headAtTop = false;
+  int screenMargin = 0;
 };
 
 void draw(const GfxRenderer& renderer, const Bar& bar);
+
+// The rows the running head takes above the text.
+int headReserve(const GfxRenderer& renderer);
 
 }  // namespace spread_status
 
