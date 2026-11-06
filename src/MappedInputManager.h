@@ -58,9 +58,10 @@ class MappedInputManager {
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
   bool consumeSuppressedRelease() const;
-  // dyad.ink menus act on SELECT's press, not its release: true on the press
-  // edge, and its release is then swallowed so it cannot act again on the
-  // screen the press opened. Elsewhere, the release as before.
+  // dyad.ink menus act on SELECT without waiting for its release: true when it
+  // comes up or has been held 120 ms, whichever is first (a held key's release
+  // is then swallowed), and never if MENU joins first (the quick panel chord).
+  // Elsewhere, the release as before.
   bool takePress(Button button) const;
   bool isPressed(Button button) const;
   bool hasTouch() const;
@@ -164,6 +165,8 @@ class MappedInputManager {
   mutable unsigned long touchHeldOverrideAt = 0;
   mutable uint16_t longPressFiredButtons = 0;
   mutable uint16_t suppressedReleaseButtons = 0;
+  mutable uint16_t pendingTakes = 0;  // takePress(): pressed, not acted yet
+  static constexpr unsigned long TAKE_HOLD_MS = 120;
 #if FREEINK_CAP_TOUCH
   bool powerConfirmClickFrame = false;
 #endif

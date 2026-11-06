@@ -426,9 +426,26 @@ bool MappedInputManager::wasLongPressed(const Button button, const unsigned long
 
 bool MappedInputManager::takePress(const Button button) const {
 #if FREEINK_DEVICE_DYADINK
-  if (!wasPressed(button)) return false;
-  suppressNextRelease(button);
-  return true;
+  // Acts when the key comes up or once it has been held TAKE_HOLD_MS, whichever
+  // is first, so a slow press acts without waiting for its release. MENU going
+  // down first makes it the MENU + SELECT chord (ActivityManager), never a press.
+  const uint16_t bit = 1u << static_cast<uint8_t>(button);
+  if (wasPressed(button)) pendingTakes |= bit;
+  if ((pendingTakes & bit) == 0) return false;
+  if (button != Button::Back && isPressed(Button::Back)) {
+    pendingTakes &= ~bit;
+    return false;
+  }
+  if (wasReleased(button)) {
+    pendingTakes &= ~bit;
+    return true;
+  }
+  if (isPressed(button) && getHeldTime() >= TAKE_HOLD_MS) {
+    pendingTakes &= ~bit;
+    suppressNextRelease(button);  // acted: its release must not act again
+    return true;
+  }
+  return false;
 #else
   return wasReleased(button);
 #endif
