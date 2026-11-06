@@ -412,18 +412,27 @@ void SettingsActivity::toggleSelectedSetting() {
           LOG_ERR("SETTINGS", "OOM: WifiSelectionActivity");
           return;
         }
-        startActivityForResult(std::move(activity), [](const ActivityResult&) {
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) {
           SETTINGS.saveToFile();
           // Every other WiFi consumer hands the radio to a session it owns;
           // these rows only save credentials, so nothing here would ever
           // release the driver's heap. The scan alone brings it up, so tear
           // down whether or not the user joined a network.
           if (WiFi.getMode() == WIFI_MODE_NULL) return;
+          // Unlike the onExit() teardowns, this runs from the loop task with
+          // no lock held; the popups paint straight to the panel.
+          RenderLock lock;
+          // The restart that follows would otherwise be the only sign that
+          // joining worked (Albert, 2026-11-06).
+          if (WiFi.status() == WL_CONNECTED) {
+            const std::string ssid = renderer.truncatedText(UI_12_FONT_ID, WiFi.SSID().c_str(), 240);
+            char text[96];
+            snprintf(text, sizeof(text), tr(STR_WIFI_JOINED), ssid.c_str());
+            GUI.drawPopup(renderer, text);
+            delay(1500);
+          }
           WiFi.disconnect(false);
           delay(30);
-          // Unlike the onExit() teardowns, this runs from the loop task with
-          // no lock held; the restart popup paints straight to the panel.
-          RenderLock lock;
           silentRestartToSettings();
         });
         break;
