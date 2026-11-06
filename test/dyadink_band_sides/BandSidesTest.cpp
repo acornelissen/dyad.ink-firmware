@@ -1,6 +1,6 @@
-// dyad.ink cover band side items (FW-05, dip-7cg.28): a book and the progress
-// at the left edge, the charge and a battery icon at the right, composed by the
-// main core for the ULP.
+// dyad.ink cover band side items (FW-05, dip-7cg.28, dip-7cg.62): a book over
+// the progress at the left edge, a battery over the charge at the right, each
+// number with its % sign, composed by the main core for the ULP.
 #include <gtest/gtest.h>
 
 #include "dyadink/CoverBandSides.h"
@@ -13,11 +13,11 @@ bool ink(const uint8_t* image, const int x, const int y) {
   return (image[y * CLOCK_SIDE_BYTES + x / 8] >> (7 - x % 8)) & 1;
 }
 
-// First and last ink columns, or {-1, -1} for a blank image.
-std::pair<int, int> inkColumns(const uint8_t* image) {
+// First and last ink columns over rows [y0, y0 + h), or {-1, -1} for none.
+std::pair<int, int> inkColumns(const uint8_t* image, const int y0 = 0, const int h = CLOCK_SIDE_ROWS) {
   int first = -1, last = -1;
   for (int x = 0; x < WIDTH; ++x) {
-    for (int y = 0; y < CLOCK_SIDE_ROWS; ++y) {
+    for (int y = y0; y < y0 + h; ++y) {
       if (ink(image, x, y)) {
         if (first < 0) first = x;
         last = x;
@@ -28,9 +28,16 @@ std::pair<int, int> inkColumns(const uint8_t* image) {
   return {first, last};
 }
 
-int digitsWidth(const char* digits) {
+std::pair<int, int> iconColumns(const uint8_t* image) { return inkColumns(image, 0, cover_band_sides::ICON_ROWS); }
+std::pair<int, int> numberColumns(const uint8_t* image) {
+  return inkColumns(image, cover_band_sides::NUMBER_TOP, cover_band_font::ROWS);
+}
+
+int textWidth(const char* text) {
   int w = 0;
-  for (const char* c = digits; *c; ++c) w += cover_band_font::GLYPHS[*c - '0'].width;
+  for (const char* c = text; *c; ++c) {
+    w += cover_band_font::GLYPHS[*c == '%' ? cover_band_font::PERCENT : *c - '0'].width;
+  }
   return w;
 }
 
@@ -41,37 +48,44 @@ int inkIn(const uint8_t* image, const int x0, const int y0, const int w, const i
     for (int x = x0; x < x0 + w; ++x) n += ink(image, x, y);
   return n;
 }
+
+// Ink centred on the column, to within the glyphs' uneven side bearings.
+void expectCentredOn(const std::pair<int, int>& columns, const int centre, const char* what) {
+  ASSERT_GE(columns.first, 0) << what;
+  EXPECT_LE(std::abs(columns.first + columns.second - 2 * centre), 4)
+      << what << " " << columns.first << ".." << columns.second;
+}
 }  // namespace
 
-// The icons say which number is which, so neither side carries a % sign, and
-// the widest of each (100) fits the 72 px slot the ULP copies.
-TEST(BandSides, WidestItemsFitTheSideSlot) {
+TEST(BandSides, TheWidestNumbersFitTheSideSlotWithTheirSign) {
   using namespace cover_band_sides;
-  EXPECT_EQ(cover_band_font::ROWS, CLOCK_SIDE_ROWS);
-  EXPECT_LE(EDGE_PX + BOOK_W + ICON_GAP_PX + digitsWidth("100"), WIDTH);
-  EXPECT_LE(digitsWidth("100") + ICON_GAP_PX + BATTERY_W + EDGE_PX, WIDTH);
+  EXPECT_LE(NUMBER_TOP + cover_band_font::ROWS, CLOCK_SIDE_ROWS);
+  EXPECT_GE(LEFT_CENTRE - textWidth("100%") / 2, EDGE_PX);
+  EXPECT_LE(RIGHT_CENTRE + (textWidth("100%") + 1) / 2, WIDTH - EDGE_PX);
 }
 
-TEST(BandSides, ProgressIsABookThenTheNumberFromTheLeftEdge) {
+TEST(BandSides, ProgressIsABookOverTheNumberWithItsSign) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
   progress(62, image);
-  const auto [first, last] = inkColumns(image);
-  EXPECT_EQ(first, EDGE_PX);  // the book's outline
-  EXPECT_GT(inkIn(image, EDGE_PX, 0, BOOK_W, CLOCK_SIDE_ROWS), 0);
-  const int digitsAt = EDGE_PX + BOOK_W + ICON_GAP_PX;
-  EXPECT_EQ(inkIn(image, EDGE_PX + BOOK_W, 0, ICON_GAP_PX, CLOCK_SIDE_ROWS), 0);  // air before the number
-  EXPECT_GT(inkIn(image, digitsAt, 0, digitsWidth("62"), CLOCK_SIDE_ROWS), 0);
-  EXPECT_LT(last, digitsAt + digitsWidth("62"));  // no % after it
+  expectCentredOn(iconColumns(image), LEFT_CENTRE, "book");
+  expectCentredOn(numberColumns(image), LEFT_CENTRE, "number");
+  const auto [first, last] = numberColumns(image);
+  EXPECT_GE(last - first + 1, textWidth("62%") - 4);                        // the % is there
+  EXPECT_EQ(inkIn(image, 0, ICON_ROWS, WIDTH, NUMBER_TOP - ICON_ROWS), 0);  // air between them
 }
 
-TEST(BandSides, BatteryIsTheNumberThenAnIconAtTheRightEdge) {
+TEST(BandSides, BatteryIsAnIconOverTheChargeWithItsSign) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
   battery(82, false, image);
-  const auto [first, last] = inkColumns(image);
-  EXPECT_EQ(last, WIDTH - 1 - EDGE_PX);  // the icon's nub
-  EXPECT_GE(first, WIDTH - EDGE_PX - BATTERY_W - ICON_GAP_PX - digitsWidth("82"));
+  expectCentredOn(iconColumns(image), RIGHT_CENTRE, "battery");
+  expectCentredOn(numberColumns(image), RIGHT_CENTRE, "number");
+  const auto [first, last] = numberColumns(image);
+  EXPECT_GE(last - first + 1, textWidth("82%") - 4);
+  EXPECT_LE(inkColumns(image).second, WIDTH - 1 - EDGE_PX);
+  battery(100, false, image);
+  EXPECT_LE(inkColumns(image).second, WIDTH - 1 - EDGE_PX);
 }
 
 TEST(BandSides, BatteryFillTracksTheCharge) {
@@ -80,8 +94,9 @@ TEST(BandSides, BatteryFillTracksTheCharge) {
   battery(0, false, empty);
   battery(50, false, half);
   battery(100, false, full);
-  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
-  const auto fill = [&](const uint8_t* image) { return inkIn(image, iconAt + 3, ICON_TOP + 3, BATTERY_FILL_W, 6); };
+  const auto fill = [&](const uint8_t* image) {
+    return inkIn(image, BATTERY_AT + 3, BATTERY_TOP + 3, BATTERY_FILL_W, 6);
+  };
   EXPECT_EQ(fill(empty), 0);
   EXPECT_GT(fill(half), 0);
   EXPECT_LT(fill(half), fill(full));
@@ -98,11 +113,10 @@ TEST(BandSides, ChargingPutsTheBoltInsideTheIconAndFitsAtFull) {
     battery(percent, false, plain);
     battery(percent, true, charging);
     EXPECT_EQ(inkColumns(charging), inkColumns(plain)) << percent;  // nothing added outside the icon
-    const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
     for (int y = 0; y < CLOCK_SIDE_ROWS; ++y) {
       for (int x = 0; x < WIDTH; ++x) {
-        const bool insideBody =
-            x >= iconAt + 2 && x < iconAt + BATTERY_BODY_W - 2 && y >= ICON_TOP + 2 && y < ICON_TOP + BATTERY_H - 2;
+        const bool insideBody = x >= BATTERY_AT + 2 && x < BATTERY_AT + BATTERY_BODY_W - 2 && y >= BATTERY_TOP + 2 &&
+                                y < BATTERY_TOP + BATTERY_H - 2;
         if (!insideBody) ASSERT_EQ(ink(charging, x, y), ink(plain, x, y)) << percent << " x " << x << " y " << y;
       }
     }
@@ -148,44 +162,48 @@ TEST(BandSides, LargeClockStripIsBlackInkUnderTheDigitEdges) {
 }
 
 // dip-q1f.12: the reading goal ring and streak.
+namespace {
+constexpr int RING_X = cover_band_sides::LEFT_CENTRE - cover_band_sides::RING_D / 2;
+int ring(const uint8_t* image) {
+  return inkIn(image, RING_X, 0, cover_band_sides::RING_D, cover_band_sides::ICON_ROWS);
+}
+}  // namespace
+
 TEST(BandSides, GoalRingFillsWithTodaysReading) {
   using namespace cover_band_sides;
   uint8_t empty[IMAGE_BYTES], half[IMAGE_BYTES], full[IMAGE_BYTES];
-  cover_band_sides::goal(0, 0, empty);
-  cover_band_sides::goal(50, 0, half);
-  cover_band_sides::goal(100, 0, full);
-  const int ringEmpty = inkIn(empty, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS);
-  const int ringHalf = inkIn(half, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS);
-  const int ringFull = inkIn(full, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS);
-  EXPECT_GT(ringEmpty, 0);  // an outline shows where the ring is
-  EXPECT_LT(ringEmpty, ringHalf);
-  EXPECT_LT(ringHalf, ringFull);
+  goal(0, 0, empty);
+  goal(50, 0, half);
+  goal(100, 0, full);
+  EXPECT_GT(ring(empty), 0);  // an outline shows where the ring is
+  EXPECT_LT(ring(empty), ring(half));
+  EXPECT_LT(ring(half), ring(full));
   // Half fills the right half (clockwise from the top), not the left.
-  const int mid = EDGE_PX + RING_D / 2;
-  EXPECT_GT(inkIn(half, mid + 1, 0, RING_D / 2, CLOCK_SIDE_ROWS), inkIn(half, EDGE_PX, 0, RING_D / 2, CLOCK_SIDE_ROWS));
+  const int mid = RING_X + RING_D / 2;
+  EXPECT_GT(inkIn(half, mid + 1, 0, RING_D / 2, ICON_ROWS), inkIn(half, RING_X, 0, RING_D / 2, ICON_ROWS));
+  expectCentredOn(iconColumns(full), LEFT_CENTRE, "ring");
 }
 
-TEST(BandSides, GoalStreakFollowsTheRingAndFits) {
+TEST(BandSides, GoalStreakSitsUnderTheRing) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
-  cover_band_sides::goal(40, 0, image);
-  EXPECT_EQ(inkColumns(image).second, EDGE_PX + RING_D - 1) << "no streak, no number";
-  cover_band_sides::goal(40, 7, image);
-  const int start = EDGE_PX + RING_D + ICON_GAP_PX;
-  EXPECT_EQ(inkIn(image, EDGE_PX + RING_D, 0, ICON_GAP_PX, CLOCK_SIDE_ROWS), 0);
-  EXPECT_GT(inkIn(image, start, 0, digitsWidth("7"), CLOCK_SIDE_ROWS), 0);
-  cover_band_sides::goal(100, 5000, image);  // shown as 99
-  EXPECT_LE(inkColumns(image).second, start + digitsWidth("99") - 1);
-  EXPECT_LT(inkColumns(image).second, WIDTH);
+  goal(40, 0, image);
+  EXPECT_EQ(numberColumns(image).first, -1) << "no streak, no number";
+  goal(40, 7, image);
+  expectCentredOn(numberColumns(image), LEFT_CENTRE, "streak");
+  const auto [first, last] = numberColumns(image);
+  EXPECT_LE(last - first + 1, textWidth("7"));  // days, not a percent: no sign
+  goal(100, 5000, image);                       // shown as 99
+  EXPECT_LE(numberColumns(image).second - numberColumns(image).first + 1, textWidth("99"));
 }
 
 TEST(BandSides, GoalRingFillsClockwiseFromTheTop) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
-  cover_band_sides::goal(30, 0, image);  // a little past three o'clock
-  const int cx = EDGE_PX + RING_D / 2;
-  const int cy = CLOCK_SIDE_ROWS / 2;
-  // Mid-ring at twelve, three, six and nine o'clock (radius 6, inside the band).
+  goal(30, 0, image);  // a little past three o'clock
+  const int cx = RING_X + RING_D / 2;
+  const int cy = ICON_ROWS / 2;
+  // Mid-ring at twelve, three, six and nine o'clock (radius 6).
   EXPECT_TRUE(ink(image, cx, cy - 6));   // twelve: the start
   EXPECT_TRUE(ink(image, cx + 5, cy));   // three: filled
   EXPECT_FALSE(ink(image, cx, cy + 5));  // six: not yet
@@ -195,50 +213,44 @@ TEST(BandSides, GoalRingFillsClockwiseFromTheTop) {
 TEST(BandSides, GoalRingShowsASliverForAnyReadingAndClosesOnlyAtTheGoal) {
   using namespace cover_band_sides;
   uint8_t empty[IMAGE_BYTES], sliver[IMAGE_BYTES], nearly[IMAGE_BYTES], full[IMAGE_BYTES];
-  cover_band_sides::goal(0, 0, empty);
-  cover_band_sides::goal(1, 0, sliver);
-  cover_band_sides::goal(99, 0, nearly);
-  cover_band_sides::goal(100, 0, full);
-  const auto ring = [&](const uint8_t* image) { return inkIn(image, EDGE_PX, 0, RING_D, CLOCK_SIDE_ROWS); };
+  goal(0, 0, empty);
+  goal(1, 0, sliver);
+  goal(99, 0, nearly);
+  goal(100, 0, full);
   EXPECT_GT(ring(sliver), ring(empty));
   EXPECT_LT(ring(nearly), ring(full));  // a gap until the goal is met
 }
 
 // dip-q1f.13: days of battery left.
-TEST(BandSides, BatteryDaysIsTheNumberADThenTheIconAtTheRightEdge) {
+TEST(BandSides, BatteryDaysIsTheIconOverTheNumberAndAD) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
-  cover_band_sides::batteryDays(12, 60, image);
-  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
-  const int dayAt = iconAt - ICON_GAP_PX - DAY_W;
-  EXPECT_EQ(inkColumns(image).second, WIDTH - EDGE_PX - 1);                    // the icon's right edge
-  EXPECT_GT(inkIn(image, dayAt, 0, DAY_W, CLOCK_SIDE_ROWS), 0);                // the d
-  EXPECT_EQ(inkIn(image, dayAt + DAY_W, 0, ICON_GAP_PX, CLOCK_SIDE_ROWS), 0);  // air before the icon
-  // The number's glyph boxes end a pixel before the d (glyphs carry side bearings).
-  EXPECT_GE(inkColumns(image).first, dayAt - 1 - digitsWidth("12"));
-  EXPECT_GT(inkIn(image, dayAt - 1 - digitsWidth("12"), 0, digitsWidth("12"), CLOCK_SIDE_ROWS), 0);
+  batteryDays(12, 60, image);
+  expectCentredOn(iconColumns(image), RIGHT_CENTRE, "battery");
+  expectCentredOn(numberColumns(image), RIGHT_CENTRE, "days");
+  const auto [first, last] = numberColumns(image);
+  EXPECT_GE(last - first + 1, textWidth("12") + DAY_W - 4);  // the d is there
 }
 
 TEST(BandSides, BatteryDaysFitsAtItsWidest) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
-  cover_band_sides::batteryDays(5000, 100, image);  // shown as 99
+  batteryDays(5000, 100, image);  // shown as 99
   EXPECT_GE(inkColumns(image).first, 0);
-  EXPECT_LE(digitsWidth("99") + 1 + DAY_W + ICON_GAP_PX + BATTERY_W + EDGE_PX, WIDTH);
+  EXPECT_LE(inkColumns(image).second, WIDTH - 1 - EDGE_PX);
 }
 
 TEST(BandSides, BatteryDaysUnknownIsBlank) {
   using namespace cover_band_sides;
   uint8_t image[IMAGE_BYTES];
-  cover_band_sides::batteryDays(-1, 60, image);
+  batteryDays(-1, 60, image);
   EXPECT_EQ(inkColumns(image).first, -1);
 }
 
 TEST(BandSides, BatteryDaysIconFillTracksTheCharge) {
   using namespace cover_band_sides;
   uint8_t low[IMAGE_BYTES], high[IMAGE_BYTES];
-  cover_band_sides::batteryDays(5, 20, low);
-  cover_band_sides::batteryDays(5, 80, high);
-  const int iconAt = WIDTH - EDGE_PX - BATTERY_W;
-  EXPECT_LT(inkIn(low, iconAt, 0, BATTERY_W, CLOCK_SIDE_ROWS), inkIn(high, iconAt, 0, BATTERY_W, CLOCK_SIDE_ROWS));
+  batteryDays(5, 20, low);
+  batteryDays(5, 80, high);
+  EXPECT_LT(inkIn(low, BATTERY_AT, 0, BATTERY_W, ICON_ROWS), inkIn(high, BATTERY_AT, 0, BATTERY_W, ICON_ROWS));
 }

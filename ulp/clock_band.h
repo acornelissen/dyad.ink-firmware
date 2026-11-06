@@ -21,10 +21,11 @@ extern "C" {
 #define CLOCK_BAND_DATE_ROW (CLOCK_LCD_HEIGHT - CLOCK_BAND_DATE_ROWS)
 #define CLOCK_GLYPH_BLANK (-1)
 #define CLOCK_GLYPH_COLON 10
-// FW-05: two side items, white ink, vertically centred on the band at its
-// edges: book progress at the left, battery at the right. The main core
-// composes them (dyadink/CoverBandSides.h); the ULP only copies them.
-#define CLOCK_SIDE_ROWS 17
+// FW-05: two side items, white ink, vertically centred on the band's clock
+// rows at its edges: book progress at the left, battery at the right, each an
+// icon over its number. The main core composes them (dyadink/CoverBandSides.h);
+// the ULP only copies them.
+#define CLOCK_SIDE_ROWS 36
 #define CLOCK_SIDE_BYTES 9
 
 // What the ULP redraws each minute (FW-04): nothing, the band, or the Clock
