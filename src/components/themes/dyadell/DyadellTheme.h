@@ -23,11 +23,17 @@ constexpr ThemeMetrics values = [] {
   v.listSidePadding = 20;
   v.listHeaderLabel = true;
   v.popupCornerRadius = 0;
+  // A square popup is a black frame round a white fill (BaseTheme::drawPopup),
+  // so its text is black; Lyra's white text suits its black rounded popups and
+  // left every Dyadell popup a blank box.
+  v.popupTextInverted = true;
   v.controlRadius = 0;
   v.sheetRadius = 0;
   v.capsuleRadius = 0;
   return v;
 }();
+static_assert(values.popupCornerRadius > 0 || values.popupTextInverted,
+              "a square popup has a white fill: its text must be black");
 }  // namespace DyadellMetrics
 
 class DyadellTheme : public LyraTheme {
