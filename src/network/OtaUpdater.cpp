@@ -169,8 +169,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   size_t hdrLen = 0;
   bool wrongChip = false;
   // All S3 boards share a chip_id, so also scan the stream for the embedded
-  // board tag (FirmwareBoardTag.h). An untagged image passes; a tag naming a
-  // different board aborts the download. The wrong image may partially land in
+  // board tag (FirmwareBoardTag.h). A tag naming a different board aborts the
+  // download; an untagged image is refused at the end where the board requires
+  // its own tag (dyad.ink). The wrong image may partially land in
   // the inactive OTA slot, but esp_ota_abort() below means it never becomes
   // the boot target.
   board_tag::Scanner tagScanner;
@@ -214,8 +215,10 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
     return true;
   });
 
-  if (wrongChip || tagScanner.mismatch()) {
-    LOG_ERR("OTA", "Firmware install aborted: wrong device");
+  // Only once the whole image is in: a missing own tag can only be known then.
+  if (wrongChip || tagScanner.mismatch() || (fetchOk && flashOk && tagScanner.rejected())) {
+    LOG_ERR("OTA", "Firmware install aborted: wrong device%s",
+            !wrongChip && !tagScanner.mismatch() ? " (untagged image)" : "");
     esp_ota_abort(otaHandle);
     return WRONG_DEVICE_ERROR;
   }

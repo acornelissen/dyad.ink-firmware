@@ -168,8 +168,8 @@ Result validateImageFile(const char* sdPath, size_t partitionSize) {
   uint8_t xorAccum = CHECKSUM_SEED;
   size_t pos = HEADER_SIZE;
   // Board tag: scanned from the same segment stream the hash pass already
-  // reads, so the check is free of extra I/O. Only a present-and-mismatched
-  // tag rejects; untagged images (forks, other projects) pass.
+  // reads, so the check is free of extra I/O. A tag naming another board
+  // rejects; so does a missing tag on a board that requires its own (dyad.ink).
   board_tag::Scanner tagScanner;
 
   for (uint8_t i = 0; i < segCount; i++) {
@@ -207,9 +207,10 @@ Result validateImageFile(const char* sdPath, size_t partitionSize) {
     pos += dataLen;
   }
 
-  if (tagScanner.mismatch()) {
-    LOG_ERR("FLASH", "validate: wrong board: image=%s device=%.*s", tagScanner.foundName(),
-            static_cast<int>(board_tag::boardNameLen()), board_tag::boardName());
+  if (tagScanner.rejected()) {
+    LOG_ERR("FLASH", "validate: wrong board: image=%s device=%.*s",
+            tagScanner.mismatch() ? tagScanner.foundName() : "(untagged)", static_cast<int>(board_tag::boardNameLen()),
+            board_tag::boardName());
     mbedtls_sha256_free(&shaCtx);
     file.close();
     return Result::WRONG_BOARD;

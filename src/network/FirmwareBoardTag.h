@@ -12,10 +12,14 @@
 // The tag is "CROSSPOINT-BOARD-V1:<board>;" stored once in .rodata — the
 // scanner's needle references the same array, so a CrossPoint image contains
 // exactly one occurrence. Images without a tag (other projects, forks, older
-// releases) are allowed: the guard only rejects a tag naming a DIFFERENT
-// board.
+// releases) are allowed, and the guard only rejects a tag naming a DIFFERENT
+// board, except on boards that require their own tag (dyad.ink): there an
+// untagged image is refused too, so only a dyad.ink build installs.
 
 namespace board_tag {
+
+// Whether this build refuses images that do not carry its own board's tag.
+extern const bool REQUIRE_OWN_TAG;
 
 // Full tag: magic prefix + board name + ';'.
 extern const char TAG[];
@@ -30,12 +34,16 @@ size_t boardNameLen();
 // boundaries splitting the tag are handled.
 class Scanner {
  public:
+  explicit Scanner(bool requireOwnTag = REQUIRE_OWN_TAG) : requireOwn(requireOwnTag) {}
   void feed(const uint8_t* data, size_t len);
   // True once a tag naming a different board has been seen. Valid mid-stream:
   // callers may abort a download as soon as this turns true.
   bool mismatch() const { return mismatchFound; }
   // Board name from the offending tag, for logging (empty until mismatch()).
   const char* foundName() const { return mismatchFound ? captured : ""; }
+  // After the whole image: a tag naming another board, or, where this board
+  // requires its own tag, no such tag at all.
+  bool rejected() const { return mismatchFound || (requireOwn && !ownFound); }
 
  private:
   static constexpr size_t MAX_NAME = 23;
@@ -44,6 +52,8 @@ class Scanner {
   size_t magicMatched = 0;
   bool capturing = false;
   bool mismatchFound = false;
+  bool ownFound = false;
+  bool requireOwn;
 };
 
 }  // namespace board_tag

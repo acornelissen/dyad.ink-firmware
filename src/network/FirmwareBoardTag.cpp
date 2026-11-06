@@ -51,6 +51,14 @@ constexpr size_t MAGIC_LEN = sizeof("CROSSPOINT-BOARD-V1:") - 1;
 
 const char TAG[] = "CROSSPOINT-BOARD-V1:" CROSSPOINT_BOARD_NAME ";";
 
+// dyad.ink installs only dyad.ink builds: an untagged image (upstream
+// CrossPoint, another fork) would boot and drive pins wired for another board.
+#if FREEINK_DEVICE_DYADINK
+const bool REQUIRE_OWN_TAG = true;
+#else
+const bool REQUIRE_OWN_TAG = false;
+#endif
+
 const char* boardName() { return TAG + MAGIC_LEN; }
 size_t boardNameLen() { return sizeof(TAG) - 1 - MAGIC_LEN - 1; }  // strip magic and ';'
 
@@ -66,6 +74,7 @@ void Scanner::feed(const uint8_t* data, size_t len) {
           mismatchFound = true;
           return;
         }
+        ownFound = true;
       } else if (nameLen < MAX_NAME && c > 0x20 && c < 0x7F) {
         captured[nameLen++] = c;
       } else {
