@@ -268,7 +268,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t statusBarBattery = 1;
   uint8_t xtcStatusBarMode = XTC_STATUS_BAR_HIDE;
   // Clock display in status bar (any board whose RTC probe succeeds)
+#if FREEINK_DEVICE_DYADINK
+  // dyad.ink's running heads put the clock by the hinge on panel B (Albert, 2026-11-06).
+  uint8_t statusBarClock = STATUS_BAR_CLOCK_RIGHT;
+#else
   uint8_t statusBarClock = STATUS_BAR_CLOCK_HIDE;
+#endif
   // LEGACY, kept for migration only: quarter-hour UTC offset biased by 48
   // (48 = UTC+0). Superseded by clockTimezone; read once by
   // timezones::activeIndex() when clockTimezone is unset.
@@ -383,7 +388,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t sleepTimeoutMinutes = 10;
   // E-ink refresh frequency (default 15 pages)
   uint8_t refreshFrequency = REFRESH_15;
+#if FREEINK_DEVICE_DYADINK
+  // Justified lines without it open wide gaps (Albert, 2026-11-06).
+  uint8_t hyphenationEnabled = 1;
+#else
   uint8_t hyphenationEnabled = 0;
+#endif
 
   // Reader screen margin settings
   static constexpr uint8_t SCREEN_MARGIN_MIN = 5;
