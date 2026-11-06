@@ -180,8 +180,13 @@ void StatusBarSettingsActivity::handleSelection() {
       break;
 #endif
     case ITEM_CLOCK:
-      SETTINGS.statusBarClock = (SETTINGS.statusBarClock + 1) % STATUS_BAR_CLOCK_ITEMS;
-      break;
+      // A choice list like the other three-way rows, rather than cycling.
+      optionPopup.show(StrId::STR_CLOCK, statusBarClockNames, STATUS_BAR_CLOCK_ITEMS, SETTINGS.statusBarClock,
+                       [this](int idx) {
+                         SETTINGS.statusBarClock = idx;
+                         SETTINGS.saveToFile();
+                       });
+      return;
     default:
       return;
   }
