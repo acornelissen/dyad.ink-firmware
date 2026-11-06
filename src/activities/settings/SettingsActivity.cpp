@@ -209,9 +209,14 @@ void SettingsActivity::rebuildSettings() {
   // asset isn't published yet just report no update available. The Picco's
   // stock layout has one app slot (partitions_picco.csv), so it cannot update
   // itself either way.
+  // dyad.ink has no public release source yet (dip-7cg.63): upstream never
+  // publishes a dyad.ink asset, so the check could only ever say no. Updates
+  // come from the SD card until there is one.
   if (!BoardConfig::isPicco()) {
-    addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates,
-              StrId::STR_HELP_CHECK_UPDATES);
+    if (!BoardConfig::isDyadink()) {
+      addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates,
+                StrId::STR_HELP_CHECK_UPDATES);
+    }
     addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate,
               StrId::STR_HELP_SD_FIRMWARE_UPDATE);
   }
