@@ -1042,6 +1042,11 @@ void setup() {
 
 void loop() {
   resetTaskWatchdogIfSubscribed();  // dip-7cg.57
+  static bool loopMarked = false;
+  if (!loopMarked) {
+    loopMarked = true;
+    bench::markBoot("loop");
+  }
 #if FREEINK_DEVICE_DYADINK
   // Booted without a card: look for one every two seconds and start afresh
   // when it is in.

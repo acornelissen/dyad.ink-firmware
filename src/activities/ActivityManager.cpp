@@ -1,5 +1,9 @@
 #include "ActivityManager.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/BenchCommands.h"
+#endif
+
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
 #include <FontCacheManager.h>
@@ -120,6 +124,13 @@ void ActivityManager::renderTaskLoop() {
       dual_panel::syncHints();
 #endif
       paintedVisit.store(renderingVisit, std::memory_order_release);
+#if FREEINK_DEVICE_DYADINK
+      static bool firstPaintMarked = false;
+      if (!firstPaintMarked) {
+        firstPaintMarked = true;
+        bench::markBoot(currentActivity->isReaderActivity() ? "first page" : "first paint");
+      }
+#endif
     }
     // Notify any task blocked in requestUpdateAndWait() that the render is done.
     TaskHandle_t waiter = nullptr;

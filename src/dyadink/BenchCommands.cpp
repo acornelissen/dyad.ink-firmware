@@ -96,7 +96,39 @@ void logLastSleep() {
   sleepMagic = 0;
 }
 
-void begin() { InputManager::setButtonHook(pollHook); }
+namespace {
+constexpr uint32_t MARKS_MAGIC = 0x4D41524B;  // "MARK"
+RTC_NOINIT_ATTR uint32_t marksMagic;
+RTC_NOINIT_ATTR char bootMarks[192];  // this boot's, written as they happen
+char previousMarks[192] = "none";     // the boot before, copied at begin()
+
+void appendMark(const char* text) {
+  const size_t used = strnlen(bootMarks, sizeof(bootMarks));
+  snprintf(bootMarks + used, sizeof(bootMarks) - used, "%s; ", text);
+}
+}  // namespace
+
+void markBoot(const char* what) {
+  char text[48];
+  snprintf(text, sizeof(text), "%s %lu", what, millis());
+  appendMark(text);
+  LOG_INF("BENCH", "Boot mark: %s ms", text);
+}
+
+void begin() {
+  InputManager::setButtonHook(pollHook);
+  if (marksMagic == MARKS_MAGIC) {
+    bootMarks[sizeof(bootMarks) - 1] = '\0';
+    snprintf(previousMarks, sizeof(previousMarks), "%s", bootMarks);
+  }
+  marksMagic = MARKS_MAGIC;
+  bootMarks[0] = '\0';
+  char text[48];
+  snprintf(text, sizeof(text), "reset %d wake %d", static_cast<int>(esp_reset_reason()),
+           static_cast<int>(esp_sleep_get_wakeup_cause()));
+  appendMark(text);
+  markBoot("begin");
+}
 
 bool handle(const String& cmd) {
   if (cmd == "SCREENSHOT_B") {
@@ -159,6 +191,10 @@ bool handle(const String& cmd) {
     if (bar != std::string::npos) text[bar] = '\n';
     activityManager.goToFullScreenMessage(text);
     logSerial.printf("KEY_OK\n");
+    return true;
+  }
+  if (cmd == "BOOTMARKS") {
+    logSerial.printf("BOOTMARKS:previous: %s| this: %s\nKEY_OK\n", previousMarks, bootMarks);
     return true;
   }
   if (cmd == "HOME") {

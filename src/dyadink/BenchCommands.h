@@ -17,6 +17,7 @@
 //   CMD:FRONTLIGHT ON|OFF  switch the frontlight
 //   CMD:POPUP <text>    the theme's popup over the current screen
 //   CMD:MESSAGE <title>|<body>  a message page, as for no card
+//   CMD:BOOTMARKS       the previous boot's milestones and this one's
 //   CMD:RESTART         software restart (resumes the last book, if one was open)
 //   CMD:HOME            go to Home, so a walk starts from a known screen
 //   CMD:SETTINGS <n>    open settings section n (SettingsSection order; End = the list)
@@ -32,6 +33,9 @@ void begin();
 void noteSleep(const char* reason);
 void noteSleepIfUnset(const char* reason);
 void logLastSleep();
+// Wake-to-input timing: marks this boot's milestones (ms since boot), kept in
+// RTC memory so CMD:BOOTMARKS can read a wake's after the port's reset.
+void markBoot(const char* what);
 // True when `cmd` (the text after "CMD:") was a bench command.
 bool handle(const String& cmd);
 #else
@@ -39,6 +43,7 @@ inline void begin() {}
 inline void noteSleep(const char*) {}
 inline void noteSleepIfUnset(const char*) {}
 inline void logLastSleep() {}
+inline void markBoot(const char*) {}
 inline bool handle(const String&) { return false; }
 #endif
 
