@@ -434,51 +434,110 @@ void showLevelContext(const char* name, const uint8_t percent, const char* help)
   refreshPending = true;
 }
 
-void showCredits() {
+namespace {
+// About's credits, laid out as pages of placed lines: the CrossPoint credit
+// on the first, the fonts and their licence from the second on.
+struct CreditLine {
+  int font;
+  EpdFontFamily::Style style;
+  std::string text;
+  int y;
+};
+
+class CreditPages {
+ public:
+  CreditPages(const int width, const int top, const int bottom) : width(width), top(top), bottom(bottom) { newPage(); }
+
+  void newPage() {
+    pages.emplace_back();
+    y = top;
+  }
+
+  void gap(const int px) {
+    if (!pages.back().empty()) y += px;
+  }
+
+  void text(const int font, const char* s, const int advance,
+            const EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
+    for (auto& line : rendererB.wrappedText(font, s, width, 40, style)) {
+      if (y + advance > bottom && !pages.back().empty()) newPage();
+      pages.back().push_back({font, style, std::move(line), y});
+      y += advance;
+    }
+  }
+
+  std::vector<std::vector<CreditLine>> pages;
+
+ private:
+  int width, top, bottom, y = 0;
+};
+
+constexpr int CREDITS_LEFT = 28;  // panel B's margins: 28 px at the hinge, 48 px at the outer edge
+
+CreditPages layOutCredits() {
+  const int small = rendererB.getLineHeight(SMALL_FONT_ID);
+  CreditPages c(rendererB.getScreenWidth() - CREDITS_LEFT - 48, dyadink_hints::TAB_H + 24,
+                rendererB.getScreenHeight() - 20);
+  c.text(UI_12_FONT_ID, credits::HEADING, 34, EpdFontFamily::BOLD);
+  c.gap(8);
+  c.text(UI_10_FONT_ID, credits::THANKS, 30);
+  // The address and the notices in the small face: the reading face cuts the
+  // address, and the notices are long.
+  c.text(SMALL_FONT_ID, credits::SOURCE, small);
+  c.gap(small);
+  for (const char* line : credits::COPYRIGHTS) c.text(SMALL_FONT_ID, line, small);
+  c.text(SMALL_FONT_ID, credits::LICENCE_NAME, small);
+  for (const char* paragraph : credits::MIT_NOTICE) {
+    c.gap(small / 2);
+    c.text(SMALL_FONT_ID, paragraph, small);
+  }
+
+  c.newPage();
+  c.text(UI_12_FONT_ID, "Fonts", 34, EpdFontFamily::BOLD);
+  for (const auto& font : credits::FONTS) {
+    c.gap(12);
+    c.text(UI_10_FONT_ID, font.name, 30, EpdFontFamily::BOLD);
+    c.text(SMALL_FONT_ID, font.use, small);
+    c.text(SMALL_FONT_ID, font.copyright, small);
+  }
+  for (const auto& block : credits::OFL) {
+    c.gap(block.heading ? small : small / 2);
+    c.text(SMALL_FONT_ID, block.text, small, block.heading ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+  }
+  return c;
+}
+}  // namespace
+
+int creditPages() {
+  static int count = 0;  // the text and faces are fixed, so laid out once
+  if (count == 0 && panelBPresent) count = static_cast<int>(layOutCredits().pages.size());
+  return std::max(count, 1);
+}
+
+int showCredits(int page) {
   claimed = true;
-  if (!panelBPresent) return;
-  const std::string key = "\x04credits";
-  if (key == shownKey) return;
+  if (!panelBPresent) return 1;
+  // Laid out on each call: the pages are text only, and this skips the redraw
+  // whenever the page and its hints are what panel B shows.
+  const auto c = layOutCredits();
+  const int count = static_cast<int>(c.pages.size());
+  page = std::max(0, std::min(page, count - 1));
+  const std::string key = "\x04" + std::to_string(page) + '\x1f' + hintsKey();
+  if (key == shownKey) return count;
   settle();
   shownKey = key;
   rendererB.clearScreen();
-  // Panel B's margins, as the setting context: 28 px at the hinge, 48 px at
-  // the outer edge.
-  constexpr int LEFT = 28;
-  const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
-  int y = dyadink_hints::TAB_H + 24;
-  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, credits::HEADING, textWidth, 2, EpdFontFamily::BOLD)) {
-    rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
-    y += 34;
+  for (const auto& line : c.pages[page]) {
+    rendererB.drawText(line.font, CREDITS_LEFT, line.y, line.text.c_str(), true, line.style);
   }
-  y += 8;
-  for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, credits::THANKS, textWidth, 6)) {
-    rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
-    y += 30;
-  }
-  // The address and the notices in the small face: the reading face cuts the
-  // address, and the notices fill panel B as it is.
-  const int small = rendererB.getLineHeight(SMALL_FONT_ID);
-  rendererB.drawText(SMALL_FONT_ID, LEFT, y, credits::SOURCE);
-  y += small + small;
-  for (const char* line : credits::COPYRIGHTS) {
-    rendererB.drawText(SMALL_FONT_ID, LEFT, y, rendererB.truncatedText(SMALL_FONT_ID, line, textWidth).c_str());
-    y += small;
-  }
-  rendererB.drawText(SMALL_FONT_ID, LEFT, y, credits::LICENCE_NAME);
-  y += small + small / 2;
-  for (const char* paragraph : credits::MIT_NOTICE) {
-    for (const auto& line : rendererB.wrappedText(SMALL_FONT_ID, paragraph, textWidth, 20)) {
-      rendererB.drawText(SMALL_FONT_ID, LEFT, y, line.c_str());
-      y += small;
-    }
-    y += small / 2;
-  }
-  if (y > rendererB.getScreenHeight())
-    LOG_ERR("DUAL", "credits run %d px past panel B", y - rendererB.getScreenHeight());
+  // The page number in the top row, clear of SELECT's tab at the outer corner.
+  char number[16];
+  snprintf(number, sizeof(number), "%d / %d", page + 1, count);
+  rendererB.drawText(SMALL_FONT_ID, CREDITS_LEFT, 8, number);
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
+  return count;
 }
 
 namespace {

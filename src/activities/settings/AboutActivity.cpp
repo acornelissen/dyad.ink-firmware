@@ -5,8 +5,10 @@
 #include <HalClock.h>
 #include <HalFrontlight.h>
 #include <HalTiltSensor.h>
+#include <I18n.h>
 #include <esp_mac.h>
 
+#include <algorithm>
 #include <cstdio>
 
 #include "MappedInputManager.h"
@@ -157,7 +159,31 @@ void AboutActivity::buildScreen(UiScreen& screen) {
 
 #if FREEINK_DEVICE_DYADINK
 void AboutActivity::render(RenderLock&& lock) {
+  // The count first: the footer's hints, drawn in the list's render, need it.
+  creditsPages_ = dual_panel::creditPages();
   UiListActivity::render(std::move(lock));
-  dual_panel::showCredits();
+  dual_panel::showCredits(creditsPage_);
+}
+
+bool AboutActivity::handleCustomInput() {
+  // Panel B's pair are the front Left and Right, labelled through mapLabels.
+  const bool swapped = mappedInput.isNavDirectionSwapped();
+  const bool back =
+      mappedInput.wasPressed(swapped ? MappedInputManager::Button::Right : MappedInputManager::Button::Left);
+  const bool next =
+      mappedInput.wasPressed(swapped ? MappedInputManager::Button::Left : MappedInputManager::Button::Right);
+  if (!back && !next) return false;
+  const int page = std::max(0, std::min(creditsPage_ + (next ? 1 : -1), creditsPages_ - 1));
+  if (page != creditsPage_) {
+    creditsPage_ = page;
+    requestUpdate();
+  }
+  return true;
+}
+
+void AboutActivity::drawFooter() {
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", creditsPage_ > 0 ? tr(STR_NOTE_PREVIOUS) : "",
+                                            creditsPage_ < creditsPages_ - 1 ? tr(STR_NOTE_NEXT) : "");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 #endif

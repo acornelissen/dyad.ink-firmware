@@ -88,3 +88,41 @@ TEST(Credits, NamesCrossPoint) {
   EXPECT_NE(std::string(credits::HEADING).find("CrossPoint Reader"), std::string::npos);
   EXPECT_NE(std::string(credits::SOURCE).find("github.com/crosspoint-reader/crosspoint-reader"), std::string::npos);
 }
+
+namespace {
+
+std::string ofl(const std::string& family) {
+  return readFile(REPO_ROOT "/lib/EpdFont/builtinFonts/source/" + family + "/OFL.txt");
+}
+
+// The licence after its copyright line, less the rules of dashes.
+std::string oflBody(const std::string& file) {
+  std::string body;
+  std::istringstream in(file.substr(file.find('\n') + 1));
+  for (std::string line; std::getline(in, line);) {
+    if (line.find_first_not_of("-\r ") == std::string::npos && line.find('-') != std::string::npos) continue;
+    body += line + "\n";
+  }
+  return squash(body);
+}
+
+std::string shownOfl() {
+  std::string s;
+  for (const auto& block : credits::OFL) s += std::string(block.text) + "\n";
+  return squash(s);
+}
+
+std::string firstLine(const std::string& file) { return squash(file.substr(0, file.find('\n'))); }
+
+}  // namespace
+
+TEST(Credits, FontLicenceIsTheOflWordForWord) {
+  EXPECT_EQ(shownOfl(), oflBody(ofl("Archivo")));
+  EXPECT_EQ(shownOfl(), oflBody(ofl("NotoSans")));
+}
+
+TEST(Credits, EachFontCarriesItsOwnCopyrightLine) {
+  ASSERT_EQ(std::size(credits::FONTS), 2u);
+  EXPECT_EQ(squash(credits::FONTS[0].copyright), firstLine(ofl("Archivo")));
+  EXPECT_EQ(squash(credits::FONTS[1].copyright), firstLine(ofl("NotoSans")));
+}

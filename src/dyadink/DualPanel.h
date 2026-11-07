@@ -103,8 +103,12 @@ void showOpenBook(const RecentBook& book, int index, int count, const std::strin
                   int rowCount, int focus, bool coversReady, int progress);
 
 // About on panel A: panel B credits CrossPoint Reader, which this firmware is
-// a fork of, and carries the MIT notices it and the FreeInk SDK require.
-void showCredits();
+// a fork of, and carries the MIT notices it and the FreeInk SDK require, then
+// the fonts and their licence on the pages after. Shows `page` (clamped) and
+// returns how many pages there are.
+int showCredits(int page);
+// How many pages showCredits() lays out, for the page keys' hints.
+int creditPages();
 
 // FW-03: panel B shows the book while the reader menu is on panel A: title,
 // author, chapter (may be empty) and progress (negative for unknown).

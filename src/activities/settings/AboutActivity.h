@@ -27,6 +27,13 @@ class AboutActivity final : public UiListActivity {
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int) override {}
   const char* headerTitle() const override;
+#if FREEINK_DEVICE_DYADINK
+  // Panel B's keys turn the credit pages there; panel A's still move the list.
+  bool handleCustomInput() override;
+  void drawFooter() override;
+  int creditsPage_ = 0;
+  int creditsPages_ = 1;
+#endif
 
   std::string rowValues_[ITEM_COUNT];
   freeink::ui::ListItem rowItems_[ITEM_COUNT]{};
