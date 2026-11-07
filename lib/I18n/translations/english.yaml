@@ -514,7 +514,7 @@ STR_HELP_SB_PAGE_COUNT: "The page within the chapter and the chapter's length, a
 STR_HELP_SB_BOOK_PERCENT: "How far through the book you are, at the right page's outer corner."
 STR_HELP_SB_PROGRESS_BAR: "A bar along the bottom edge, across both pages, filling with your progress through the book or the chapter."
 STR_HELP_SB_BAR_THICKNESS: "How tall the progress bar is."
-STR_HELP_SB_TITLE: "The running heads above the text: the book's title over the left page and the chapter over the right. Hide leaves the tops clear."
+STR_HELP_SB_TITLE: "The running heads above the text. A spread shows both: the book's title over the left page, the chapter over the right. Book or Chapter picks the one a single page shows. Hide leaves the tops clear."
 STR_HELP_SB_BATTERY: "The battery level, by the hinge on the left page."
 STR_HELP_SB_XTC: "The status bar on XTC books, whose pages come ready drawn: at the top, the bottom, or not at all."
 STR_HELP_SB_TIME_LEFT: "Your reading time left in this chapter, at your own pace, on the right page."
