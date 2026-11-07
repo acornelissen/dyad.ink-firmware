@@ -266,6 +266,11 @@ bool handle(const String& cmd) {
     }
     return true;
   }
+  if (cmd == "TEMP STOCK" || cmd == "TEMP SHORTCUT" || cmd == "TEMP AUTO") {  // dip-7t5
+    cold_refresh::force(cmd == "TEMP STOCK" ? 1 : cmd == "TEMP SHORTCUT" ? 0 : -1);
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
   if (cmd == "COVER") {
     char line[512];
     cover_clock::describe(line, sizeof(line));

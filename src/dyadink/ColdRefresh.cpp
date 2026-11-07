@@ -22,6 +22,7 @@ bool polled = false;
 bool cold = false;  // as the panels start: the shortcut
 int8_t lastCelsius = 0;
 bool haveReading = false;
+int8_t forced = -1;  // bench: -1 follow the temperature
 }  // namespace
 
 void poll() {
@@ -32,16 +33,30 @@ void poll() {
   polled = true;
   lastPoll = millis();
   int8_t celsius = 0;
-  if (!halClock.readTemperature(celsius)) return;  // no reading: keep what is set
-  lastCelsius = celsius;
-  haveReading = true;
-  const bool next = nextCold(cold, celsius);
+  const bool reading = halClock.readTemperature(celsius);
+  if (reading) {
+    lastCelsius = celsius;
+    haveReading = true;
+  }
+  bool next = cold;
+  if (forced >= 0) {
+    next = forced == 1;
+  } else if (reading) {
+    next = nextCold(cold, celsius);
+  }  // no reading: keep what is set
   if (next == cold) return;
   cold = next;
   display.setColdRefresh(cold);
   displayB.setColdRefresh(cold);
   LOG_INF("COLD", "%d C: fast page turns %s", celsius, cold ? "load the temperature" : "take the shortcut");
 }
+
+#if DYADINK_BENCH
+void force(const int8_t mode) {
+  forced = mode;
+  polled = false;  // apply at the next loop
+}
+#endif
 
 bool last(int8_t& celsius, bool& isCold) {
   celsius = lastCelsius;
