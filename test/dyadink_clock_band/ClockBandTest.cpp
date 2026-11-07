@@ -64,7 +64,7 @@ TEST(ClockBand, DashIsInkInTheBandAndAtThreeTimes) {
     clock_band_line(g, nullptr, nullptr, r, line);
     // The first cell is the dash's glyph, verbatim.
     for (int b = 0; b < CLOCK_DIGIT_BYTES; ++b) {
-      EXPECT_EQ(line[left + b], clock_dash_glyph[(r - top) * CLOCK_DIGIT_BYTES + b]);
+      EXPECT_EQ(line[left + b], clock_glyph_row(CLOCK_GLYPH_DASH, r - top)[b]);
       bandInk += __builtin_popcount(line[left + b]);
     }
   }
@@ -101,7 +101,7 @@ TEST(ClockBand, DigitsAreWhiteInkCentredInTheBand) {
     for (int b = left + total; b < CLOCK_LCD_ROW_BYTES; ++b) EXPECT_EQ(line[b], 0x00);
     // The second cell is the 8's glyph, verbatim.
     for (int b = 0; b < CLOCK_DIGIT_BYTES; ++b) {
-      EXPECT_EQ(line[left + CLOCK_DIGIT_BYTES + b], clock_digit_glyphs[8][(r - top) * CLOCK_DIGIT_BYTES + b]);
+      EXPECT_EQ(line[left + CLOCK_DIGIT_BYTES + b], clock_glyph_row(8, r - top)[b]);
     }
     for (int x = 0; x < 336; ++x) whites += white(line, x);
   }
@@ -123,8 +123,8 @@ TEST(ClockLarge, DigitsAreTheAtlasAtThreeTimesInBlackInk) {
   uint8_t line[CLOCK_LCD_ROW_BYTES];
   for (int row = 0; row < CLOCK_LARGE_DIGIT_ROWS; ++row) {
     clock_large_line(4, 7, row, line);
-    const uint8_t* src4 = &clock_digit_glyphs[4][(row / 3) * CLOCK_DIGIT_BYTES];
-    const uint8_t* src7 = &clock_digit_glyphs[7][(row / 3) * CLOCK_DIGIT_BYTES];
+    const uint8_t* src4 = clock_glyph_row(4, row / 3);
+    const uint8_t* src7 = clock_glyph_row(7, row / 3);
     for (int x = 0; x < 336; ++x) {
       const int dx = x - CLOCK_LARGE_LEFT * 8;
       bool ink = false;

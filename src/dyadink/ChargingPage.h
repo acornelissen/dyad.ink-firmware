@@ -70,6 +70,23 @@ inline void blit(const uint8_t* bits, const int rowBytes, const int width, const
   }
 }
 
+// Row `srcRow` of clock digit `d`, `scale` times wider, at x0.
+inline void blitDigit(const int d, const int srcRow, const int scale, const int x0, uint8_t* out) {
+  const uint8_t* row = clock_glyph_row(d, srcRow);
+  if (row) blit(row, CLOCK_DIGIT_BYTES, DIGIT_WIDTH, 0, scale, x0, out);
+}
+
+// The last row of the clock's 0 with ink.
+inline int digitLastInkRow() {
+  for (int r = CLOCK_GLYPH_ROWS - 1; r >= 0; --r) {
+    const uint8_t* row = clock_glyph_row(0, r);
+    for (int b = 0; b < CLOCK_DIGIT_BYTES; ++b) {
+      if (row[b]) return r;
+    }
+  }
+  return CLOCK_GLYPH_ROWS - 1;
+}
+
 // The last row with ink, so glyphs of two sizes can share a baseline.
 inline int lastInkRow(const uint8_t* bits, const int rowBytes, const int rows) {
   for (int r = rows - 1; r >= 0; --r) {
@@ -100,10 +117,10 @@ inline void levelRow(const int percent, const int r, uint8_t* out) {
   const int total = n * DIGIT_WIDTH * LEVEL_SCALE + PERCENT_GAP + signWidth;
   int x = (WIDTH - total) / 2;
   for (int i = 0; i < n; ++i) {
-    blit(clock_digit_glyphs[digits[i]], CLOCK_DIGIT_BYTES, DIGIT_WIDTH, r / LEVEL_SCALE, LEVEL_SCALE, x, out);
+    blitDigit(digits[i], r / LEVEL_SCALE, LEVEL_SCALE, x, out);
     x += DIGIT_WIDTH * LEVEL_SCALE;
   }
-  const int baseline = (lastInkRow(clock_digit_glyphs[0], CLOCK_DIGIT_BYTES, CLOCK_GLYPH_ROWS) + 1) * LEVEL_SCALE;
+  const int baseline = (digitLastInkRow() + 1) * LEVEL_SCALE;
   const int signRows = (lastInkRow(sign.bits, sign.rowBytes, cover_band_font::ROWS) + 1) * PERCENT_SCALE;
   const int signRow = r - (baseline - signRows);
   if (signRow >= 0 && signRow < signRows) {
@@ -131,12 +148,12 @@ inline void timeRow(const int minutes, const int r, uint8_t* out) {
   const int mins[2] = {minutes % 60 / 10, minutes % 10};
   int x = (WIDTH - (n + 2) * DIGIT_WIDTH - COLON_WIDTH) / 2;
   for (int i = 0; i < n; ++i, x += DIGIT_WIDTH) {
-    blit(clock_digit_glyphs[hours[i]], CLOCK_DIGIT_BYTES, DIGIT_WIDTH, r, 1, x, out);
+    blitDigit(hours[i], r, 1, x, out);
   }
   blit(clock_colon_glyph, CLOCK_COLON_BYTES, COLON_WIDTH, r, 1, x, out);
   x += COLON_WIDTH;
   for (const int d : mins) {
-    blit(clock_digit_glyphs[d], CLOCK_DIGIT_BYTES, DIGIT_WIDTH, r, 1, x, out);
+    blitDigit(d, r, 1, x, out);
     x += DIGIT_WIDTH;
   }
 }

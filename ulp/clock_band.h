@@ -66,6 +66,10 @@ void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]);
 void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t* right, int row,
                      uint8_t out[CLOCK_LCD_ROW_BYTES]);
 
+// Row `row` (0..CLOCK_GLYPH_ROWS-1) of digit `glyph` (0-9) or CLOCK_GLYPH_DASH,
+// CLOCK_DIGIT_BYTES of 1 = ink; null for any other glyph.
+const uint8_t* clock_glyph_row(int glyph, int row);
+
 // Line `row` (0..CLOCK_LARGE_DIGIT_ROWS-1) of a digit pair (cells 0 and 1 of
 // clock_band_glyphs for the hours, 3 and 4 for the minutes) at 3x.
 void clock_large_line(int8_t first, int8_t second, int row, uint8_t out[CLOCK_LCD_ROW_BYTES]);
