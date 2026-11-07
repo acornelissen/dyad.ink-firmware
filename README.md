@@ -61,10 +61,14 @@ and open source, and private until they are ready for public use.
 
 ### Updates
 
-- The SD card and OTA update paths install only images tagged for dyad.ink
+- Settings > System > Check for updates fetches the latest release of this
+  repository over Wi-Fi; an SD card update takes a `.bin` from the card.
+- Both install only images tagged for dyad.ink
   (`src/network/FirmwareBoardTag.h`). That stops a build for another board
   from driving the wrong pins. It is not a lock: the hardware stays open, and
   you can flash your own build over USB at any time.
+- An update that cannot draw its first screen is undone: the bootloader goes
+  back to the firmware it replaced (`src/dyadink/UpdateRollback.h`).
 
 ## Building
 
@@ -76,9 +80,10 @@ git clone --recursive https://github.com/acornelissen/dyad.ink-firmware
 cd dyad.ink-firmware
 mise install
 
-mise run build        # the dyadink env
-mise run build:all    # dyadink and CrossPoint's default (C3) env, as CI builds
-mise run test         # the host tests (CMake and GoogleTest in test/)
+mise run build          # the dyadink env, the bench build
+mise run build:release  # the dyadink-release env, checked for bench code
+mise run build:all      # both, and CrossPoint's default (C3) env, as CI builds
+mise run test           # the host tests (CMake and GoogleTest in test/)
 ```
 
 Flash over USB-C:
@@ -99,11 +104,24 @@ Generated files have their own tasks; never edit them by hand:
 | `mise run logo` | the dyad.ink wordmark |
 | `mise run fonts:dyadell` | Dyadell's Archivo UI faces |
 
+## Releases
+
+dyad.ink numbers its releases on its own, from `[dyadink] version` in
+`platformio.ini`; CrossPoint's version is separate. A bench build reports
+`<version>-dev`.
+
+To release, bump that version, then publish a GitHub release tagged with it
+(`0.2.0` or `v0.2.0`). The release workflow checks the tag, builds
+`dyadink-release`, checks it carries no bench code and attaches
+`dyadink-<version>.bin`, the file Check for updates looks for. The release
+build has no bench commands, no serial commands and no serial log.
+
 ## The bench
 
-The `dyadink` env is a bench build for now (`DYADINK_BENCH`): it takes key
-presses over USB serial and returns screenshots of both panels, so a change
-can be checked on the glass from the host. A release build leaves it out.
+The `dyadink` env is the bench build (`DYADINK_BENCH`): it takes key presses
+over USB serial and returns screenshots of both panels, so a change can be
+checked on the glass from the host. `dyadink-release` leaves it out, and
+`scripts/check_release_image.sh` fails a release image that carries it.
 
 ```sh
 mise run bench -- home tap DOWN wait 1500 spread /tmp/home.png

@@ -19,7 +19,16 @@
 #include "FirmwareFlasher.h"
 
 namespace {
+#if FREEINK_DEVICE_DYADINK
+// dip-7cg.68: dyad.ink releases its own builds, versioned on their own, each
+// with one dyadink-<version>.bin (.github/workflows/release.yml).
+constexpr char latestReleaseUrl[] = "https://api.github.com/repos/acornelissen/dyad.ink-firmware/releases/latest";
+#else
 constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
+#endif
+
+// A tag of v1.2.3 names version 1.2.3.
+const char* versionOf(const char* tag) { return (tag[0] == 'v' || tag[0] == 'V') ? tag + 1 : tag; }
 }  // namespace
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
@@ -54,7 +63,11 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
       offset++;
       if (releaseParser.foundTag()) {
+#if FREEINK_DEVICE_DYADINK
+        snprintf(assetName, sizeof(assetName), "dyadink-%s.bin", versionOf(releaseParser.getTagName()));
+#else
         snprintf(assetName, sizeof(assetName), "crosspoint-%s%s.bin", releaseParser.getTagName(), assetSuffix);
+#endif
         releaseParser.setFirmwareAssetName(assetName);
         assetNameSet = true;
       }
@@ -80,7 +93,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
     return NO_UPDATE;
   }
 
-  latestVersion = releaseParser.getTagName();
+  latestVersion = versionOf(releaseParser.getTagName());
   otaUrl = releaseParser.getFirmwareUrl();
   otaSize = releaseParser.getFirmwareSize();
   totalSize = otaSize;
