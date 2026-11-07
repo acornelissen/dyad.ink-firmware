@@ -20,6 +20,9 @@
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
 #include "util/TaskWatchdog.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
+#endif
 
 namespace {
 // AP Mode configuration
@@ -456,6 +459,15 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
       GUI.drawSubHeader(renderer, Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.tabBarHeight},
                         connectedSSID.c_str());
       renderServerRunning();
+#if FREEINK_DEVICE_DYADINK
+      // dip-7cg.54: the address to type, large on panel B, and what to do with it.
+      const std::string url =
+          isApMode ? std::string("http://") + AP_HOSTNAME + ".local/" : "http://" + connectedIP + "/";
+      const std::string alternative = isApMode ? std::string(tr(STR_OR_HTTP_PREFIX)) + connectedIP + "/"
+                                               : std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
+      dual_panel::showSettingContext(url.c_str(), alternative,
+                                     isApMode ? tr(STR_HELP_TRANSFER_AP) : tr(STR_HELP_TRANSFER_STA));
+#endif
     } else {
       const auto height = renderer.getLineHeight(UI_10_FONT_ID);
       const auto top = (pageHeight - height) / 2;
