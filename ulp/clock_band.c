@@ -48,7 +48,7 @@ void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t*
     const int bytes = cell == 2 ? CLOCK_COLON_BYTES : CLOCK_DIGIT_BYTES;
     const int8_t glyph = glyphs[cell];
     if (glyph != CLOCK_GLYPH_BLANK) {
-      const uint8_t* src = glyph == CLOCK_GLYPH_COLON ? &clock_colon_glyph[glyphRow * CLOCK_COLON_BYTES]
+      const uint8_t* src = glyph == CLOCK_GLYPH_COLON  ? &clock_colon_glyph[glyphRow * CLOCK_COLON_BYTES]
                            : glyph == CLOCK_GLYPH_DASH ? &clock_dash_glyph[glyphRow * CLOCK_DIGIT_BYTES]
                                                        : &clock_digit_glyphs[glyph][glyphRow * CLOCK_DIGIT_BYTES];
       for (int b = 0; b < bytes; ++b) out[at + b] = src[b];  // ink is white on the black band
