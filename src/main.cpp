@@ -53,6 +53,7 @@
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/UpdateRollback.h"
 #if FREEINK_DEVICE_DYADINK
 #include <builtinFonts/archivo_10_bold.h>
 #include <builtinFonts/archivo_10_regular.h>
@@ -698,6 +699,9 @@ void setup() {
 #endif
 #endif
 
+#if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
+  update_rollback::crashIfAsked();  // dip-7cg.69: the bench's rollback test
+#endif
   HalSystem::begin();
   // checkPanic() clears the watchdog capture marker after a successful SD
   // dump, so retain the boot classification for the later activity route.

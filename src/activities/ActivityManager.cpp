@@ -2,6 +2,7 @@
 
 #if FREEINK_DEVICE_DYADINK
 #include "dyadink/BenchCommands.h"
+#include "dyadink/UpdateRollback.h"
 #endif
 
 #include <BlePageTurner.h>
@@ -129,6 +130,7 @@ void ActivityManager::renderTaskLoop() {
       if (!firstPaintMarked) {
         firstPaintMarked = true;
         bench::markBoot(currentActivity->isReaderActivity() ? "first page" : "first paint");
+        update_rollback::confirm();  // dip-7cg.69: this image draws, so keep it
       }
 #endif
     }

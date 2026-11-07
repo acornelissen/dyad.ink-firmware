@@ -18,6 +18,9 @@
 //   CMD:POPUP <text>    the theme's popup over the current screen
 //   CMD:MESSAGE <title>|<body>  a message page, as for no card
 //   CMD:BOOTMARKS       the previous boot's milestones and this one's
+//   CMD:OTASTATE        the running app slot and its update state (dip-7cg.69)
+//   CMD:OTASELF [CRASH] install this image into the other slot and restart;
+//                       CRASH aborts that boot once, before its first screen
 //   CMD:RESTART         software restart (resumes the last book, if one was open)
 //   CMD:HOME            go to Home, so a walk starts from a known screen
 //   CMD:SETTINGS <n>    open settings section n (SettingsSection order; End = the list)

@@ -1,5 +1,7 @@
 #include "BenchCommands.h"
 
+#include "UpdateRollback.h"
+
 #if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
 
 #include <HalFrontlight.h>
@@ -195,6 +197,19 @@ bool handle(const String& cmd) {
   }
   if (cmd == "BOOTMARKS") {
     logSerial.printf("BOOTMARKS:previous: %s| this: %s\nKEY_OK\n", previousMarks, bootMarks);
+    return true;
+  }
+  // dip-7cg.69: the update rollback. OTASTATE names the running slot and its
+  // state; OTASELF installs this image into the other slot as an update does;
+  // OTASELF CRASH also aborts that boot before its first screen, once.
+  if (cmd == "OTASTATE") {
+    logSerial.printf("OTASTATE:%s\nKEY_OK\n", update_rollback::describe());
+    return true;
+  }
+  if (cmd == "OTASELF" || cmd == "OTASELF CRASH") {
+    logSerial.printf("KEY_OK\n");
+    logSerial.flush();
+    if (!update_rollback::installSelf(cmd == "OTASELF CRASH")) logSerial.printf("OTASELF:failed\n");
     return true;
   }
   if (cmd == "HOME") {
