@@ -49,7 +49,9 @@ and open source, and private until they are ready for public use.
 - The lid: closing it sleeps the board and keeps a dated bookmark.
 - Low battery: a warning at 10%, a clean shutdown when empty.
 - A frontlight that warms through the evening.
-- The SSD1677's fast differential refresh: 143 ms a page turn instead of 405 ms.
+- The SSD1677's fast differential refresh: 143 ms a page turn instead of
+  405 ms, when the RV-3032 reads warm enough; in the cold the panels take the
+  slower sequence that follows the temperature.
 
 ### Buttons and UI
 
@@ -130,7 +132,12 @@ mise run bench -- settings 1 shot b /tmp/panel-b.png
 
 The steps are listed at the top of `scripts/bench_drive.py`. Opening the port
 can reset the board, so keep a walk in one run. The board acts on the real
-library: a stray SELECT opens a book.
+library: a stray SELECT opens a book. Wrap a walk in `save` and `restore` to
+put the settings and recent books back afterwards:
+
+```sh
+mise run bench -- save settings 3 tap CONFIRM shot a /tmp/a.png restore
+```
 
 The board deep-sleeps after 10 minutes idle, on USB too, and USB serial goes
 with it. Press a key to wake it before flashing.
