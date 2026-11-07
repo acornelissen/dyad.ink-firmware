@@ -1,3 +1,13 @@
+> **dyad.ink firmware.** This repository is the firmware for dyad.ink, a
+> dual-panel e-ink reader. It is a fork of
+> [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader),
+> the open-source e-reader firmware built by the CrossPoint community, and is
+> released under CrossPoint's MIT licence ([LICENSE](LICENSE)). The display
+> drivers come from the [FreeInk SDK](freeink-sdk/), derived in turn from the
+> OpenX4 E-Paper Community SDK ([NOTICE](freeink-sdk/NOTICE)). On the device,
+> Settings > System > About credits CrossPoint and carries these notices.
+> Everything below this note is CrossPoint's own README.
+
 # CrossPoint Reader
 
 [![Fund contributors](https://img.shields.io/badge/%F0%9F%91%91_Fund_contributors-royalty.dev-BB953A?style=for-the-badge&labelColor=1a1a1a)](https://app.royalty.dev/crosspoint-reader/crosspoint-reader)
