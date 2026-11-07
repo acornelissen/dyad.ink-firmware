@@ -1,0 +1,5 @@
+add_executable(DyadinkCreditsTest CreditsTest.cpp)
+target_include_directories(DyadinkCreditsTest PRIVATE ../../src)
+target_compile_definitions(DyadinkCreditsTest PRIVATE REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_link_libraries(DyadinkCreditsTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkCreditsTest)

@@ -10,6 +10,9 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/DualPanel.h"
+#endif
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 
@@ -19,6 +22,9 @@ namespace {
 enum MenuItem {
   ITEM_DEVICE = 0,
   ITEM_FIRMWARE,
+#if FREEINK_DEVICE_DYADINK
+  ITEM_BASED_ON,
+#endif
   ITEM_CHIP,
   ITEM_FLASH,
   ITEM_DISPLAY,
@@ -28,14 +34,20 @@ enum MenuItem {
   ITEM_RTC,
   ITEM_IMU,
   ITEM_MAC,
+  ITEM_END,
 };
+static_assert(ITEM_END == AboutActivity::ITEM_COUNT, "AboutActivity::ITEM_COUNT counts the rows");
 
 // Deliberately hardcoded English, exempt from the tr() rule: support reads
 // these screenshots across every device language, so the labels must be
 // identical on every unit.
 const char* const menuNames[AboutActivity::ITEM_COUNT] = {
-    "Device", "Firmware",          "Chip",        "Flash", "Display controller", "Resolution", "Touch", "Frontlight",
-    "RTC",    "Tilt sensor (IMU)", "MAC address",
+    "Device",     "Firmware",
+#if FREEINK_DEVICE_DYADINK
+    "Based on",
+#endif
+    "Chip",       "Flash",    "Display controller", "Resolution",  "Touch",
+    "Frontlight", "RTC",      "Tilt sensor (IMU)",  "MAC address",
 };
 
 // Chip part numbers, not user prose — deliberately untranslated.
@@ -99,6 +111,9 @@ void AboutActivity::onEnter() {
   // controller to the panel actually found on the bus.
   rowValues_[ITEM_DEVICE] = BoardConfig::ACTIVE.name;
   rowValues_[ITEM_FIRMWARE] = CROSSPOINT_VERSION;
+#if FREEINK_DEVICE_DYADINK
+  rowValues_[ITEM_BASED_ON] = "CrossPoint Reader";
+#endif
   snprintf(buf, sizeof(buf), "%s rev %u", ESP.getChipModel(), static_cast<unsigned>(ESP.getChipRevision()));
   rowValues_[ITEM_CHIP] = buf;
   snprintf(buf, sizeof(buf), "%u MB", static_cast<unsigned>(ESP.getFlashChipSize() / (1024u * 1024u)));
@@ -139,3 +154,10 @@ void AboutActivity::buildScreen(UiScreen& screen) {
   syncListViewport(screen, props);
   screen.list(props);
 }
+
+#if FREEINK_DEVICE_DYADINK
+void AboutActivity::render(RenderLock&& lock) {
+  UiListActivity::render(std::move(lock));
+  dual_panel::showCredits();
+}
+#endif

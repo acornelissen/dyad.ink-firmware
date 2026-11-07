@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "ButtonHints.h"
+#include "Credits.h"
 #include "CrossPointSettings.h"
 #include "DyadLogo.h"
 #include "DyadellFonts.h"
@@ -428,6 +429,53 @@ void showLevelContext(const char* name, const uint8_t percent, const char* help)
       y += 30;
     }
   }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showCredits() {
+  claimed = true;
+  if (!panelBPresent) return;
+  const std::string key = "\x04credits";
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  // Panel B's margins, as the setting context: 28 px at the hinge, 48 px at
+  // the outer edge.
+  constexpr int LEFT = 28;
+  const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
+  int y = dyadink_hints::TAB_H + 40;
+  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, credits::HEADING, textWidth, 2, EpdFontFamily::BOLD)) {
+    rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 34;
+  }
+  y += 12;
+  for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, credits::THANKS, textWidth, 6)) {
+    rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
+    y += 30;
+  }
+  rendererB.drawText(UI_10_FONT_ID, LEFT, y,
+                     rendererB.truncatedText(UI_10_FONT_ID, credits::SOURCE, textWidth).c_str());
+  y += 30 + 18;
+  // The notices in the small face: they are long, and set as the licences are.
+  const int small = rendererB.getLineHeight(SMALL_FONT_ID);
+  for (const char* line : credits::COPYRIGHTS) {
+    rendererB.drawText(SMALL_FONT_ID, LEFT, y, rendererB.truncatedText(SMALL_FONT_ID, line, textWidth).c_str());
+    y += small;
+  }
+  rendererB.drawText(SMALL_FONT_ID, LEFT, y, credits::LICENCE_NAME);
+  y += small + small / 2;
+  for (const char* paragraph : credits::MIT_NOTICE) {
+    for (const auto& line : rendererB.wrappedText(SMALL_FONT_ID, paragraph, textWidth, 20)) {
+      rendererB.drawText(SMALL_FONT_ID, LEFT, y, line.c_str());
+      y += small;
+    }
+    y += small / 2;
+  }
+  if (y > rendererB.getScreenHeight())
+    LOG_ERR("DUAL", "credits run %d px past panel B", y - rendererB.getScreenHeight());
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;

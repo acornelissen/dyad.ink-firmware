@@ -102,6 +102,10 @@ constexpr int OPEN_BOOK_COVER_H = 225;  // the cover thumb height panel B draws
 void showOpenBook(const RecentBook& book, int index, int count, const std::string& chapter, const char* const* rows,
                   int rowCount, int focus, bool coversReady, int progress);
 
+// About on panel A: panel B credits CrossPoint Reader, which this firmware is
+// a fork of, and carries the MIT notices it and the FreeInk SDK require.
+void showCredits();
+
 // FW-03: panel B shows the book while the reader menu is on panel A: title,
 // author, chapter (may be empty) and progress (negative for unknown).
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter, int percent);
