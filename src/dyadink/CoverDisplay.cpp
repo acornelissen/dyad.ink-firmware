@@ -23,6 +23,7 @@
 #include "CoverArt.h"
 #include "CoverClock.h"
 #include "CoverInfo.h"
+#include "CoverPet.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "RecentBooksStore.h"
@@ -123,13 +124,34 @@ std::string layoutFrame() {
   return bookFrameMagic == FRAME_MAGIC ? storedPath(bookFramePath, sizeof(bookFramePath)) : std::string();
 }
 
+bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+
+// dip-q1f.23: what the cover pet stands on. The clock band is its floor and
+// the page its background; with no band, the display's bottom edge.
+cover_pet::Floor bandFloor() {
+  return cover_pet::across(cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : sharp_lcd::HEIGHT);
+}
+
+// The layout's own floor: Clock (large) has the pet on top of the hours, Book
+// info on its progress bar, as far as the reader has got.
+cover_pet::Floor petFloor() {
+  if (clockPage()) {
+    return cover_pet::Floor{CLOCK_LARGE_HOURS_ROW, CLOCK_LARGE_LEFT * 8,
+                            (CLOCK_LARGE_LEFT + 2 * CLOCK_LARGE_DIGIT_BYTES) * 8};
+  }
+  cover_info::Bar bar{};
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO && cover_info::progressBar(bar)) {
+    return cover_pet::Floor{bar.top, bar.left, bar.reached};
+  }
+  return bandFloor();
+}
+
 void showFrame(const std::string& path) {
   if (path.empty() || !coverDisplay.writeFrameFile(path)) return;
   rememberFrame(path);
+  cover_pet::keepFrameFile(petFloor(), path);
   cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
 }
-
-bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
 
 // The layouts drawn from the book's text rather than its cover picture.
 bool textPage() {
@@ -149,6 +171,7 @@ void showLayoutFrame(const std::string& path) {
       return;
     }
     coverDisplay.clear();
+    cover_pet::keepWhite(bandFloor());
     cover_clock::drawNow();
     return;
   }
@@ -158,6 +181,7 @@ void showLayoutFrame(const std::string& path) {
 // The layout's whole picture: Clock (large) is drawn by cover_clock alone.
 void showLayout() {
   if (clockPage()) {
+    cover_pet::keepWhite(petFloor());
     cover_clock::drawNow();
     lastRewriteTick = cover_clock::ticks();
     return;
@@ -204,6 +228,10 @@ bool showCharging() {
   }
   chargingShownMagic = CHARGING_MAGIC;
   lastRewriteTick = cover_clock::ticks();
+  cover_pet::keepPage(bandFloor(), [&view, &labels](const int row, uint8_t* out) {
+    charging_page::row(view, labels.get(), row, out);
+    return true;
+  });
   cover_clock::drawNow();  // the band over the page's bottom rows
   LOG_INF("LCD", "Charging screen: %d%%, %d min to full", percent, view.minutesToFull);
   return true;
@@ -343,7 +371,7 @@ void loop() {
   // or remove the band (the clock, progress and reading-goal items are its
   // only content besides the battery).
   static int applied = -1;
-  const int wanted = SETTINGS.coverLayout << 5 | (SETTINGS.coverBatteryDays ? 16 : 0) |
+  const int wanted = SETTINGS.coverPet << 9 | SETTINGS.coverLayout << 5 | (SETTINGS.coverBatteryDays ? 16 : 0) |
                      (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
                      (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
   // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
@@ -377,7 +405,10 @@ void loop() {
   if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) cover_info::saveHighlight("", "");
   // dip-q1f.9: the last line read is kept only while its layout shows.
   if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) cover_info::saveLastLine("", "");
-  if (!coverDisplay.ready() || (first && !takeDown)) return;
+  // dip-q1f.23: a pet with no page kept (its ULP loaded afresh by an update)
+  // gets the layout drawn again, as the first boot after a change would.
+  const bool petWaits = first && cover_pet::chosen() && !cover_pet::pageKept();
+  if (!coverDisplay.ready() || (first && !takeDown && !petWaits)) return;
   if (!first) cover_clock::begin();
   showLayout();
 }
@@ -428,12 +459,16 @@ bool bringUpForRewrite() {
 // The last frame again (FW-19), or the large clock's page, which
 // cover_clock::begin() drew. False when there is no frame to write.
 bool rewriteLast() {
-  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC ||
-                       !coverDisplay.writeFrameFile(storedPath(lastFramePath, sizeof(lastFramePath))))) {
-    return false;
-  }
+  const std::string path = storedPath(lastFramePath, sizeof(lastFramePath));
+  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC || !coverDisplay.writeFrameFile(path))) return false;
   lastRewriteTick = cover_clock::ticks();
-  if (!clockPage()) cover_clock::drawNow();
+  if (clockPage()) {
+    cover_pet::keepWhite(petFloor());
+    cover_pet::draw(CLOCK_MINUTE_UNKNOWN, true);
+  } else {
+    cover_pet::keepFrameFile(petFloor(), path);  // the charging screen may have been under it
+    cover_clock::drawNow();
+  }
   return true;
 }
 
@@ -462,6 +497,7 @@ void chargerWakeMaintenance(const bool timer) {
       // The layout back: with no frame yet (no book since power-on), white.
       if (!rewriteLast()) {
         coverDisplay.clear();
+        cover_pet::keepWhite(bandFloor());
         cover_clock::drawNow();
       }
       LOG_INF("LCD", "Charging screen taken down");
@@ -490,10 +526,11 @@ void timerWakeMaintenance() {
   if (clockPage() || lastFrameMagic == FRAME_MAGIC) {
     SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
     // begin() draws the large clock's whole page, or the band before the frame.
+    const std::string path = storedPath(lastFramePath, sizeof(lastFramePath));
     if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-        (clockPage() || coverDisplay.writeFrameFile(storedPath(lastFramePath, sizeof(lastFramePath))))) {
+        (clockPage() || coverDisplay.writeFrameFile(path))) {
       lastRewriteTick = cover_clock::ticks();
-      if (!clockPage()) cover_clock::drawNow();
+      if (!clockPage()) cover_clock::drawNow();  // with the pet, over the page it kept
       LOG_INF("LCD", "Hourly cover rewrite");
     }
   }

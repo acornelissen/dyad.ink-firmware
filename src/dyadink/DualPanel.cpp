@@ -21,10 +21,12 @@
 #include "CrossPointSettings.h"
 #include "DyadLogo.h"
 #include "DyadellFonts.h"
+#include "PetSprites.h"
 #include "SpreadStatusBar.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
+#include "pet.h"
 #include "util/BookProgress.h"
 
 extern GfxRenderer renderer;
@@ -332,9 +334,9 @@ void showOpenBook(const RecentBook& book, const int index, const int count, cons
                   const int progress) {
   claimed = true;
   if (!panelBPresent) return;
-  const std::string key = std::string("\x05") + book.path + '\x1f' + std::to_string(index) + '\x1f' +
-                          std::to_string(count) + '\x1f' + std::to_string(focus) + '\x1f' + chapter +
-                          (coversReady ? "|covers" : "");
+  std::string key = std::string("\x05") + book.path + '\x1f' + std::to_string(index) + '\x1f' + std::to_string(count) +
+                    '\x1f' + std::to_string(focus) + '\x1f' + chapter + (coversReady ? "|covers" : "");
+  for (int i = 0; i < rowCount; ++i) key += std::string("\x1e") + rows[i];  // dip-q1f.23: the pet's row comes and goes
   if (key == shownKey) return;
   settle();
   shownKey = key;
@@ -395,6 +397,196 @@ void showOpenBook(const RecentBook& book, const int index, const int count, cons
     rendererB.drawText(UI_12_FONT_ID, left + 20, textY, rows[i], true, style);
     const char* arrow = "\u203A";  // as every list's rows that open a screen
     rendererB.drawText(UI_12_FONT_ID, right - rendererB.getTextWidth(UI_12_FONT_ID, arrow), textY, arrow);
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+namespace {
+// dip-q1f.23: each pet's words for its card.
+struct PetWords {
+  StrId name, kind, hours, move1, move1Text, move2, move2Text, flavour;
+};
+constexpr PetWords PET_WORDS[PET_CHARACTERS] = {
+    {StrId::STR_PET_HOWARD, StrId::STR_PET_HOWARD_KIND, StrId::STR_PET_HOWARD_HOURS, StrId::STR_PET_HOWARD_MOVE1,
+     StrId::STR_PET_HOWARD_MOVE1_TEXT, StrId::STR_PET_HOWARD_MOVE2, StrId::STR_PET_HOWARD_MOVE2_TEXT,
+     StrId::STR_PET_HOWARD_FLAVOUR},
+    {StrId::STR_PET_BERNARD, StrId::STR_PET_BERNARD_KIND, StrId::STR_PET_BERNARD_HOURS, StrId::STR_PET_BERNARD_MOVE1,
+     StrId::STR_PET_BERNARD_MOVE1_TEXT, StrId::STR_PET_BERNARD_MOVE2, StrId::STR_PET_BERNARD_MOVE2_TEXT,
+     StrId::STR_PET_BERNARD_FLAVOUR},
+    {StrId::STR_PET_MAUDE, StrId::STR_PET_MAUDE_KIND, StrId::STR_PET_MAUDE_HOURS, StrId::STR_PET_MAUDE_MOVE1,
+     StrId::STR_PET_MAUDE_MOVE1_TEXT, StrId::STR_PET_MAUDE_MOVE2, StrId::STR_PET_MAUDE_MOVE2_TEXT,
+     StrId::STR_PET_MAUDE_FLAVOUR},
+};
+constexpr StrId MOOD_WORDS[] = {StrId::STR_PET_MOOD_MOPEY, StrId::STR_PET_MOOD_PECKISH, StrId::STR_PET_MOOD_CONTENT,
+                                StrId::STR_PET_MOOD_DELIGHTED};
+
+std::string hoursMinutes(const uint32_t seconds) {
+  char text[24];
+  snprintf(text, sizeof(text), tr(STR_PET_HOURS_MINUTES), static_cast<int>(seconds / 3600),
+           static_cast<int>(seconds / 60 % 60));
+  return text;
+}
+
+// What each move counts, as the card shows it beside the move (each move's
+// text says what it counts).
+void moveFigures(const int character, const pet_stats::Stats& s, std::string& first, std::string& second) {
+  switch (character) {
+    case PET_HOWARD:
+      first = std::to_string(s.bestStreak);
+      second = std::to_string(s.daysRead);
+      break;
+    case PET_BERNARD: {
+      first = std::to_string(s.pets[character - 1].pages);
+      const int hour = pet_stats::favouriteHour(s);
+      char text[8];
+      snprintf(text, sizeof(text), "%02d:00", hour);
+      second = hour >= 0 ? text : "-";
+      break;
+    }
+    default:
+      first = hoursMinutes(s.seconds);
+      second = std::to_string(s.bestStreak);
+      break;
+  }
+}
+
+// A sprite, `cell` pixels a cell: its halo white, so it stands out from the
+// grey behind it as it does from a cover.
+void drawPet(const int character, const int frame, const int x, const int y, const int cell) {
+  const uint8_t* shape = pet_sprites::SPRITES[character - 1][frame];
+  const uint8_t* ink = shape + PET_PLANE_BYTES;
+  for (int row = 0; row < PET_ROWS; ++row) {
+    for (int col = 0; col < PET_COLS; ++col) {
+      const int byte = row * PET_ROW_BYTES + col / 8;
+      const uint8_t bit = static_cast<uint8_t>(0x80 >> (col % 8));
+      if (!(shape[byte] & bit)) continue;
+      rendererB.fillRect(x + col * cell, y + row * cell, cell, cell, (ink[byte] & bit) != 0);
+    }
+  }
+}
+
+// The pose that shows its mood on the card.
+int cardFrame(const int mood) {
+  switch (mood) {
+    case PET_MOOD_DELIGHTED:
+      return PET_FRAME_READ;
+    case PET_MOOD_PECKISH:
+      return PET_FRAME_LOOK;
+    case PET_MOOD_MOPEY:
+      return PET_FRAME_SULK;
+    default:
+      return PET_FRAME_STAND;
+  }
+}
+
+// Text and a figure on one line, the figure flush right.
+void figureLine(const int font, const int left, const int right, const int y, const char* text,
+                const std::string& figure, const EpdFontFamily::Style style) {
+  rendererB.drawText(font, left, y, text, true, style);
+  if (figure.empty()) return;
+  const int w = rendererB.getTextWidth(font, figure.c_str(), EpdFontFamily::BOLD);
+  rendererB.drawText(font, right - w, y, figure.c_str(), true, EpdFontFamily::BOLD);
+}
+}  // namespace
+
+void showPetCard(const int character, const pet_stats::Stats* stats, const int32_t today, const int mood) {
+  claimed = true;
+  if (!panelBPresent || !pet_stats::isPet(character)) return;
+  const pet_stats::Pet* pet = stats ? &stats->pets[character - 1] : nullptr;
+  std::string key = "\x07" + std::to_string(character) + '\x1f' + std::to_string(today) + '\x1f' + std::to_string(mood);
+  if (stats) {
+    key += '\x1f' + std::to_string(pet->seconds) + '\x1f' + std::to_string(stats->seconds) + '\x1f' +
+           std::to_string(stats->daysRead) + '\x1f' + std::to_string(stats->bestStreak);
+  }
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+
+  const PetWords& words = PET_WORDS[character - 1];
+  // Flush with panel B's margins (28 px at the hinge, 48 px at the outer edge),
+  // below SELECT's tab.
+  constexpr int X0 = 28;
+  constexpr int Y0 = 48;
+  const int x1 = rendererB.getScreenWidth() - 48;
+  constexpr int Y1 = 760;
+  constexpr int PAD = 18;
+  const int left = X0 + PAD;
+  const int right = x1 - PAD;
+  const int width = right - left;
+  rendererB.drawRect(X0, Y0, x1 - X0, Y1 - Y0, 3, true);
+  rendererB.drawRect(X0 + 7, Y0 + 7, x1 - X0 - 14, Y1 - Y0 - 14, 1, true);
+
+  // Name and level.
+  int y = Y0 + 20;
+  rendererB.drawText(UI_12_FONT_ID, left, y, I18N.get(words.name), true, EpdFontFamily::BOLD);
+  char level[16];
+  snprintf(level, sizeof(level), tr(STR_PET_LEVEL), pet ? pet_stats::level(*pet) : 1);
+  const int levelW = rendererB.getTextWidth(UI_12_FONT_ID, level, EpdFontFamily::BOLD);
+  rendererB.drawText(UI_12_FONT_ID, right - levelW, y, level, true, EpdFontFamily::BOLD);
+  y += 36;
+  rendererB.drawText(UI_10_FONT_ID, left, y,
+                     rendererB.truncatedText(UI_10_FONT_ID, I18N.get(words.kind), width).c_str());
+  y += 36;
+
+  // The portrait: the pet on its floor, on grey as it stands on a cover.
+  constexpr int CELL = 10;
+  constexpr int PORTRAIT_H = PET_ROWS * CELL + 24;
+  rendererB.fillRectDither(left, y, width, PORTRAIT_H, LightGray);
+  rendererB.drawRect(left, y, width, PORTRAIT_H, 2, true);
+  const int floorY = y + PORTRAIT_H - 12;
+  rendererB.fillRect(left, floorY, width, PORTRAIT_H - (floorY - y), true);  // the clock band
+  drawPet(character, mood >= 0 ? cardFrame(mood) : PET_FRAME_STAND, left + (width - PET_COLS * CELL) / 2,
+          floorY - PET_ROWS * CELL, CELL);
+  y += PORTRAIT_H + 10;
+  rendererB.drawText(SMALL_FONT_ID, left, y, tr(STR_PET_SIZE));
+  y += 26;
+  for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, I18N.get(words.hours), width, 2)) {
+    rendererB.drawText(UI_10_FONT_ID, left, y, line.c_str());
+    y += 30;
+  }
+  y += 8;
+
+  // The moves, with what each has counted once it has been chosen.
+  std::string figures[2];
+  if (stats) moveFigures(character, *stats, figures[0], figures[1]);
+  const StrId moves[2][2] = {{words.move1, words.move1Text}, {words.move2, words.move2Text}};
+  for (int m = 0; m < 2; ++m) {
+    rendererB.drawLine(left, y, right, y, 1, true);
+    y += 10;
+    figureLine(UI_10_FONT_ID, left, right, y, I18N.get(moves[m][0]), figures[m], EpdFontFamily::BOLD);
+    y += 32;
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, I18N.get(moves[m][1]), width, 2)) {
+      rendererB.drawText(UI_10_FONT_ID, left, y, line.c_str());
+      y += 30;
+    }
+    y += 6;
+  }
+  rendererB.drawLine(left, y, right, y, 2, true);
+  y += 14;
+
+  if (pet && pet->adoptedDay != pet_stats::NO_DAY) {
+    // Together, and how it feels.
+    const int days = pet_stats::daysTogether(*pet, today);
+    char together[40];
+    if (days == 1) {
+      snprintf(together, sizeof(together), "%s", tr(STR_PET_TOGETHER_DAY));
+    } else {
+      snprintf(together, sizeof(together), tr(STR_PET_TOGETHER_DAYS), days);
+    }
+    figureLine(UI_10_FONT_ID, left, right, y, together,
+               mood >= 0 ? std::string(I18N.get(MOOD_WORDS[std::clamp(mood, 0, 3)])) : std::string(),
+               EpdFontFamily::REGULAR);
+    y += 32;
+    figureLine(UI_10_FONT_ID, left, right, y, tr(STR_PET_READ_TOGETHER), hoursMinutes(pet->seconds),
+               EpdFontFamily::REGULAR);
+  } else {
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, I18N.get(words.flavour), width, 2)) {
+      rendererB.drawText(UI_10_FONT_ID, left, y, line.c_str());
+      y += 30;
+    }
   }
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);

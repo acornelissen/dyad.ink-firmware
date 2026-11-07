@@ -110,6 +110,27 @@ run([
     components / "ulp" / "cmake",
 ])
 run([cmake, "--build", build, "--target", "build"])
+
+# dip-q1f.23: the ULP's stack grows down from the top of its reserve into what
+# the image leaves. Its deepest call (main, then the pet's pose and a walk)
+# takes about 260 bytes, measured from the frames in the disassembly; nothing
+# checks it at run time, so refuse an image that leaves too little.
+STACK_BYTES = 288
+reserve = int(re.search(r"#define CONFIG_ULP_COPROC_RESERVE_MEM (\d+)", sdkconfig_h.read_text()).group(1))
+sizes = subprocess.run(
+    ["riscv32-esp-elf-size", "-A", str(build / "ulp_main.elf")], env=env["ENV"], capture_output=True, text=True  # noqa: F821
+).stdout
+image_end = max(
+    int(fields[2]) + int(fields[1])
+    for fields in (line.split() for line in sizes.splitlines())
+    if len(fields) == 3 and fields[0] in (".text", ".rodata", ".data", ".bss")
+)
+if reserve - image_end < STACK_BYTES:
+    raise SystemExit(
+        "dyadink: the ULP image ends at %d of %d bytes, leaving %d for its stack; it needs %d"
+        % (image_end, reserve, reserve - image_end, STACK_BYTES)
+    )
+print("dyadink: ULP image %d of %d bytes, %d left for its stack" % (image_end, reserve, reserve - image_end))
 embedded = build / "ulp_main.bin.S"
 run([
     cmake, "-DDATA_FILE=" + str(build / "ulp_main.bin"), "-DSOURCE_FILE=" + str(embedded), "-DFILE_TYPE=BINARY",
@@ -120,6 +141,6 @@ env.Append(CPPPATH=[str(build), str(components / "ulp" / "ulp_riscv" / "include"
 env.Append(LINKFLAGS=["-T", str(build / "ulp_main.ld")])  # noqa: F821
 env.BuildSources(str(build / "obj"), str(build), src_filter="+<ulp_main.bin.S>")  # noqa: F821
 # The main core draws the same band while awake: compile the shared band code
-# (ulp/clock_band.c) into the app too.
+# (ulp/clock_band.c) and the cover pet (ulp/pet.c) into the app too.
 env.Append(CPPPATH=[str(project / "ulp")])  # noqa: F821
-env.BuildSources(str(build / "band"), str(project / "ulp"), src_filter="+<clock_band.c>")  # noqa: F821
+env.BuildSources(str(build / "band"), str(project / "ulp"), src_filter="+<clock_band.c> +<pet.c>")  # noqa: F821

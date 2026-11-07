@@ -6,6 +6,8 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <esp_attr.h>
+#include <esp_system.h>
 
 #include <algorithm>
 #include <memory>
@@ -48,7 +50,18 @@ int drawLines(const int fontId, const std::string& text, const int maxLines, con
   return y;
 }
 
+// dip-q1f.23: the bar for the cover pet to stand on: drawn (drawnBar), then
+// kept through deep sleep once its frame is written (lastBar). RTC memory is
+// noise after a power-on until this boot writes it.
+constexpr uint32_t BAR_MAGIC = 0x42415231;  // "BAR1"
+RTC_NOINIT_ATTR uint32_t barMagic;
+RTC_NOINIT_ATTR Bar lastBar;
+bool barWrittenThisBoot = false;
+bool barDrawn = false;
+Bar drawnBar{};
+
 void drawPage(const std::string& title, const std::string& author, const int percent) {
+  barDrawn = false;
   renderer.clearScreen();  // the strip only
   int y = drawLines(NOTOSANS_18_FONT_ID, title, 5, EpdFontFamily::BOLD, 48);
   if (!author.empty()) drawLines(NOTOSANS_14_FONT_ID, author, 2, EpdFontFamily::REGULAR, y + 16);
@@ -58,6 +71,8 @@ void drawPage(const std::string& title, const std::string& author, const int per
   renderer.drawRect(MARGIN, barY, TEXT_WIDTH, BAR_HEIGHT, 2, true);
   const int fill = (TEXT_WIDTH - 8) * std::min(percent, 100) / 100;
   if (fill > 0) renderer.fillRect(MARGIN + 4, barY + 4, fill, BAR_HEIGHT - 8, true);
+  drawnBar = Bar{barY, MARGIN, MARGIN + 4 + fill};
+  barDrawn = true;
   const std::string label = std::to_string(std::min(percent, 100)) + "%";
   const int width = renderer.getTextWidth(NOTOSANS_14_FONT_ID, label.c_str());
   renderer.drawText(NOTOSANS_14_FONT_ID, (cover_frame::WIDTH - width) / 2, barY + BAR_HEIGHT + 10, label.c_str());
@@ -321,10 +336,17 @@ void drawLastLine(const std::string& title, const std::string& line) {
 }  // namespace
 
 bool buildFrame(std::string& outPath) {
+  barMagic = 0;  // until a page with a bar is written
+  barWrittenThisBoot = true;
   const RecentBook* book = openBook();
   if (!book) return false;
   const int percent = loadBookProgress(book->path);
-  return writeFrame([&] { drawPage(book->title, book->author, percent); }, outPath);
+  if (!writeFrame([&] { drawPage(book->title, book->author, percent); }, outPath)) return false;
+  if (barDrawn) {
+    lastBar = drawnBar;
+    barMagic = BAR_MAGIC;
+  }
+  return true;
 }
 
 bool buildHighlightFrame(std::string& outPath) {
@@ -399,6 +421,12 @@ void bookMoved(const std::string& from, const std::string& to) {
   if (!highlight.empty()) saveHighlight(to, highlight);
   const std::string line = loadLastLine(from);
   if (!line.empty()) saveLastLine(to, line);
+}
+
+bool progressBar(Bar& out) {
+  if (barMagic != BAR_MAGIC || (esp_reset_reason() == ESP_RST_POWERON && !barWrittenThisBoot)) return false;
+  out = lastBar;
+  return true;
 }
 
 }  // namespace cover_info

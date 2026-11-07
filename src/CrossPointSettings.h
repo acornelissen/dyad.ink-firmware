@@ -307,6 +307,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // dip-q1f.13: the band's battery item shows days left rather than percent.
   uint8_t coverBatteryDays = 1;
   uint8_t readingGoalMinutes = 20;
+  // dip-q1f.23: the cover pet, PET_* in ulp/pet.h; 0 for none (the default).
+  uint8_t coverPet = 0;
   // dip-q1f.1: dyad.ink spreads turn as a whole, or one panel at a time so the
   // refresh lands on the panel just read.
   enum SPREAD_TURNS { SPREAD_TURNS_WHOLE = 0, SPREAD_TURNS_STAGGERED = 1, SPREAD_TURNS_COUNT };

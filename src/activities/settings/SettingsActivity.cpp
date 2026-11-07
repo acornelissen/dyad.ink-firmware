@@ -37,6 +37,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/FrontlightPanelActivity.h"
 #if FREEINK_DEVICE_DYADINK
+#include "dyadink/PetPickerActivity.h"
 #include "dyadink/QuickPanelActivity.h"
 #endif
 #include "activities/util/IntervalSelectionActivity.h"
@@ -111,9 +112,9 @@ constexpr const char* SLEEP_KEYS[] = {"sleepTimeoutMinutes", "sleepScreen", "sle
                                       "sleepScreenCoverFilter", "quickResumeSleepScreen"};
 constexpr const char* PAGE_KEYS[] = {"spreadTurns",    "refreshFrequency", "spreadCleanup",  "fadingFix",
                                      "screenInverted", "tallMode",         "chapterEndCard", "comicPageOrder"};
-constexpr const char* COVER_KEYS[] = {"coverLayout",         "coverShowClock",    "coverShowProgress",
-                                      "coverShowBattery",    "coverShowCharging", "coverBatteryDays",
-                                      "coverChargingScreen", "coverShowGoal",     "readingGoalMinutes"};
+constexpr const char* COVER_KEYS[] = {
+    "coverLayout",       "\x02coverPet",     "coverShowClock",      "coverShowProgress", "coverShowBattery",
+    "coverShowCharging", "coverBatteryDays", "coverChargingScreen", "coverShowGoal",     "readingGoalMinutes"};
 constexpr const char* LOOK_KEYS[] = {"uiTheme", "buttonHints", "hideBatteryPercentage"};
 constexpr DisplayGroup DISPLAY_GROUPS[] = {
     {StrId::STR_GROUP_FRONTLIGHT, LIGHT_KEYS, std::size(LIGHT_KEYS)},
@@ -125,7 +126,9 @@ constexpr DisplayGroup DISPLAY_GROUPS[] = {
 
 // Group and place within it, as one rank.
 int displayRank(const SettingInfo& s) {
-  const char* key = s.action == SettingAction::FrontlightPanel ? "\x01frontlight" : s.key;
+  const char* key = s.action == SettingAction::FrontlightPanel ? "\x01frontlight"
+                    : s.action == SettingAction::CoverPet      ? "\x02coverPet"
+                                                               : s.key;
   for (size_t g = 0; g < std::size(DISPLAY_GROUPS); ++g) {
     for (size_t k = 0; key && k < DISPLAY_GROUPS[g].count; ++k) {
       if (strcmp(key, DISPLAY_GROUPS[g].keys[k]) == 0) return static_cast<int>(g * 100 + k);
@@ -163,6 +166,10 @@ void SettingsActivity::rebuildSettings() {
   if (BoardConfig::isDyadink() && Frontlight.present()) {
     addAction(SettingsSection::Display, StrId::STR_FRONTLIGHT, SettingAction::FrontlightPanel,
               StrId::STR_HELP_FRONTLIGHT_PANEL);
+  }
+  // dip-q1f.23: the cover pet, chosen on its own screen with its card on panel B.
+  if (BoardConfig::isDyadink()) {
+    addAction(SettingsSection::Display, StrId::STR_COVER_PET, SettingAction::CoverPet, StrId::STR_HELP_COVER_PET);
   }
   // Language leads so a user stuck in an unfamiliar language finds it first.
   addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language, StrId::STR_HELP_LANGUAGE);
@@ -504,6 +511,15 @@ void SettingsActivity::toggleSelectedSetting() {
         } else {
           LOG_ERR("SETTINGS", "OOM: AboutActivity");
         }
+        break;
+      case SettingAction::CoverPet:
+#if FREEINK_DEVICE_DYADINK
+        if (auto activity = makeUniqueNoThrow<PetPickerActivity>(renderer, mappedInput)) {
+          startActivityForResult(std::move(activity), resultHandler);
+        } else {
+          LOG_ERR("SETTINGS", "OOM: PetPickerActivity");
+        }
+#endif
         break;
       case SettingAction::FrontlightPanel:
 #if FREEINK_DEVICE_DYADINK

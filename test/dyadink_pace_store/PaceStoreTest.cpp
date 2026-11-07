@@ -80,3 +80,47 @@ TEST_F(PaceStore, APowerLossMidWriteKeepsTheLastPace) {
   EXPECT_FLOAT_EQ(pace.msPerPage, 20000.0f);
   EXPECT_EQ(pace.samples, 12);
 }
+
+namespace {
+constexpr char PET_PATH[] = "/.crosspoint/pet_stats.bin";
+}
+
+// dip-q1f.23: the cover pet's card figures.
+TEST_F(PaceStore, PetStatsRoundTrip) {
+  pet_stats::Stats s;
+  pet_stats::adopt(s, 2, pace_store::today());
+  pet_stats::add(s, 2, pace_store::today(), 21, 90000, 2, 3);
+  pace_store::savePetStats(s);
+  bool unreadable = true;
+  const auto back = pace_store::loadPetStats(&unreadable);
+  EXPECT_FALSE(unreadable);
+  EXPECT_EQ(back.pets[1].adoptedDay, pace_store::today());
+  EXPECT_EQ(back.pets[1].pages, 2u);
+  EXPECT_EQ(back.bestStreak, 3);
+}
+
+TEST_F(PaceStore, NoPetStatsYetIsNotAnError) {
+  bool unreadable = true;
+  pace_store::loadPetStats(&unreadable);
+  EXPECT_FALSE(unreadable);
+}
+
+// A card error must not lose every pet's history: a file there that reads
+// short or does not check out is reported, so the reader does not save over it.
+TEST_F(PaceStore, PetStatsThatDoNotReadAreKept) {
+  pet_stats::Stats s;
+  s.pages = 1234;
+  pace_store::savePetStats(s);
+  const std::string whole = card.files[PET_PATH];
+
+  card.files[PET_PATH] = whole.substr(0, whole.size() / 2);
+  bool unreadable = false;
+  EXPECT_EQ(pace_store::loadPetStats(&unreadable).pages, 0u);
+  EXPECT_TRUE(unreadable);
+
+  card.files[PET_PATH] = whole;
+  card.files[PET_PATH][0] ^= 0xFF;  // another build's record
+  unreadable = false;
+  pace_store::loadPetStats(&unreadable);
+  EXPECT_TRUE(unreadable);
+}

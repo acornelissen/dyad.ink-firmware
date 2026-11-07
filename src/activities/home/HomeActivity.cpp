@@ -2,14 +2,17 @@
 
 #if FREEINK_DEVICE_DYADINK
 #include <HalClock.h>
+#include <esp_random.h>
 
 #include <ctime>
 
 #include "components/themes/dyadell/DyadellTheme.h"
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/DyadellFonts.h"
+#include "dyadink/HomePet.h"
 #include "dyadink/HomePlace.h"
 #include "dyadink/PaceStore.h"
+#include "dyadink/PetPickerActivity.h"
 #include "util/BookProgress.h"
 #endif
 
@@ -269,6 +272,7 @@ void HomeActivity::onEnter() {
   // dip-7cg.55.4: the Open book home steps through every recent book.
   if (SETTINGS.uiTheme == CrossPointSettings::DYADELL && dual_panel::present() && !coverGridUi) {
     loadRecentBooks(RecentBooksStore::MAX_RECENT_BOOKS);
+    choosePetSpot();
   } else {
     loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
   }
@@ -337,6 +341,7 @@ void HomeActivity::freeCoverBuffer() {
 #if FREEINK_DEVICE_DYADINK
 namespace {
 constexpr int OPEN_BOOK_ROWS = 4;  // Library, Browse files, File transfer, Settings
+constexpr int PET_ROW = 3;         // dip-q1f.23: the cover pet's card, before Settings, while one is chosen
 
 std::string spelled(const int n) {
   static constexpr StrId WORDS[] = {StrId::STR_NUMBER_ONE,   StrId::STR_NUMBER_TWO,   StrId::STR_NUMBER_THREE,
@@ -403,6 +408,48 @@ int HomeActivity::bookProgress(const std::string& path) {
   return progressValue;
 }
 
+// dip-q1f.23: where the pet stands and what it is doing, once a visit.
+void HomeActivity::choosePetSpot() {
+  petCharacter = pet_stats::isPet(SETTINGS.coverPet) ? SETTINGS.coverPet : 0;
+  if (petCharacter) {
+    petFrame = home_pet::frameNow(petCharacter);
+    petSeed = esp_random();
+  }
+  openBookRow = std::min(openBookRow, openBookRowCount() - 1);
+}
+
+int HomeActivity::openBookRowCount() const { return OPEN_BOOK_ROWS + (petCharacter ? 1 : 0); }
+
+void HomeActivity::openBookRowChosen(int row) {
+  if (petCharacter) {
+    if (row == PET_ROW) {
+      if (auto activity = makeUniqueNoThrow<PetPickerActivity>(renderer, mappedInput)) {
+        // Back home, a pet changed or put away there shows (or goes).
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) {
+          choosePetSpot();
+          requestUpdate();
+        });
+      }
+      return;
+    }
+    if (row > PET_ROW) --row;
+  }
+  switch (row) {
+    case 0:
+      onLibraryOpen();
+      break;
+    case 1:
+      onFileBrowserOpen();
+      break;
+    case 2:
+      onFileTransferOpen();
+      break;
+    default:
+      onSettingsOpen();
+      break;
+  }
+}
+
 bool HomeActivity::openBookHome() const {
   return SETTINGS.uiTheme == CrossPointSettings::DYADELL && dual_panel::present() && !coverGridUi;
 }
@@ -422,34 +469,20 @@ void HomeActivity::loopOpenBook() {
       requestUpdate();
     }
   });
-  ButtonNavigator::onPress({Button::Left}, [this] {  // the right keys: B's rows
-    openBookRow = (openBookRow + OPEN_BOOK_ROWS - 1) % OPEN_BOOK_ROWS;
+  const int rows = openBookRowCount();
+  ButtonNavigator::onPress({Button::Left}, [this, rows] {  // the right keys: B's rows
+    openBookRow = (openBookRow + rows - 1) % rows;
     requestUpdate();
   });
-  ButtonNavigator::onPress({Button::Right}, [this] {
-    openBookRow = (openBookRow + 1) % OPEN_BOOK_ROWS;
+  ButtonNavigator::onPress({Button::Right}, [this, rows] {
+    openBookRow = (openBookRow + 1) % rows;
     requestUpdate();
   });
   if (mappedInput.wasReleased(Button::Back) && openBook < books) {
     onRecentBookSelected(recentBooks[openBook].path);
     return;
   }
-  if (mappedInput.takePress(Button::Confirm)) {
-    switch (openBookRow) {
-      case 0:
-        onLibraryOpen();
-        break;
-      case 1:
-        onFileBrowserOpen();
-        break;
-      case 2:
-        onFileTransferOpen();
-        break;
-      default:
-        onSettingsOpen();
-        break;
-    }
-  }
+  if (mappedInput.takePress(Button::Confirm)) openBookRowChosen(openBookRow);
 }
 
 void HomeActivity::renderOpenBook() {
@@ -469,6 +502,10 @@ void HomeActivity::renderOpenBook() {
     renderer.drawText(DYADELL_LABEL_FONT_ID, left, metrics.topPadding + 2, clock, true, EpdFontFamily::REGULAR,
                       BidiUtils::BidiBaseDir::AUTO, 2);
   }
+
+  // dip-q1f.23: the ledges the pet may stand on this time.
+  home_pet::Ledge ledges[2];
+  int ledgeCount = 0;
 
   int y = metrics.topPadding + metrics.headerHeight + 18;
   for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, readingSentence().c_str(), textW, 3)) {
@@ -496,6 +533,10 @@ void HomeActivity::renderOpenBook() {
                       BidiUtils::BidiBaseDir::AUTO, 2);
     y += 24;
     renderer.fillRectDither(left, y, textW, 1, Color::LightGray);
+    // The rule, beside the label: the reading sentence ends higher up than the
+    // pet is tall, so it has the space above the rule to itself.
+    const int labelEnd = left + renderer.getTextWidth(DYADELL_LABEL_FONT_ID, label.c_str()) + 24;
+    ledges[ledgeCount++] = home_pet::Ledge{y, labelEnd, left + textW};
     y += 16;
     const std::string big = hasPlace && !place.line.empty() ? place.line : book.title;
     for (const auto& line : renderer.wrappedText(DYADELL_TITLE_FONT_ID, big.c_str(), textW, 8)) {
@@ -520,14 +561,22 @@ void HomeActivity::renderOpenBook() {
       }
     }
 
-    static const char* rows[OPEN_BOOK_ROWS] = {nullptr, nullptr, nullptr, nullptr};
-    rows[0] = tr(STR_LIBRARY);
-    rows[1] = tr(STR_BROWSE_FILES);
-    rows[2] = tr(STR_FILE_TRANSFER);
-    rows[3] = tr(STR_SETTINGS_TITLE);
-    dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, OPEN_BOOK_ROWS,
-                             openBookRow, recentsLoaded, bookProgress(book.path));
+    static const char* rows[OPEN_BOOK_ROWS + 1] = {};
+    int n = 0;
+    rows[n++] = tr(STR_LIBRARY);
+    rows[n++] = tr(STR_BROWSE_FILES);
+    rows[n++] = tr(STR_FILE_TRANSFER);
+    if (petCharacter) rows[n++] = home_pet::name(petCharacter);
+    rows[n++] = tr(STR_SETTINGS_TITLE);
+    dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, n, openBookRow,
+                             recentsLoaded, bookProgress(book.path));
   }
+
+  // dip-q1f.23: and the space above the button hints, under whatever is last.
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, true);
+  const int floor = safe.y + safe.height - 8;
+  if (floor - home_pet::HEIGHT - 12 >= y) ledges[ledgeCount++] = home_pet::Ledge{floor, left, left + textW};
+  if (petCharacter) home_pet::draw(renderer, home_pet::pick(ledges, ledgeCount, petSeed), petCharacter, petFrame);
 
   const auto labels =
       mappedInput.mapLabels(books > 0 ? tr(STR_RESUME) : "", tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));

@@ -49,7 +49,8 @@ void releaseBus();
 // hourly rewrite loads the settings) and its mode as the last full boot set it.
 void handBack();
 
-// Re-reads the open book's progress for the band and strip (SD card needed).
+// Re-reads the open book's progress for the band and strip, and the cover
+// pet's mood, and draws the pet as it now is (SD card needed).
 void refreshProgress();
 
 // Halts the ULP and its minute wake; the next begin() loads it afresh. For a
@@ -58,6 +59,9 @@ void stop();
 
 // Whether the ULP clock has been running since an earlier boot (no I2C needed).
 bool ulpStarted();
+
+// Whether this boot has the ULP running: started earlier, or loaded by begin().
+bool ulpRunning();
 
 // Minute ticks the ULP has counted since it was started.
 uint32_t ticks();

@@ -100,10 +100,51 @@ void saveLog(const reading_log::Log& log) {
   if (!writeRecord(LOG_PATH, &record, sizeof(record))) LOG_ERR("PACE", "Reading log write failed");
 }
 
+namespace {
+constexpr char PET_PATH[] = "/.crosspoint/pet_stats.bin";
+constexpr uint32_t PET_MAGIC = 0x50455431;  // "PET1": a new layout takes a new magic
+struct PetRecord {
+  uint32_t magic;
+  pet_stats::Stats stats;
+};
+}  // namespace
+
+pet_stats::Stats loadPetStats(bool* unreadable) {
+  // Only a missing file means no stats yet. writeRecord renames a whole file
+  // into place, so one that will not open, reads short or does not check out
+  // is a card error or another build's record: kept, never saved over.
+  if (unreadable) *unreadable = false;
+  HalFile in;
+  PetRecord record{};
+  if (!Storage.openFileForRead("PACE", PET_PATH, in)) {
+    if (unreadable) *unreadable = Storage.exists(PET_PATH);
+    return {};
+  }
+  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) || record.magic != PET_MAGIC ||
+      !pet_stats::valid(record.stats)) {
+    if (unreadable) *unreadable = true;
+    return {};
+  }
+  return record.stats;
+}
+
+void savePetStats(const pet_stats::Stats& stats) {
+  PetRecord record{};
+  record.magic = PET_MAGIC;
+  record.stats = stats;
+  if (!writeRecord(PET_PATH, &record, sizeof(record))) LOG_ERR("PACE", "Pet stats write failed");
+}
+
 int32_t today() {
   struct tm now{};
   if (!halClock.localTime(now) || now.tm_year + 1900 < 2020) return reading_log::NO_DAY;
   return reading_log::dayNumber(now.tm_year + 1900, now.tm_mon + 1, now.tm_mday);
+}
+
+int localHour() {
+  struct tm now{};
+  if (!halClock.localTime(now) || now.tm_year + 1900 < 2020) return -1;
+  return now.tm_hour;
 }
 
 }  // namespace pace_store

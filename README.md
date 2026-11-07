@@ -42,6 +42,12 @@ and open source, and private until they are ready for public use.
   you read.
 - Battery and progress beside the clock, the time to full while charging, and
   an "If found" card read from the SD card.
+- An optional cover pet (Howard the duck, Bernard the cat or Maude the donkey)
+  that stands on the clock band over the cover, keeps its own hours and is fed
+  by reading. Chosen in Settings > Display, with its card on panel B; while
+  one is chosen it also turns up somewhere on the home screen, and the home's
+  rows on panel B gain one for its card (`ulp/pet.c`, `src/dyadink/CoverPet.cpp`,
+  `src/dyadink/HomePet.cpp`, art in `scripts/pets/`).
 
 ### Power and hardware
 

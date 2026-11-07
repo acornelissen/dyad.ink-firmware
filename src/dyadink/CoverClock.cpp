@@ -24,6 +24,7 @@
 #include "CoverBandSides.h"
 #include "CoverDate.h"
 #include "CoverDisplay.h"
+#include "CoverPet.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "PaceStore.h"
@@ -359,9 +360,9 @@ void takeBus() {
 bool begin() {
   halClock.setMinuteUpdate(true);
   running = ulpStarted();
-  // Layouts without a clock leave the ULP unstarted (spec FW-07). One started
-  // earlier keeps counting, drawing nothing.
-  if (!running && clockMode() == CLOCK_MODE_OFF) {
+  // Layouts without a clock leave the ULP unstarted (spec FW-07), unless the
+  // cover pet (dip-q1f.23) needs it. One started earlier keeps counting.
+  if (!running && clockMode() == CLOCK_MODE_OFF && !cover_pet::chosen()) {
     drawNow();
     return true;
   }
@@ -404,17 +405,27 @@ void stop() {
 
 bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == ulpIdentity(); }
 
+bool ulpRunning() { return running; }
+
 void loop() {
   // A layout or item change away from the band, while awake: no stretch may
   // span the time until it shows again.
   if (!drainWatched()) pauseDrain();
-  if (!drawsAnything()) return;
+  if (!drawsAnything() && !cover_pet::chosen()) return;
   const uint16_t minute = minuteToShow();
-  if (minute != shownMinute) drawMinute(minute, false);
+  if (drawsAnything() && minute != shownMinute) drawMinute(minute, false);
+  // dip-q1f.23: the pet, in every layout, each minute.
+  static int petMinute = -1;
+  if (minute != petMinute) {
+    petMinute = minute;
+    cover_pet::draw(minute, false);
+  }
 }
 
 void drawNow() {
-  if (drawsAnything()) drawMinute(minuteToShow(), true);
+  const uint16_t minute = minuteToShow();
+  if (drawsAnything()) drawMinute(minute, true);
+  cover_pet::draw(minute, true);  // the page under it may have been written over
 }
 
 void handBack() {
@@ -465,6 +476,9 @@ void releaseBus() {
   // have changed within the minute (a charger plugged in).
   const uint16_t minute = minuteToShow();
   if (coverDisplay.ready() && drawsAnything()) drawMinute(minute, false);
+  // dip-q1f.23: drawn as the reading left it in refreshProgress, with the SD
+  // card still up; here only handed to the ULP.
+  cover_pet::prepareSleep();
   if (running) {
     ulp_clock_mode = clockMode();
     ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
@@ -473,7 +487,13 @@ void releaseBus() {
   handBack();
 }
 
-void refreshProgress() { readProgress(); }
+void refreshProgress() {
+  readProgress();
+  // dip-q1f.23: the pet's mood after the reading just done, and the pet as it
+  // leaves it (a pet new to the display reads the SD card).
+  cover_pet::refreshMood();
+  cover_pet::draw(minuteToShow(), false);
+}
 
 uint32_t ticks() { return ulp_tick_count; }
 

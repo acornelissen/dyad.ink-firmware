@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "clock_band.h"
+#include "pet.h"
 #include "ulp_riscv_gpio.h"
 #include "ulp_riscv_utils.h"
 
@@ -28,6 +29,21 @@ volatile uint32_t drawing = 0;                  // this program is driving the d
 #define SIDE_WORDS ((CLOCK_SIDE_ROWS * CLOCK_SIDE_BYTES + 3) / 4)
 volatile uint32_t side_left[SIDE_WORDS];
 volatile uint32_t side_right[SIDE_WORDS];
+// dip-q1f.23: the cover pet, as the main core last placed it. Words
+// filled by the main core, read here as bytes: the page's rows above the
+// floor, and the chosen character's poses.
+volatile uint32_t pet_character = PET_NONE;
+volatile uint32_t pet_day = 0;        // days since 1970, local; counted on here at midnight
+volatile uint32_t pet_last_read = 0;  // int32 days: the last day read, and the goal met
+volatile uint32_t pet_last_goal = 0;
+volatile uint32_t pet_floor = 0;  // display row under its feet
+volatile uint32_t pet_left = 0;   // the range of its centre
+volatile uint32_t pet_right = 0;
+volatile uint32_t pet_shown = 0;  // pet_pose_key of what is on the display
+#define PET_PAGE_WORDS (PET_HEIGHT * CLOCK_LCD_ROW_BYTES / 4)
+#define PET_FRAME_WORDS (PET_FRAMES * PET_FRAME_BYTES / 4)
+volatile uint32_t pet_page[PET_PAGE_WORDS];
+volatile uint32_t pet_frames[PET_FRAME_WORDS];
 
 static void take_pin(gpio_num_t pin) {
   ulp_riscv_gpio_init(pin);
@@ -100,12 +116,45 @@ static void draw_large(const int8_t glyphs[5]) {
   end_burst();
 }
 
+// dip-q1f.23: the pet's strip, over the page the main core left.
+static void draw_pet(const pet_pose* pose) {
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  const int top = (int)pet_floor - PET_HEIGHT;
+  begin_burst();
+  for (int row = 0; row < PET_HEIGHT; ++row) {
+    pet_strip_line((const uint8_t*)pet_frames, pose, row, (const uint8_t*)pet_page + row * CLOCK_LCD_ROW_BYTES, line);
+    send_line(top + row, row == 0, line);
+  }
+  end_burst();
+}
+
+static void update_pet(void) {
+  if (pet_character == PET_NONE || pet_floor < PET_HEIGHT || pet_floor > CLOCK_LCD_HEIGHT) return;
+  const int32_t day = (int32_t)pet_day;
+  pet_pose pose;
+  pet_pose_at((int)pet_character, (int)minute_of_day, day,
+              pet_mood(day, (int32_t)pet_last_read, (int32_t)pet_last_goal), (int)pet_left, (int)pet_right, &pose);
+  const uint32_t key = pet_pose_key(&pose);
+  if (key == pet_shown) return;
+  draw_pet(&pose);
+  pet_shown = key;
+}
+
 int main(void) {
   ++tick_count;
   minute_of_day = (minute_of_day + 1) % 1440;
+  if (minute_of_day == 0) ++pet_day;
   // Flag first, then check: the main core sets main_owns_bus and then waits for
   // drawing to clear, so the two never drive the pins together.
   drawing = 1;
+  // DSP-09: the display's inputs never float. The main core hands the pins over
+  // undriven; held low here each minute, not only when something is drawn
+  // (the pet can sleep in one pose all night).
+  if (!main_owns_bus) {
+    take_pin(LCD_SCLK);
+    take_pin(LCD_MOSI);
+    take_pin(LCD_SCS);
+  }
   if (!main_owns_bus && clock_mode != CLOCK_MODE_OFF) {
     int8_t glyphs[5];
     clock_band_glyphs(time_known ? (uint16_t)minute_of_day : CLOCK_MINUTE_UNKNOWN, (int)twelve_hour, glyphs);
@@ -115,6 +164,7 @@ int main(void) {
       draw_band(glyphs);
     }
   }
+  if (!main_owns_bus) update_pet();
   drawing = 0;
   // The wake is level-triggered: outlast the 15.6 ms pulse so one minute is one
   // tick, as Espressif's GPIO example does, then re-arm.

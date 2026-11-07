@@ -59,6 +59,7 @@ class HalStorage {
     file.openWrite(path);
     return true;
   }
+  bool exists(const char* path) { return card.files.count(path) == 1; }
   bool remove(const char* path) { return card.files.erase(path) == 1; }
   bool rename(const char* from, const char* to) {
     const auto it = card.files.find(from);

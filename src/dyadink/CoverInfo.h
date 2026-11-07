@@ -15,6 +15,16 @@ namespace cover_info {
 // render lock: panel A's renderer draws it, into scratch, not its framebuffer.
 bool buildFrame(std::string& outPath);
 
+// dip-q1f.23: Book info's progress bar as last drawn, in page rows and
+// columns: the cover pet's floor in that layout. False when the last Book
+// info page had no bar (no progress known), or none was drawn since power-on.
+struct Bar {
+  int top;      // the bar's top row
+  int left;     // its left end
+  int reached;  // the column its fill reaches
+};
+bool progressBar(Bar& out);
+
 // dip-q1f.11 Highlight: one of the open book's highlights, under its title, as
 // the cover display's frame. Falls back to Book info when none is saved for
 // the open book.

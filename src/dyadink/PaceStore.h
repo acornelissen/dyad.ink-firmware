@@ -4,6 +4,7 @@
 
 #if FREEINK_DEVICE_DYADINK
 
+#include "PetStats.h"
 #include "ReadingLog.h"
 #include "ReadingPace.h"
 
@@ -21,9 +22,18 @@ void save(const reading_pace::Pace& pace);
 reading_log::Log loadLog(bool* unreadable = nullptr);
 void saveLog(const reading_log::Log& log);
 
+// dip-q1f.23: the cover pet's card figures, or none when there are none or
+// they do not check out; `unreadable`, as for loadLog, is set when a whole
+// record is there but does not check out, so it is not saved over.
+pet_stats::Stats loadPetStats(bool* unreadable = nullptr);
+void savePetStats(const pet_stats::Stats& stats);
+
 // Today's day number (reading_log::dayNumber) from the RTC's local date, or
 // reading_log::NO_DAY when the clock is not set.
 int32_t today();
+
+// The local hour (0-23) from the RTC, or -1 when the clock is not set.
+int localHour();
 
 }  // namespace pace_store
 

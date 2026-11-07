@@ -21,6 +21,7 @@
 #include "components/OptionPopup.h"
 #include "dyadink/ChapterCard.h"
 #include "dyadink/JumpBack.h"
+#include "dyadink/PetStats.h"
 #include "dyadink/ReadingLog.h"
 #include "dyadink/ReadingPace.h"
 #include "dyadink/SpreadLayout.h"
@@ -311,6 +312,8 @@ class EpubReaderActivity final : public ReaderActivity {
   reading_pace::Tracker paceTracker;
   reading_log::Log readingLog;        // dip-q1f.12: today's reading towards the goal
   bool readingLogUnreadable = false;  // a file there that did not check out
+  pet_stats::Stats petStats;          // dip-q1f.23: the cover pet's card figures
+  bool petStatsLoaded = false;
   std::string spreadTimeLeft;
   uint32_t lastReaderLoopMs = 0;
   std::atomic<bool> paceRestartPending{false};  // set by the render task

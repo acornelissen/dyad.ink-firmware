@@ -669,6 +669,12 @@ void EpubReaderActivity::onEnter() {
   // The chapter-end card (dip-q1f.22) gives the next chapter's time at it too.
   if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) paceTracker = reading_pace::Tracker(pace_store::load());
   if (home_place::readingLogKept()) readingLog = pace_store::loadLog(&readingLogUnreadable);
+  // dip-q1f.23: the pet's card counts the reading done while it is chosen.
+  // A file there that does not check out is left alone (the pets' history
+  // would be lost), and nothing is counted this session.
+  bool petStatsUnreadable = false;
+  if (SETTINGS.coverPet != 0) petStats = pace_store::loadPetStats(&petStatsUnreadable);
+  petStatsLoaded = SETTINGS.coverPet != 0 && !petStatsUnreadable;
   paceTracker.restart(millis());
 #endif
 }
@@ -680,6 +686,11 @@ void EpubReaderActivity::onExit() {
   // A log on the card that would not load is left for the next try, not
   // replaced by this session's alone (the streak would be lost).
   if (home_place::readingLogKept() && !readingLogUnreadable) pace_store::saveLog(readingLog);
+  if (petStatsLoaded) {
+    // The cover may have adopted the pet since this copy was read.
+    pet_stats::adopt(petStats, SETTINGS.coverPet, pace_store::today());
+    pace_store::savePetStats(petStats);
+  }
   saveCoverHighlight();
   saveLastLineForCover();
   saveHomePlace();
@@ -1749,13 +1760,18 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
       // dip-q1f.10: a forward turn read one page (staggered) or the spread's
       // two; anything else restarts the timing. Auto turns keep their own rate.
       if (isForwardTurn && !automaticPageTurnActive &&
-          (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard)) {
-        const uint32_t readMs = paceTracker.turned(millis(), staggered ? 1 : 2);
+          (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet)) {
+        const uint32_t pages = staggered ? 1 : 2;
+        const uint32_t readMs = paceTracker.turned(millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
         // dip-q1f.12: the reading counted towards today's goal.
+        const uint32_t goalMs = static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u;
         const int32_t day = home_place::readingLogKept() && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
-        if (day != reading_log::NO_DAY) {
-          reading_log::add(readingLog, day, readMs, static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u);
+        if (day != reading_log::NO_DAY) reading_log::add(readingLog, day, readMs, goalMs);
+        // dip-q1f.23: and towards the cover pet's card.
+        if (petStatsLoaded && readMs > 0) {
+          pet_stats::add(petStats, SETTINGS.coverPet, day, pace_store::localHour(), readMs, pages,
+                         static_cast<uint16_t>(reading_log::view(readingLog, day, goalMs).streak));
         }
       } else {
         paceTracker.restart(millis());

@@ -469,6 +469,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Value(StrId::STR_READING_GOAL, &CrossPointSettings::readingGoalMinutes, {5, 120, 5},
                           "readingGoalMinutes", StrId::STR_CAT_DISPLAY)
            .withHelp(StrId::STR_HELP_READING_GOAL));
+  // dip-q1f.23: persisted and on the web; on the device it is chosen on its
+  // own screen (PetPickerActivity), with each pet's card on panel B.
+  emit(SettingInfo::Enum(StrId::STR_COVER_PET, &CrossPointSettings::coverPet,
+                         {StrId::STR_PET_NONE, StrId::STR_PET_HOWARD, StrId::STR_PET_BERNARD, StrId::STR_PET_MAUDE},
+                         "coverPet")
+           .withHelp(StrId::STR_HELP_COVER_PET));
 #endif
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.

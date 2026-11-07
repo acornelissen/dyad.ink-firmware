@@ -93,6 +93,14 @@ class HomeActivity final : public Activity {
   int progressValue = -1;
   int bookProgress(const std::string& path);
   int openBookRow = 0;  // into the home's rows on B
+  // dip-q1f.23: the cover pet on the home screen, somewhere new each visit,
+  // and a row on B for its card. 0 when none is chosen.
+  int petCharacter = 0;
+  int petFrame = 0;
+  uint32_t petSeed = 0;
+  void choosePetSpot();
+  int openBookRowCount() const;
+  void openBookRowChosen(int row);
 #endif
 
  public:

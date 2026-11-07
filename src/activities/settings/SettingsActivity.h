@@ -16,6 +16,7 @@ enum class SettingType { TOGGLE, ENUM, ACTION, VALUE, STRING };
 enum class SettingAction {
   None,
   FrontlightPanel,
+  CoverPet,  // dip-q1f.23
   RemapFrontButtons,
   CustomiseStatusBar,
   ClockSettings,

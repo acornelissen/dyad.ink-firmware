@@ -7,6 +7,7 @@
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 
+#include "PetStats.h"
 #include "RecentBooksStore.h"
 #include "SpreadLayout.h"
 
@@ -101,6 +102,13 @@ void showLevelContext(const char* name, uint8_t percent, const char* help);
 constexpr int OPEN_BOOK_COVER_H = 225;  // the cover thumb height panel B draws
 void showOpenBook(const RecentBook& book, int index, int count, const std::string& chapter, const char* const* rows,
                   int rowCount, int focus, bool coversReady, int progress);
+
+// dip-q1f.23: the cover pet's card, a trading card for `character` (PET_* in
+// ulp/pet.h): its portrait, kind and hours, its two moves and a line about it.
+// With `stats` (it has been chosen before), the reading done together beside
+// the moves, its level and days together, and with `mood` (PET_MOOD_*, or -1
+// for a pet not chosen now) how it feels.
+void showPetCard(int character, const pet_stats::Stats* stats, int32_t today, int mood);
 
 // About on panel A: panel B credits CrossPoint Reader, which this firmware is
 // a fork of, and carries the MIT notices it and the FreeInk SDK require, then

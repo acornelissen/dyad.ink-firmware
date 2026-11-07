@@ -26,6 +26,10 @@ description = "Run the host tests (CMake and GoogleTest in test/)"
 run = "uv run --with freetype-py scripts/gen_clock_atlas.py"
 description = "Regenerate ulp/clock_atlas.h, the cover display clock's digits"
 
+[tasks.pets]
+run = "uv run --no-project --with pillow python scripts/gen_pets.py"
+description = "Regenerate src/dyadink/PetSprites.h, the cover pets' poses, from scripts/pets/*.txt"
+
 [tasks.logo]
 run = "uv run --no-project --with fonttools --with brotli --with pillow scripts/gen_logo.py"
 description = "Regenerate src/dyadink/LogoWordmark.h, the dyad.ink wordmark"
