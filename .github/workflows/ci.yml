@@ -94,6 +94,9 @@ jobs:
           # builds the other seven.
           - env: dyadink
             asset: firmware-dyadink.bin
+          # dip-7cg.68: what ships; checked below for bench code.
+          - env: dyadink-release
+            asset: firmware-dyadink-release.bin
     steps:
       - name: Free runner disk space
         # The dyad.ink env adds the hybrid core rebuild and the RISC-V ULP
@@ -156,6 +159,10 @@ jobs:
         run: |
           set -euo pipefail
           pio run -e ${{ matrix.env }} | tee pio.log
+
+      - name: Check the release image carries no bench code
+        if: matrix.env == 'dyadink-release'
+        run: scripts/check_release_image.sh .pio/build/dyadink-release/firmware.bin
 
       - name: Extract firmware stats
         run: |

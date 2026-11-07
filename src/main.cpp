@@ -1133,6 +1133,9 @@ void loop() {
 
   // Handle incoming serial commands,
   // nb: we use logSerial from logging to avoid deprecation warnings
+  // dip-7cg.68: a dyad.ink release takes no serial commands; only the bench
+  // build reads the panels or presses keys over USB.
+#if !FREEINK_DEVICE_DYADINK || DYADINK_BENCH
   if (logSerial.available() > 0) {
     String line = logSerial.readStringUntil('\n');
     if (line.startsWith("CMD:")) {
@@ -1149,6 +1152,7 @@ void loop() {
       }
     }
   }
+#endif
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();

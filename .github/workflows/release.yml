@@ -2,7 +2,9 @@ name: Compile Release
 
 # Build and attach firmware only after a release is published. The release tag
 # supplies both the source revision and the version in the asset name.
-# dyad.ink: builds the dyadink env only, as dyadink-<version>.bin. Upstream's
+# dyad.ink: builds the dyadink-release env only (no bench, no serial log), as
+# dyadink-<version>.bin, the asset the updater looks for. The version is
+# dyad.ink's own ([dyadink] in platformio.ini), not CrossPoint's. Upstream's
 # eight device builds and their gh_release envs are not released from here.
 
 on:
@@ -36,7 +38,8 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           version="${RELEASE_TAG#v}"
-          configured_version="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
+          configured_version="$(sed -n '/^\[dyadink\]/,/^\[/s/^version = //p' platformio.ini | head -n1)"
+          test -n "$configured_version"
           if [ "${{ github.event.release.prerelease }}" = "true" ]; then
             test "$version" = "${configured_version}rc"
           else
@@ -70,14 +73,17 @@ jobs:
           # Envs with custom_sdkconfig run a nested `pio run` from
           # ~/.platformio/penv. Keep that core on the same version as the outer core.
           # See https://github.com/pioarduino/platform-espressif32/issues/529
-          pio pkg install -e dyadink
+          pio pkg install -e dyadink-release
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
           ~/.platformio/penv/bin/pio --version
 
       # No FREEINK_LCP_RELEASE_KEY: that key is issued by upstream's LCP service
       # for its official releases. Without it the build only loses LCP.
       - name: Build dyad.ink
-        run: pio run -e dyadink -j1
+        run: pio run -e dyadink-release -j1
+
+      - name: Check the image carries no bench code
+        run: scripts/check_release_image.sh .pio/build/dyadink-release/firmware.bin
 
       - name: Prepare firmware asset
         id: asset
@@ -85,7 +91,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           asset="dyadink-${RELEASE_TAG#v}.bin"
-          cp .pio/build/dyadink/firmware.bin "$asset"
+          cp .pio/build/dyadink-release/firmware.bin "$asset"
           echo "name=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Stage firmware asset

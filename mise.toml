@@ -11,8 +11,12 @@ run = "pio run -e dyadink"
 description = "Build the dyad.ink firmware"
 
 [tasks."build:all"]
-run = "pio run -e default -e dyadink"
+run = "pio run -e default -e dyadink -e dyadink-release"
 description = "Build every env CI builds: the shared code must still compile for the C3 boards"
+
+[tasks."build:release"]
+run = ["pio run -e dyadink-release", "scripts/check_release_image.sh"]
+description = "Build the dyad.ink release image (no bench, no serial log) and check it carries no bench code"
 
 [tasks.test]
 run = "pio run -t unit-tests"
