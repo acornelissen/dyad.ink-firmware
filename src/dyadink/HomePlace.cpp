@@ -2,6 +2,7 @@
 
 #include <HalStorage.h>
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace home_place {
@@ -13,9 +14,7 @@ constexpr size_t MAX_FILE = 2048;
 // One field per line; a field's own newlines become spaces.
 std::string oneLine(const std::string& text) {
   std::string out = text;
-  for (char& c : out) {
-    if (c == '\n' || c == '\r') c = ' ';
-  }
+  std::replace_if(out.begin(), out.end(), [](const char c) { return c == '\n' || c == '\r'; }, ' ');
   return out;
 }
 }  // namespace

@@ -17,7 +17,7 @@ struct Stats {
   uint32_t keyWakes;
   uint32_t lidWakes;
   uint32_t timerWakes;
-  uint32_t otherWakes;  // the RTC's minute pulse, or a wake no pin explains
+  uint32_t otherWakes;    // the RTC's minute pulse, or a wake no pin explains
   uint32_t keyRefusals;   // tries a key down turned away
   uint32_t busyRefusals;  // tries a refreshing panel turned away
   uint32_t usbRefusals;   // tries the charger turned away: VIN present, or not read
