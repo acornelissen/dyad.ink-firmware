@@ -112,10 +112,11 @@ run([
 run([cmake, "--build", build, "--target", "build"])
 
 # dip-q1f.23: the ULP's stack grows down from the top of its reserve into what
-# the image leaves. Its deepest call (main, then the pet's pose and a walk)
-# takes about 260 bytes, measured from the frames in the disassembly; nothing
-# checks it at run time, so refuse an image that leaves too little.
-STACK_BYTES = 288
+# the image leaves. Its deepest call (__start, main, the pet's pose and a walk)
+# takes 260 bytes, read from every function's frame along the call graph (no
+# recursion, no indirect calls, no interrupts); nothing checks it at run time,
+# so refuse an image that leaves less than that and a 20-byte margin.
+STACK_BYTES = 280
 reserve = int(re.search(r"#define CONFIG_ULP_COPROC_RESERVE_MEM (\d+)", sdkconfig_h.read_text()).group(1))
 sizes = subprocess.run(
     ["riscv32-esp-elf-size", "-A", str(build / "ulp_main.elf")], env=env["ENV"], capture_output=True, text=True  # noqa: F821

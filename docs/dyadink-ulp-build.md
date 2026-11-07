@@ -16,19 +16,23 @@ builds it and embeds it in the app. These notes are the traps found so far
 - **Deferred on a fresh install.** Until the shared libs package has been
   rebuilt with `CONFIG_ULP_COPROC_TYPE_RISCV=y`, the script prints "core not
   rebuilt for the RISC-V ULP yet" and skips the ULP. The next pass picks it up.
-- **Size.** The reserve is the S3's maximum, `CONFIG_ULP_COPROC_RESERVE_MEM=8176`.
-  The image (code, the glyph atlas and the shared variables, with the cover
-  pet's page strip and poses, dip-q1f.23) ends at 7860 bytes; the build prints
-  the figure ("ULP image N of 8176 bytes"). The app's own RTC variables go to
-  RTC fast memory (`CONFIG_ESP32S3_RTCDATA_IN_FAST_MEM=y`).
+- **Size.** RTC slow memory is 8192 bytes. ESP-IDF keeps 32 of them for its
+  sleep sub-mode counts (`.rtc.force_slow`), so the reserve is at most
+  `CONFIG_ULP_COPROC_RESERVE_MEM=8160`; the setting's own limit, 8176,
+  overflows `rtc_slow_seg` by 16 bytes. The image (code, the glyph atlas and
+  the shared variables, with the cover pet's page strip and poses,
+  dip-q1f.23) ends at 7876 bytes; the build prints the figure ("ULP image N
+  of 8160 bytes"). The app's own RTC variables go to RTC fast memory
+  (`CONFIG_ESP32S3_RTCDATA_IN_FAST_MEM=y`).
 - **Stack.** The ULP's stack grows down from the top of the reserve into what
   the image leaves, and nothing checks it at run time: an overflow would
   corrupt the clock's variables first. `scripts/dyadink_ulp.py` refuses an
-  image that leaves less than `STACK_BYTES` (288). The deepest call measured
-  was about 260 bytes: `__start` 20, `main` 112, `pet_pose_at` 96, `walk_end`
-  32. Re-measure after changing `ulp/` by reading the `addi sp,sp,-N` at the
-  top of each function in `riscv32-esp-elf-objdump -d
-  .pio/build/dyadink/ulp_main/ulp_main.elf`, along the deepest call chain.
+  image that leaves less than `STACK_BYTES` (280). The deepest call is 260
+  bytes: `__start` 20, `main` 112, `pet_pose_at` 96, `walk_end` 32, with no
+  recursion, indirect calls or interrupts. Re-measure after changing `ulp/` by
+  reading the `addi sp,sp,-N` at the top of each function in
+  `riscv32-esp-elf-objdump -d .pio/build/dyadink/ulp_main/ulp_main.elf`,
+  along the deepest call chain.
 - **Identity.** The firmware recognises a running ULP by an FNV-1a hash of
   `ulp_main.bin` (dip-7cg.34). Any change to `ulp/` makes the next boot after
   an update halt the old program and load the new one. No version to bump.
@@ -46,7 +50,12 @@ built under another sdkconfig.
 The usual sign is a link failure such as `rtc_slow_seg overflowed by 1748
 bytes`, with `ld/memory.ld` aliasing `rtc_data_location` to `rtc_slow_seg`. A
 build that "succeeds" can also be hiding it, because a cache hit only retrieves
-`firmware.bin`.
+`firmware.bin`. Worse, a stale `memory.ld` can link cleanly into a broken
+image: on 2026-11-07 local builds kept a 6144-byte reserve after it went up,
+and placed ESP-IDF's `.rtc.force_slow` at `0x50001800`, inside the ULP's
+7876-byte image, while CI (a clean core) refused to link. Check any local
+build: `.rtc.force_slow` in `xtensa-esp-elf-objdump -h firmware.elf` must
+start at `0x50000000` plus the reserve (`0x50001fe0` for 8160).
 
 To force a clean core:
 
