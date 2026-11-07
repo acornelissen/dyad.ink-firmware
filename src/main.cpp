@@ -638,6 +638,9 @@ void setupDisplayAndFonts(bool seamless = false) {
                         }) == ESP_OK;
   }
   dual_panel::begin(seamless);
+  // Menus act on SELECT once it has been held 120 ms, not on its release, and
+  // MENU (Back) joining first makes it the quick panel chord.
+  mappedInputManager.setEarlyPressMs(120);
   coverDisplay.begin(halClock.oneHzClockOut());
   if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
   cover_display::restoreLastBook();
