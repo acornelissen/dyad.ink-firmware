@@ -1,0 +1,663 @@
+// dip-2hi.5: EpubReaderActivity's dyad.ink-only members, kept out of upstream's
+// file so a CrossPoint sync does not have to merge them: two-page spreads,
+// panel B's chapter card and companion, the notes panel, the closing bookmark,
+// the cover's highlight and last line, jump-back and button chords.
+#include <BoardConfig.h>
+
+#if FREEINK_DEVICE_DYADINK
+
+#include <BlePageTurner.h>
+#include <Epub/Page.h>
+#include <Epub/blocks/TextBlock.h>
+#include <FontCacheManager.h>
+#include <FsHelpers.h>
+#include <GfxRenderer.h>
+#include <HalDisplay.h>
+#include <HalFrontlight.h>
+#include <HalGPIO.h>
+#include <HalLid.h>
+#include <HalStorage.h>
+#include <I18n.h>
+#include <Logging.h>
+#include <Memory.h>
+#include <SafeWrite.h>
+#include <TrustedTime.h>
+#include <WiFi.h>
+#include <esp_system.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <iterator>
+#include <limits>
+
+#include "BookmarkEntry.h"
+#include "ClippingStore.h"
+#include "CrossPointSettings.h"
+#include "CrossPointState.h"
+#include "KOReaderCredentialStore.h"
+#include "MappedInputManager.h"
+#include "ProgressMapper.h"
+#include "ReaderFontSizes.h"
+#include "ReaderLineSpacing.h"
+#include "RecentBooksStore.h"
+#include "SdCardFont.h"
+#include "SdCardFontSystem.h"
+#include "SilentRestart.h"
+#include "activities/network/WifiSelectionActivity.h"
+#include "activities/reader/ChapterBuildGate.h"
+#include "activities/reader/ClipSelectionActivity.h"
+#include "activities/reader/DictionaryWordSelectActivity.h"
+#include "activities/reader/EpubReaderActivity.h"
+#include "activities/reader/EpubReaderBookmarksActivity.h"
+#include "activities/reader/EpubReaderChapterSelectionActivity.h"
+#include "activities/reader/EpubReaderClippingListActivity.h"
+#include "activities/reader/EpubReaderFootnoteSelectActivity.h"
+#include "activities/reader/EpubReaderPercentSelectionActivity.h"
+#include "activities/reader/EpubReaderUtils.h"
+#include "activities/reader/KOReaderSyncActivity.h"
+#include "activities/reader/QrDisplayActivity.h"
+#include "activities/reader/ReaderActivity.h"
+#include "activities/reader/ReaderToolbarUi.h"
+#include "activities/reader/ReaderUtils.h"
+#include "activities/settings/TextSettingsActivity.h"
+#include "clippings/ClippingPreview.h"
+#include "clippings/ClippingText.h"
+#include "clippings/ClippingsManager.h"
+#include "components/UITheme.h"
+#include "components/themes/dyadell/DyadellTheme.h"
+#include "dyadink/Breadcrumbs.h"
+#include "dyadink/ClosingBookmarks.h"
+#include "dyadink/Companion.h"
+#include "dyadink/CoverDisplay.h"
+#include "dyadink/CoverHighlight.h"
+#include "dyadink/CoverInfo.h"
+#include "dyadink/DualPanel.h"
+#include "dyadink/HomePlace.h"
+#include "dyadink/LastLine.h"
+#include "dyadink/NoteText.h"
+#include "dyadink/NotesPanelActivity.h"
+#include "dyadink/PaceStore.h"
+#include "dyadink/ReadingLogKept.h"
+#include "dyadink/SpreadLayout.h"
+#include "dyadink/SpreadStatusBar.h"
+#include "fontIds.h"
+#include "util/BookmarkFile.h"
+#include "util/BookmarkUtil.h"
+#include "util/ButtonNavigator.h"
+#include "util/PageTurn.h"
+#include "util/ScreenshotUtil.h"
+
+void toggleFrontlight();  // main.cpp
+
+void EpubReaderActivity::saveClosingBookmark() {
+  // dip-q1f.18: the lid closed on this page. Only with a clock to trust: an
+  // undated closing bookmark answers nothing. ActivityManager holds the render
+  // lock around onExit.
+  // Not on the end-of-book screen: that is past the last page, not a page.
+  const int64_t now = trustedtime::trustedNow();
+  if (!section || !epub || now <= 0 || isAtEndOfBook() || currentSpineIndex < 0 ||
+      currentSpineIndex >= epub->getSpineItemsCount()) {
+    return;
+  }
+  // From the file, not the cache: the Bookmarks list may have changed it
+  // since (a rename or delete just before the lid closed). A file that is
+  // there but will not load is left alone rather than overwritten.
+  std::vector<BookmarkEntry> bookmarks;
+  if (!BookmarkFile::load(epub->getPath(), bookmarks) &&
+      Storage.exists(BookmarkUtil::getBookmarkPath(epub->getPath()).c_str())) {
+    LOG_ERR("ERS", "Bookmarks did not load; no closing bookmark");
+    return;
+  }
+  const int pageCount = section->estimatedTotalPages();
+  BookmarkEntry entry = bookmarkEntryHere(section->currentPage, pageCount);
+  entry.closedAt = now;
+  if (closing_bookmarks::add(bookmarks, entry) && !BookmarkFile::save(epub->getPath(), bookmarks)) {
+    LOG_ERR("ERS", "Failed to save the closing bookmark");
+  }
+  cachedBookmarks = std::move(bookmarks);
+}
+
+void EpubReaderActivity::saveCoverHighlight() const {
+  // dip-q1f.11: the cover's Highlight layout shows one of this book's
+  // highlights, picked at random as the reader closes (the clippings are
+  // unloaded before the cover redraws for sleep). With the layout off, or no
+  // highlights, nothing is kept: the text stays only in the book's clippings.
+  // ActivityManager holds the render lock around onExit.
+  std::string text;
+  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT && CLIPPINGS.hasClippings()) {
+    const auto count = static_cast<uint32_t>(CLIPPINGS.clippingCount());
+    char preview[clippingPreview::BUFFER_BYTES];
+    size_t length = 0;
+    if (CLIPPINGS.readClippingPreview(cover_highlight::pick(count, esp_random()), preview, sizeof(preview), length)) {
+      text.assign(preview, std::min(length, sizeof(preview) - 1));
+    }
+  }
+  cover_info::saveHighlight(APP_STATE.openEpubPath, text);
+}
+
+std::string EpubReaderActivity::lastLineHere() const {
+  // dip-q1f.9: the last sentence on the page before the reading position,
+  // one the reader has read. The words are joined by their places in the
+  // source, so a word split at an italic stays whole.
+  if (!section || section->currentPage <= 0) return std::string();
+  const auto page = section->loadPage(section->currentPage - 1);
+  if (!page) return std::string();
+  std::vector<last_line::Word> words;
+  for (const auto& element : page->elements) {
+    if (element->getTag() != TAG_PageLine) continue;
+    const TextBlock* block = static_cast<const PageLine&>(*element).getBlock();
+    if (!block) continue;
+    const uint16_t count = block->wordCount();
+    for (uint16_t i = 0; i < count; ++i) {
+      const auto source = block->wordSourceRange(i);
+      words.push_back({std::string(block->wordText(i), block->wordTextLen(i)), block->wordHasDiscretionaryHyphen(i),
+                       i + 1 == count, block->wordStartsParagraph(i), source.start, source.end});
+    }
+  }
+  const bool startsParagraph = !words.empty() && words.front().startsParagraph;
+  return last_line::lastSentence(last_line::joinWords(words), last_line::MAX_CHARS, startsParagraph);
+}
+
+void EpubReaderActivity::saveHomePlace() const {
+  // dip-7cg.55.4: Dyadell's Open book home shows this place.
+  if (SETTINGS.uiTheme != CrossPointSettings::DYADELL || !epub) return;
+  // A reader closed before its chapter loaded knows no place: keep the last one.
+  if (!section && !lastLineReleased) return;
+  home_place::Place place;
+  place.path = APP_STATE.openEpubPath;
+  const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  if (tocIndex >= 0) place.chapter = epub->getTocItem(tocIndex).title;
+  if (section) {
+    const auto page = static_cast<int>(section->currentPage);
+    place.page = page + 1;
+    place.pages = static_cast<int>(section->estimatedTotalPages() + 0.5f);
+    place.minutesLeft =
+        reading_pace::minutesLeft(paceTracker.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
+    place.line = lastLineHere();
+  } else if (lastLineReleased) {
+    place.line = *lastLineReleased;
+  }
+  home_place::save(place);
+}
+
+void EpubReaderActivity::saveLastLineForCover() const {
+  // dip-q1f.9: kept on the card only while the Last line read layout is
+  // chosen, saved each time the reader closes, the way to sleep included.
+  // ActivityManager holds the render lock around onExit. With the section
+  // released for a child screen (the chapter list, Text settings), the line
+  // taken as it was released stands for the place.
+  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
+    cover_info::saveLastLine(APP_STATE.openEpubPath, std::string());
+    return;
+  }
+  if (section) {
+    cover_info::saveLastLine(APP_STATE.openEpubPath, lastLineHere());
+  } else if (lastLineReleased) {
+    cover_info::saveLastLine(APP_STATE.openEpubPath, *lastLineReleased);
+  } else {
+    // No line for this place (a section that failed to build): none rather
+    // than an older one, so the cover shows Book info.
+    cover_info::saveLastLine(APP_STATE.openEpubPath, std::string());
+  }
+}
+
+void EpubReaderActivity::openNotesPanel() {
+  // The notes cited on both visible pages, taken under the render lock: a
+  // render in flight rewrites both lists. They open from loop() once panel A
+  // shows the spread again.
+  constexpr size_t MAX_NOTES = 16;
+  RenderLock lock;
+  pendingNotes = note_text::spreadNotes(currentPageFootnotes, spreadRightFootnotes, MAX_NOTES);
+  pendingNotesSince = millis();
+  pendingNotesRedrawAsked = false;
+}
+
+void EpubReaderActivity::startNotesPanel() {
+  auto panel =
+      makeUniqueNoThrow<NotesPanelActivity>(renderer, mappedInput, epub, currentSpineIndex, std::move(pendingNotes));
+  pendingNotes.clear();
+  if (!panel) {
+    LOG_ERR("ERA", "OOM: NotesPanelActivity");
+    return;
+  }
+  // Back always returns to the spread, wherever the notes were opened from.
+  startActivityForResult(std::move(panel), [this](const ActivityResult& result) {
+    if (!result.isCancelled) navigateToHref(std::get<FootnoteResult>(result.data).href, true);
+    requestUpdate();
+  });
+}
+
+void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, const int orientedMarginLeft) {
+  const int left = section->currentPage;
+  const int right = spreadPages.b;
+  renderer.clearScreen();
+  spreadRightHasImages = false;
+  spreadRightVisibleOffset.reset();
+  spreadRightFootnotes.clear();  // dip-q1f.3: none unless panel B shows a page
+  if (companionActive()) {
+    // A turn leaves the companion as it is on panel B when nothing else has
+    // drawn there and the chapter is the same: keep its framebuffer and skip
+    // the redraw and its card reads.
+    const bool unchanged = spreadRenderIsTurn && spreadShown.valid && spreadShown.sectionSerial == sectionSerial &&
+                           spreadShown.spine == currentSpineIndex && spreadShown.b == spread::COMPANION &&
+                           dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB;
+    if (unchanged) return;
+    drawCompanion();
+  } else if (SETTINGS.chapterEndCard &&
+             chapter_card::shows(right == spread::NONE, left, section->pageCount,
+                                 !section->isBuilding() && !section->isPartial(), contentsChapterEndsHere())) {
+    drawChapterCard();
+  } else if (right >= 0) {
+    if (auto page = section->loadPage(right)) {
+      const int fontId = SETTINGS.getReaderFontId();
+      // The status bar reads the section's current page and its bookmark flag:
+      // show panel B's own. renderBook() sets panel A's flag after this.
+      section->currentPage = right;
+      updateBookmarkFlag();
+      spreadRightHasImages = page->hasImages();
+      spreadRightVisibleOffset = page->visibleTextOffset;
+      spreadRightFootnotes = page->footnotes;  // dip-q1f.3: panel B's notes too
+      renderer.setDitherImagesInBw(!spreadImagesInGrey());
+      {
+        auto scope = renderer.getFontCacheManager()->createPrewarmScope();
+        page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        renderStatusBar(true);
+        scope.endScanAndPrewarm();
+      }
+      page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+      renderStatusBar(true);
+      renderer.setDitherImagesInBw(false);
+      section->currentPage = left;
+    } else {
+      LOG_ERR("ERS", "Spread: could not load page %d for panel B", right);
+      spreadPages.b = spread::NONE;  // panel B shows blank, not that page
+    }
+  }
+  dual_panel::copyFromPanelA();
+}
+
+void EpubReaderActivity::recordSpreadShown(const uint8_t panels) {
+  spreadShown.valid = true;
+  spreadShown.sectionSerial = sectionSerial;
+  spreadShown.spine = currentSpineIndex;
+  if (panels & dual_panel::PANEL_A) {
+    spreadShown.a = spreadPages.a;
+    spreadShown.imageA = dual_panel::imageHash(dual_panel::PANEL_A);
+  }
+  if (panels & dual_panel::PANEL_B) {
+    spreadShown.b = spreadPages.b;
+    spreadShown.imageB = dual_panel::imageHash(dual_panel::PANEL_B);
+  }
+  spreadShown.refreshesA = dual_panel::refreshCount(dual_panel::PANEL_A);
+  spreadShown.refreshesB = dual_panel::refreshCount(dual_panel::PANEL_B);
+}
+
+uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool imagesDrawn) const {
+  if (!spreadOnePage()) return dual_panel::BOTH;
+  const bool sameLayout =
+      spreadShown.valid && spreadShown.sectionSerial == sectionSerial && spreadShown.spine == currentSpineIndex;
+  const auto sameImage = [&](const uint8_t panel, const uint32_t shown) {
+    return imagesDrawn && dual_panel::imageHash(panel) == shown;
+  };
+  return spread::panelsToRefresh(
+      spreadOnePage(), spreadRenderIsTurn, forced, sameLayout, spread::Shown{spreadShown.a, spreadShown.b}, spreadPages,
+      dual_panel::refreshCount(dual_panel::PANEL_A) == spreadShown.refreshesA,
+      dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB,
+      sameImage(dual_panel::PANEL_A, spreadShown.imageA), sameImage(dual_panel::PANEL_B, spreadShown.imageB));
+}
+
+bool EpubReaderActivity::spreadOnePage() const {
+  return spread::onePageAtATime(renderer.getOrientation() == GfxRenderer::Portrait,
+                                SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionShown);
+}
+
+bool EpubReaderActivity::notesBesidePage() const {
+  // dip-q1f.3: portrait spreads only. Tall mode's landscape pages keep the
+  // footnote action as it was, like the companion.
+  return dual_panel::spreadActive(renderer) && renderer.getOrientation() == GfxRenderer::Portrait;
+}
+
+bool EpubReaderActivity::companionActive() const {
+  // dip-q1f.8: tall mode (landscape spreads) shows no companion.
+  return companionShown && renderer.getOrientation() == GfxRenderer::Portrait;
+}
+
+int EpubReaderActivity::contentsChapterKey() const {
+  // The contents entry this file belongs to, so a chapter split over files is
+  // one chapter; a file outside the contents is its own.
+  const int toc = epub ? epub->getTocIndexForSpineIndex(currentSpineIndex) : -1;
+  return toc >= 0 ? toc : -2 - currentSpineIndex;
+}
+
+bool EpubReaderActivity::contentsChapterEndsHere() const {
+  const int next = currentSpineIndex + 1;
+  const int tocNext = next < epub->getSpineItemsCount() ? epub->getTocIndexForSpineIndex(next) : -1;
+  return chapter_card::endsChapter(epub->getTocIndexForSpineIndex(currentSpineIndex), tocNext);
+}
+
+void EpubReaderActivity::drawChapterCard() const {
+  // dip-q1f.22: what the chapter just read came to, and what the next holds,
+  // in the companion's UI fonts, into panel A's framebuffer for copying across.
+  constexpr int SIDE = 36;
+  const int width = renderer.getScreenWidth();
+  const int textWidth = width - 2 * SIDE;
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const auto minutesText = [](const int minutes) {
+    char text[24];
+    if (minutes >= 60) {
+      snprintf(text, sizeof(text), tr(STR_TIME_LEFT_HOURS), minutes / 60, minutes % 60);
+    } else {
+      snprintf(text, sizeof(text), tr(STR_TIME_LEFT_MINUTES), minutes);
+    }
+    return std::string(text);
+  };
+  const auto tocTitle = [this](const int spine) {
+    const int toc = epub->getTocIndexForSpineIndex(spine);
+    return toc >= 0 ? epub->getTocItem(toc).title : std::string();
+  };
+  const auto line = [&](int& y, const std::string& text, const EpdFontFamily::Style style) {
+    renderer.drawText(UI_10_FONT_ID, SIDE, y,
+                      renderer.truncatedText(UI_10_FONT_ID, text.c_str(), textWidth, style).c_str(), true, style);
+    y += lineHeight + 6;
+  };
+
+  int y = 48;
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_CHAPTER_END), true, EpdFontFamily::BOLD);
+  y += 48;
+  const std::string title = tocTitle(currentSpineIndex);
+  if (!title.empty()) line(y, title, EpdFontFamily::REGULAR);
+  y += 12;
+  renderer.drawLine(SIDE, y, width - SIDE, y, true);
+  y += 24;
+
+  char text[96];
+  const int minutes = chapter_card::minutesRead(chapterTime.msIn(contentsChapterKey()));
+  if (minutes > 0) {
+    snprintf(text, sizeof(text), tr(STR_CHAPTER_END_READ), minutesText(minutes).c_str());
+    line(y, text, EpdFontFamily::REGULAR);
+  }
+  int highlights = 0;
+  const int tocHere = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  for (size_t i = 0; i < CLIPPINGS.clippingCount(); ++i) {
+    const Clipping* clipping = CLIPPINGS.clippingAt(i);
+    // In any file of this contents chapter.
+    if (clipping && (clipping->spineIndex == currentSpineIndex ||
+                     (tocHere >= 0 && epub->getTocIndexForSpineIndex(clipping->spineIndex) == tocHere))) {
+      ++highlights;
+    }
+  }
+  snprintf(text, sizeof(text), tr(STR_CHAPTER_END_HIGHLIGHTS), highlights);
+  line(y, text, EpdFontFamily::REGULAR);
+  y += 12;
+  renderer.drawLine(SIDE, y, width - SIDE, y, true);
+  y += 24;
+
+  const int next = currentSpineIndex + 1;
+  if (next >= epub->getSpineItemsCount()) {
+    line(y, tr(STR_CHAPTER_END_LAST), EpdFontFamily::REGULAR);
+    return;
+  }
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_CHAPTER_END_NEXT), true, EpdFontFamily::BOLD);
+  y += 48;
+  const int tocNext = epub->getTocIndexForSpineIndex(next);
+  const std::string nextTitle = tocTitle(next);
+  if (!nextTitle.empty()) line(y, nextTitle, EpdFontFamily::BOLD);
+  const auto spineBytes = [this](const int spine) -> uint64_t {
+    const size_t end = epub->getCumulativeSpineItemSize(spine);
+    const size_t start = spine > 0 ? epub->getCumulativeSpineItemSize(spine - 1) : 0;
+    return end > start ? end - start : 0;
+  };
+  // The next chapter's files: all those of its contents entry.
+  uint64_t nextBytes = 0;
+  for (int spine = next; spine < epub->getSpineItemsCount(); ++spine) {
+    if (spine > next && (tocNext < 0 || epub->getTocIndexForSpineIndex(spine) != tocNext)) break;
+    nextBytes += spineBytes(spine);
+  }
+  const int pages = chapter_card::estimatePages(section->pageCount, spineBytes(currentSpineIndex), nextBytes);
+  if (pages > 0) {
+    snprintf(text, sizeof(text), tr(STR_CHAPTER_END_PAGES), pages);
+    line(y, text, EpdFontFamily::REGULAR);
+    const int nextMinutes = reading_pace::minutesLeft(paceTracker.pace(), pages);
+    if (nextMinutes > 0) {
+      snprintf(text, sizeof(text), tr(STR_CHAPTER_END_PACE), minutesText(nextMinutes).c_str());
+      line(y, text, EpdFontFamily::REGULAR);
+    }
+  }
+}
+
+void EpubReaderActivity::drawCompanion() const {
+  // dip-q1f.5: the chapter map over the top, this chapter's highlights under
+  // it, in the UI fonts, into panel A's framebuffer for copying across.
+  constexpr int SIDE = 36;
+  constexpr int MAX_HIGHLIGHTS = 6;
+  const int width = renderer.getScreenWidth();
+  const int height = renderer.getScreenHeight();
+  const int textWidth = width - 2 * SIDE;
+  int y = 48;
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_COMPANION_CHAPTERS), true, EpdFontFamily::BOLD);
+  const int tocCount = epub->getTocItemsCount();
+  const int current = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  if (current >= 0) {
+    char position[32];
+    snprintf(position, sizeof(position), tr(STR_COMPANION_CHAPTER_OF), current + 1, tocCount);
+    const int w = renderer.getTextWidth(UI_10_FONT_ID, position);
+    renderer.drawText(UI_10_FONT_ID, width - SIDE - w, y + 4, position);
+  }
+  y += 48;
+  const int rowHeight = renderer.getLineHeight(UI_10_FONT_ID) + 6;
+  const int mapBottom = height * 11 / 20;
+  if (tocCount == 0) {
+    // dip-q1f.5: a book with no contents list says so, not an empty map.
+    for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, tr(STR_COMPANION_NO_TOC), textWidth, 2)) {
+      renderer.drawText(UI_10_FONT_ID, SIDE, y, line.c_str());
+      y += rowHeight;
+    }
+  }
+  const auto window = companion::tocWindow(current, tocCount, std::max(0, (mapBottom - y) / rowHeight));
+  for (int i = window.first; i < window.first + window.count; ++i) {
+    const auto entry = epub->getTocItem(i);
+    const int indent = std::min(entry.level > 0 ? entry.level - 1 : 0, 3) * 14;
+    const bool here = i == current;
+    const auto style = here ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    if (here) renderer.fillRect(SIDE - 16, y + 6, 6, rowHeight - 14, true);
+    renderer.drawText(UI_10_FONT_ID, SIDE + indent, y,
+                      renderer.truncatedText(UI_10_FONT_ID, entry.title.c_str(), textWidth - indent, style).c_str(),
+                      true, style);
+    y += rowHeight;
+  }
+  y = std::max(y, mapBottom) + 8;
+  renderer.drawLine(SIDE, y, width - SIDE, y, true);
+  y += 24;
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_COMPANION_HIGHLIGHTS), true, EpdFontFamily::BOLD);
+  y += 48;
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const int bottom = height - 40;
+  // This chapter's highlights, newest first; a line says how many more.
+  std::vector<companion::Made> made;
+  for (size_t i = 0; i < CLIPPINGS.clippingCount(); ++i) {
+    const Clipping* clipping = CLIPPINGS.clippingAt(i);
+    if (clipping && clipping->spineIndex == currentSpineIndex) made.push_back({i, clipping->timestamp});
+  }
+  const auto order = companion::newestFirst(std::move(made));
+  const int moreRoom = lineHeight + 6;  // kept for the 'and N more' line
+  int shown = 0;
+  for (const size_t i : order) {
+    if (shown >= MAX_HIGHLIGHTS) break;
+    const int room = (bottom - moreRoom - y) / lineHeight;
+    if (room <= 0) break;
+    char preview[clippingPreview::BUFFER_BYTES];  // the size the store asks for
+    size_t length = 0;
+    if (!CLIPPINGS.readClippingPreview(i, preview, sizeof(preview), length)) continue;
+    const std::string text(preview, std::min(length, sizeof(preview) - 1));
+    const auto lines = renderer.wrappedText(UI_10_FONT_ID, text.c_str(), textWidth - 14, std::min(3, room));
+    if (lines.empty()) continue;
+    renderer.fillRect(SIDE, y + 4, 3, static_cast<int>(lines.size()) * lineHeight - 8, true);
+    for (const auto& line : lines) {
+      renderer.drawText(UI_10_FONT_ID, SIDE + 14, y, line.c_str());
+      y += lineHeight;
+    }
+    y += 14;
+    ++shown;
+  }
+  const int more = static_cast<int>(order.size()) - shown;
+  if (shown > 0 && more > 0) {
+    char text[48];
+    snprintf(text, sizeof(text), tr(STR_COMPANION_MORE), more);
+    renderer.drawText(UI_10_FONT_ID, SIDE, y, text);
+  }
+  if (shown == 0) {
+    for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, tr(STR_COMPANION_NO_HIGHLIGHTS), textWidth, 2)) {
+      renderer.drawText(UI_10_FONT_ID, SIDE, y, line.c_str());
+      y += lineHeight;
+    }
+  }
+}
+
+bool EpubReaderActivity::spreadImagesInGrey() const {
+  if (SETTINGS.imageRendering == CrossPointSettings::IMAGES_DISPLAY_BW) return false;
+  const auto caps = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay);
+  return caps.stripUploads && caps.asyncBase;
+}
+
+void EpubReaderActivity::renderSpreadGrayscale(Page& left, const uint8_t panels, const bool textAntiAliasing,
+                                               const bool imagesInGrey, const int fontId, const int orientedMarginTop,
+                                               const int orientedMarginLeft) {
+  // `panels`: the ones startPanels() began; the others are left alone.
+  const bool panelA = panels & dual_panel::PANEL_A;
+  const bool panelB = panels & dual_panel::PANEL_B;
+  // A panel whose page has no grey to show skips its grey waveform.
+  const auto needsGrey = [&](const Page& page) { return textAntiAliasing || (imagesInGrey && page.hasImages()); };
+  constexpr int STRIP_ROWS = 80;
+  const int gh = renderer.getDisplayHeight();
+  const int gwBytes = renderer.getDisplayWidthBytes();
+  const size_t planeBytes = static_cast<size_t>(gwBytes) * gh;
+  // One pair of planes, used for panel A and then for panel B.
+  auto lsb = makeUniqueNoThrow<uint8_t[]>(planeBytes);
+  auto msb = lsb ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
+  if (!msb) {
+    LOG_ERR("ERS", "OOM: spread grey planes (2 x %u bytes); B/W this spread", static_cast<unsigned>(planeBytes));
+    if (panelA) renderer.cleanupGrayscaleWithFrameBuffer();
+    if (panelB) dual_panel::finishPanelB();
+    return;
+  }
+  auto renderPlanes = [&](Page& page) {
+    for (const bool lsbPlane : {true, false}) {
+      uint8_t* const buf = lsbPlane ? lsb.get() : msb.get();
+      renderer.setRenderMode(lsbPlane ? GfxRenderer::GRAYSCALE_LSB : GfxRenderer::GRAYSCALE_MSB);
+      for (int y = 0; y < gh; y += STRIP_ROWS) {
+        const int rows = std::min(STRIP_ROWS, gh - y);
+        renderer.beginStripTarget(buf + static_cast<size_t>(y) * gwBytes, y, rows);
+        renderer.clearScreen(0x00);
+        // Without text anti-aliasing only the images carry grey, as on a single page.
+        if (textAntiAliasing) {
+          page.render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        } else {
+          page.renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+        }
+        renderer.endStripTarget();
+      }
+    }
+    renderer.setRenderMode(GfxRenderer::BW);
+  };
+
+  // Panel A's planes while both B/W bases refresh.
+  const auto t0 = millis();
+  if (panelA) {
+    if (needsGrey(left)) {
+      renderPlanes(left);
+      renderer.waitRefreshComplete();
+      renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
+      renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
+      renderer.displayGrayBuffer();
+    }
+    renderer.cleanupGrayscaleWithFrameBuffer();
+  }
+  const auto tA = millis();
+  if (!panelB) return;
+
+  // Panel B's page again, in its own glyph prewarm: panel A's has served.
+  std::unique_ptr<Page> right;
+  if (spreadPages.b >= 0) right = section->loadPage(spreadPages.b);
+  if (!right || !needsGrey(*right)) {
+    dual_panel::finishPanelB();
+    return;
+  }
+  {
+    auto scope = renderer.getFontCacheManager()->createPrewarmScope();
+    right->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);  // scan only: nothing is drawn
+    scope.endScanAndPrewarm();
+    renderPlanes(*right);
+  }
+  dual_panel::showGrayPlanes(lsb.get(), msb.get());
+  LOG_DBG("ERS", "Spread grey: panel A %lums, panel B %lums", tA - t0, millis() - tA);
+}
+
+// Under the render lock, for each page shown.
+void EpubReaderActivity::noteShownForJumpBack(const int pageCount) {
+  const auto spec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  // Every field the section cache checks: the clipping signature leaves out the indent.
+  const uint32_t layout = readerRenderSpecSignature(spec) * 31u + spec.paragraphIndentSpaces;
+  jump_back::Position shown{currentSpineIndex, section->currentPage, pageCount, layout,
+                            !section->isBuilding() && !section->isPartial()};
+  // The page's text offset, set by this render for the page being read.
+  if (pageCount > 0 && currentPageVisibleOffset) shown.textOffset = *currentPageVisibleOffset;
+  // Only that page: a render that never showed it, or a jump in between,
+  // must not pass a real jump off as the reader's own move.
+  const bool ownMove = shown.spine == jumpBackRepositionedSpine &&
+                       jump_back::isOwnMove(shown.page, jumpBackRepositionedPage,
+                                            dual_panel::spreadActive(renderer) && !spreadOnePage());
+  jumpBackRepositionedSpine = jumpBackRepositionedPage = -1;
+  if (ownMove) {
+    jumpBack.moved(shown);
+  } else {
+    jumpBack.shown(shown);
+  }
+}
+
+bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
+  // On the page only: menus, panels and the end-of-book screen keep their own keys.
+  if (inputOverPage() || isAtEndOfBook() || !section) return false;
+  pendingManualTurn = 0;  // a turn queued by the chord's first key
+  switch (chord) {
+    case ButtonChord::MenuSelect:
+      addBookmark();
+      showBookmarkMessage = true;
+      bookmarkMessageTime = millis();
+      requestUpdate();
+      return true;
+    case ButtonChord::BothNext: {
+      const bool succeeded = skipPages(1);
+      notePageTurn(false, succeeded);
+      requestUpdate();
+      return true;
+    }
+    case ButtonChord::BothPrev: {
+      {
+        // The render task records the pages shown, under the render lock.
+        RenderLock lock;
+        if (!jumpBack.canGoBack()) return false;
+        const auto to = jumpBack.back();
+        LOG_DBG("ERS", "Back before the jump: spine %d, page %d", to.spine, to.page);
+        // Back from a followed link: off the link stack too, so MENU then opens the menu.
+        if (footnoteDepth > 0 && savedPositions[footnoteDepth - 1].spineIndex == to.spine &&
+            savedPositions[footnoteDepth - 1].pageNumber == to.page) {
+          footnoteDepth--;
+        }
+        paceTracker.restart(millis());
+        clearDeferredReposition();
+        currentSpineIndex = to.spine;
+        nextPageNumber = to.page;
+        // The same text in whatever layout is current, as a progress sync does.
+        if (to.textOffset != UINT32_MAX) pendingOffsetJump = to.textOffset;
+        section.reset();
+      }
+      requestUpdate();
+      return true;
+    }
+  }
+  return false;
+}
+
+#endif  // FREEINK_DEVICE_DYADINK
