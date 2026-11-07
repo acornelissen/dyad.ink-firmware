@@ -18,6 +18,7 @@
 //   CMD:POPUP <text>    the theme's popup over the current screen
 //   CMD:MESSAGE <title>|<body>  a message page, as for no card
 //   CMD:BOOTMARKS       the previous boot's milestones and this one's
+//   CMD:TEMP            the RTC's temperature and the page-turn mode it set (dip-7cg.70)
 //   CMD:OTASTATE        the running app slot and its update state (dip-7cg.69)
 //   CMD:OTASELF [CRASH] install this image into the other slot and restart;
 //                       CRASH aborts that boot once, before its first screen

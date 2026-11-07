@@ -38,6 +38,8 @@ class HalDisplay {
   // Two-panel boards: drive the profile's second panel (displayB). Call
   // before begin(), and begin the first panel first.
   void setPanelB() { einkDisplay.setPanelB(); }
+  // dip-7cg.70: fast refreshes load the temperature (see FreeInkDisplay).
+  void setColdRefresh(bool cold) { einkDisplay.setColdRefresh(cold); }
   // dip-7cg.57: run long BUSY waits at a lower CPU clock.
   void setBusyWaitHooks(void (*begin)(), void (*end)()) { einkDisplay.setBusyWaitHooks(begin, end); }
 
