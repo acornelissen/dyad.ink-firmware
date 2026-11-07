@@ -18,7 +18,7 @@ and open source, and private until they are ready for public use.
 
 ## What dyad.ink adds
 
-**Two panels**
+### Two panels
 
 - Spreads: the left page on panel A, the next on panel B. Each chapter opens
   on panel A (`src/dyadink/SpreadLayout.h`).
@@ -34,7 +34,7 @@ and open source, and private until they are ready for public use.
 - Menus on panel A, with panel B explaining the focused setting or showing the
   selected book.
 
-**The cover display**
+### The cover display
 
 - A clock kept by the RISC-V ULP through deep sleep, woken each minute by the
   RV-3032's pulse, with the date beneath (`ulp/`, `src/dyadink/CoverClock.cpp`).
@@ -43,7 +43,7 @@ and open source, and private until they are ready for public use.
 - Battery and progress beside the clock, the time to full while charging, and
   an "If found" card read from the SD card.
 
-**Power and hardware**
+### Power and hardware
 
 - Light sleep while idle, with the frontlight kept lit (`src/dyadink/IdleSleep.cpp`).
 - The lid: closing it sleeps the board and keeps a dated bookmark.
@@ -51,7 +51,7 @@ and open source, and private until they are ready for public use.
 - A frontlight that warms through the evening.
 - The SSD1677's fast differential refresh: 143 ms a page turn instead of 405 ms.
 
-**Buttons and UI**
+### Buttons and UI
 
 - The Dyadell theme, set in Archivo, with on-screen hints beside the buttons
   they label.
@@ -59,7 +59,7 @@ and open source, and private until they are ready for public use.
 - Reading pace, time left in the chapter, a daily reading goal and streak.
 - A way back after any jump: contents, links, bookmarks, search.
 
-**Updates**
+### Updates
 
 - The SD card and OTA update paths install only images tagged for dyad.ink
   (`src/network/FirmwareBoardTag.h`). That stops a build for another board
@@ -94,7 +94,7 @@ the RISC-V ULP. If the build goes wrong there, read
 Generated files have their own tasks; never edit them by hand:
 
 | Task | Regenerates |
-|---|---|
+| --- | --- |
 | `mise run clock-atlas` | the cover clock's digits, and the date and band glyphs |
 | `mise run logo` | the dyad.ink wordmark |
 | `mise run fonts:dyadell` | Dyadell's Archivo UI faces |
@@ -120,7 +120,7 @@ with it. Press a key to wake it before flashing.
 ## Repository layout
 
 | Path | What |
-|---|---|
+| --- | --- |
 | `src/dyadink/` | everything dyad.ink adds: panels, cover display, power, reading layer |
 | `ulp/` | the RISC-V ULP program that keeps the cover clock through deep sleep |
 | `src/`, `lib/` | CrossPoint, with dyad.ink changes behind `FREEINK_DEVICE_DYADINK` |
