@@ -18,6 +18,9 @@ Steps, run in order:
   shot a|b PATH       save panel A or B as a PNG
   spread PATH         save A and B side by side, A on the left
   lastsleep           print why the board last slept (dip-7cg.53)
+  cmd "TEXT"          send CMD:TEXT and print its answer (OTASTATE, LIGHTSLEEP, BOOTMARKS)
+  save                copy the card's reader state aside (dip-7cg.71)
+  restore             put it back and restart: undoes a walk's side effects
   home                go to Home
   settings N          open settings section N (0 System, 1 Display, 2 Reader, 3 Controls, 4 Library, 5 Connectivity)
   restart             software restart (resumes the last book)
@@ -164,6 +167,30 @@ def main(argv):
                 buf += s.read(256)
             line = next((l for l in buf.decode(errors="replace").splitlines() if l.startswith("LASTSLEEP:")), "")
             print(line or "no answer")
+            i += 1
+        elif op == "cmd":
+            # Any bench command; prints the lines it answers with.
+            s.reset_input_buffer()
+            s.write(f"CMD:{argv[i + 1]}\n".encode())
+            buf, end = b"", time.time() + 5
+            while b"KEY_OK" not in buf and time.time() < end:
+                buf += s.read(256)
+            for line in buf.decode(errors="replace").splitlines():
+                if line and line != "KEY_OK" and not line.startswith("["):
+                    print(line)
+            i += 2
+        elif op in ("save", "restore"):
+            # dip-7cg.71: the card's reader state aside before a walk, and
+            # back after it (the board restarts on restore).
+            s.reset_input_buffer()
+            s.write(b"CMD:STATE " + op.upper().encode() + b"\n")
+            buf, end = b"", time.time() + 10
+            while b"KEY_OK" not in buf and time.time() < end:
+                buf += s.read(256)
+            print(next((l for l in buf.decode(errors="replace").splitlines() if l.startswith("STATE:")), "no answer"))
+            if op == "restore":
+                time.sleep(1)
+                settle(s)
             i += 1
         elif op == "home":
             send(s, "CMD:HOME")

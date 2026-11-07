@@ -6,6 +6,7 @@
 #if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
 
 #include <HalFrontlight.h>
+#include <HalStorage.h>
 #include <InputManager.h>
 #include <Logging.h>
 #include <WiFi.h>
@@ -118,6 +119,57 @@ void markBoot(const char* what) {
   LOG_INF("BENCH", "Boot mark: %s ms", text);
 }
 
+// dip-7cg.71: a walk acts on the real library, so a stray SELECT opens a
+// book (it then tops Recent) or toggles a setting. STATE SAVE copies the
+// card's global reader state aside; STATE RESTORE puts it back and restarts,
+// so the settings reload. A book's own progress and bookmarks, kept in its
+// cache directory, are not covered.
+namespace {
+constexpr const char* STATE_DIR = "/.crosspoint/bench-state";
+constexpr const char* STATE_FILES[] = {"settings.json", "state.json",      "recent.json",   "home_place.txt",
+                                       "pace.bin",      "reading_log.bin", "last_line.txt", "cover_highlight.txt"};
+
+bool copyFile(const std::string& from, const std::string& to) {
+  HalFile in, out;
+  if (!Storage.openFileForRead("BENCH", from, in)) return false;
+  if (!Storage.openFileForWrite("BENCH", to, out)) return false;
+  uint8_t buf[512];
+  bool ok = true;
+  for (int got; ok && (got = in.read(buf, sizeof(buf))) > 0;) {
+    ok = out.write(buf, static_cast<size_t>(got)) == static_cast<size_t>(got);
+  }
+  in.close();
+  return out.close() && ok;
+}
+
+// Copies each file from one directory to the other. A file the source lacks
+// is marked absent on save and removed on restore, so a file the walk
+// created goes too.
+int copyState(const bool save) {
+  int copied = 0;
+  for (const char* name : STATE_FILES) {
+    const std::string live = std::string("/.crosspoint/") + name;
+    const std::string kept = std::string(STATE_DIR) + "/" + name;
+    const std::string absent = kept + ".absent";
+    if (save) {
+      Storage.remove(absent.c_str());
+      if (Storage.exists(live.c_str())) {
+        if (copyFile(live, kept)) copied++;
+      } else {
+        Storage.remove(kept.c_str());
+        HalFile mark;
+        if (Storage.openFileForWrite("BENCH", absent, mark)) mark.close();
+      }
+    } else if (Storage.exists(absent.c_str())) {
+      Storage.remove(live.c_str());
+    } else if (Storage.exists(kept.c_str()) && copyFile(kept, live)) {
+      copied++;
+    }
+  }
+  return copied;
+}
+}  // namespace
+
 void begin() {
   InputManager::setButtonHook(pollHook);
   if (marksMagic == MARKS_MAGIC) {
@@ -222,6 +274,20 @@ bool handle(const String& cmd) {
     logSerial.flush();
     if (!update_rollback::installSelf(cmd == "OTASELF CRASH")) logSerial.printf("OTASELF:failed\n");
     return true;
+  }
+  if (cmd == "STATE SAVE") {
+    Storage.mkdir(STATE_DIR);
+    logSerial.printf("STATE:saved %d files\nKEY_OK\n", copyState(true));
+    return true;
+  }
+  if (cmd == "STATE RESTORE") {
+    if (!Storage.exists(STATE_DIR)) {
+      logSerial.printf("STATE:nothing saved\nKEY_OK\n");
+      return true;
+    }
+    logSerial.printf("STATE:restored %d files; restarting\nKEY_OK\n", copyState(false));
+    logSerial.flush();
+    ESP.restart();  // the settings and the recent list reload from the card
   }
   if (cmd == "HOME") {
     activityManager.goHome();
