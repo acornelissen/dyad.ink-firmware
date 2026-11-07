@@ -44,6 +44,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "dyadink/SettingHelp.h"
 #include "fontIds.h"
 #if FREEINK_DEVICE_DYADINK
 #include "dyadink/DualPanel.h"
@@ -157,35 +158,29 @@ void SettingsActivity::rebuildSettings() {
   settings.clear();
   settings.reserve(count + EXTRA_ROWS_PER_SECTION);
 
-  // dip-7cg.52: every action row explains itself on panel B.
-  const auto addAction = [this](SettingsSection target, StrId name, SettingAction action, StrId help) {
-    if (target == section) settings.push_back(SettingInfo::Action(name, action).withHelp(help));
+  const auto addAction = [this](SettingsSection target, StrId name, SettingAction action) {
+    if (target == section) settings.push_back(SettingInfo::Action(name, action));
   };
 
   // dyad.ink: the frontlight panel from Display, as well as from MENU + SELECT.
   if (BoardConfig::isDyadink() && Frontlight.present()) {
-    addAction(SettingsSection::Display, StrId::STR_FRONTLIGHT, SettingAction::FrontlightPanel,
-              StrId::STR_HELP_FRONTLIGHT_PANEL);
+    addAction(SettingsSection::Display, StrId::STR_FRONTLIGHT, SettingAction::FrontlightPanel);
   }
   // dip-q1f.23: the cover pet, chosen on its own screen with its card on panel B.
   if (BoardConfig::isDyadink()) {
-    addAction(SettingsSection::Display, StrId::STR_COVER_PET, SettingAction::CoverPet, StrId::STR_HELP_COVER_PET);
+    addAction(SettingsSection::Display, StrId::STR_COVER_PET, SettingAction::CoverPet);
   }
   // Language leads so a user stuck in an unfamiliar language finds it first.
-  addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language, StrId::STR_HELP_LANGUAGE);
-  addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts,
-            StrId::STR_HELP_KEYBOARD_LAYOUTS);
-  addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings,
-            StrId::STR_HELP_TEXT_SETTINGS);
-  addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts,
-            StrId::STR_HELP_MANAGE_FONTS);
+  addAction(SettingsSection::General, StrId::STR_LANGUAGE, SettingAction::Language);
+  addAction(SettingsSection::General, StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
+  addAction(SettingsSection::Reader, StrId::STR_TEXT_SETTINGS, SettingAction::TextSettings);
+  addAction(SettingsSection::Reader, StrId::STR_MANAGE_FONTS, SettingAction::DownloadFonts);
   if (BoardConfig::hasHomeKey()) {
-    addAction(SettingsSection::Controls, StrId::STR_HOME_BUTTON, SettingAction::HomeButton, StrId::STR_NONE_OPT);
+    addAction(SettingsSection::Controls, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
   }
   // dyad.ink: each key keeps its place's role (dip-q1f.17).
   if (!BoardConfig::hasTouch() && !BoardConfig::isDyadink()) {
-    addAction(SettingsSection::Controls, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons,
-              StrId::STR_NONE_OPT);
+    addAction(SettingsSection::Controls, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
   }
 
   for (auto& setting : all) {
@@ -195,22 +190,18 @@ void SettingsActivity::rebuildSettings() {
 
   // Clock configuration only exists where the RTC probe found hardware.
   if (halClock.isAvailable()) {
-    addAction(SettingsSection::General, StrId::STR_CLOCK, SettingAction::ClockSettings, StrId::STR_HELP_CLOCK);
+    addAction(SettingsSection::General, StrId::STR_CLOCK, SettingAction::ClockSettings);
   }
-  addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar,
-            StrId::STR_HELP_CUSTOMISE_STATUS_BAR);
-  addAction(SettingsSection::Reader, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache,
-            StrId::STR_HELP_CLEAR_READING_CACHE);
+  addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
+  addAction(SettingsSection::Reader, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
 
-  addAction(SettingsSection::Network, StrId::STR_WIFI_NETWORKS, SettingAction::Network, StrId::STR_HELP_WIFI_NETWORKS);
+  addAction(SettingsSection::Network, StrId::STR_WIFI_NETWORKS, SettingAction::Network);
   if (bleturner::status().compiledIn) {
-    addAction(SettingsSection::Network, StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth,
-              StrId::STR_HELP_BT_PAGE_TURNER);
+    addAction(SettingsSection::Network, StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth);
   }
-  addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync, StrId::STR_HELP_SYNC);
-  addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser,
-            StrId::STR_HELP_OPDS_SERVERS);
-  addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins, StrId::STR_HELP_PLUGINS);
+  addAction(SettingsSection::Network, StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
+  addAction(SettingsSection::Network, StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
+  addAction(SettingsSection::Network, StrId::STR_PLUGINS, SettingAction::Plugins);
 
   // OTA fetches this board's own release asset (see OtaUpdater); boards whose
   // asset isn't published yet just report no update available. The Picco's
@@ -218,12 +209,10 @@ void SettingsActivity::rebuildSettings() {
   // itself either way.
   // dyad.ink checks its own releases (dip-7cg.68, OtaUpdater.cpp).
   if (!BoardConfig::isPicco()) {
-    addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates,
-              StrId::STR_HELP_CHECK_UPDATES);
-    addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate,
-              StrId::STR_HELP_SD_FIRMWARE_UPDATE);
+    addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
+    addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
   }
-  addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About, StrId::STR_HELP_ABOUT);
+  addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);
   rowHeadings.assign(settings.size(), StrId::STR_NONE_OPT);
 #if FREEINK_DEVICE_DYADINK
   if (section == SettingsSection::Display) {
@@ -335,7 +324,7 @@ void SettingsActivity::toggleSelectedSetting() {
                          rebuildSettings();
                          applyUiSettingChange(valuePtr);
                        });
-      optionPopup.setOptionHelp(setting.optionHelpIds);
+      optionPopup.setOptionHelp(setting_help::forChoices(setting));
       requestUpdate();
       return;
     }
@@ -690,8 +679,7 @@ void SettingsActivity::render(RenderLock&& lock) {
     if (value.empty() && setting.type == SettingType::TOGGLE && setting.valuePtr) {
       value = SETTINGS.*(setting.valuePtr) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     }
-    dual_panel::showSettingContext(I18N.get(setting.nameId), value,
-                                   setting.helpId == StrId::STR_NONE_OPT ? nullptr : I18N.get(setting.helpId));
+    dual_panel::showSettingContext(I18N.get(setting.nameId), value, setting_help::textFor(setting));
   }
 #endif
 }

@@ -15,6 +15,7 @@
 #include "FrontlightWarmth.h"
 #include "MappedInputManager.h"
 #include "PowerOff.h"
+#include "SettingHelp.h"
 #include "SettingsList.h"
 #include "activities/ActivityManager.h"
 #include "components/UITheme.h"
@@ -218,9 +219,7 @@ void QuickPanelActivity::showContext() const {
       if (isToggle(row->setting) && row->setting.valuePtr) {
         value = SETTINGS.*(row->setting.valuePtr) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
       }
-      dual_panel::showSettingContext(
-          I18N.get(row->setting.nameId), value,
-          row->setting.helpId == StrId::STR_NONE_OPT ? nullptr : I18N.get(row->setting.helpId));
+      dual_panel::showSettingContext(I18N.get(row->setting.nameId), value, setting_help::textFor(row->setting));
       return;
     }
     case Kind::FileTransfer:
