@@ -503,26 +503,18 @@ void HomeActivity::renderOpenBook() {
       y += 42;
     }
 
-    // Where that is: page in the chapter, time left in it, the book's progress.
+    // Where that is, as panel B does not say: the page in the chapter and the
+    // time left in it. Panel B already names the book, chapter and progress.
     y = std::max(y + 20, 620);
-    char text[160];
-    std::vector<std::string> facts;
-    if (hasPlace && place.pages > 0 && !place.chapter.empty()) {
-      snprintf(text, sizeof(text), tr(STR_HOME_PAGE_IN), book.title.c_str(), place.page, place.pages,
-               place.chapter.c_str());
-      facts.emplace_back(text);
-    }
-    if (hasPlace && place.minutesLeft >= 0 && !place.chapter.empty()) {
-      snprintf(text, sizeof(text), tr(STR_HOME_LEFT_IN), timeText(place.minutesLeft).c_str(), place.chapter.c_str());
-      facts.emplace_back(text);
-    }
-    const int progress = bookProgress(book.path);
-    if (progress >= 0) {
-      snprintf(text, sizeof(text), tr(STR_HOME_PERCENT_READ), progress);
-      facts.emplace_back(text);
-    }
-    for (const auto& fact : facts) {
-      for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, fact.c_str(), textW, 2)) {
+    if (hasPlace && place.pages > 0) {
+      char text[96];
+      if (place.minutesLeft >= 0) {
+        snprintf(text, sizeof(text), tr(STR_HOME_PAGE_LEFT), place.page, place.pages,
+                 timeText(place.minutesLeft).c_str());
+      } else {
+        snprintf(text, sizeof(text), tr(STR_HOME_PAGE_IN), place.page, place.pages);
+      }
+      for (const auto& line : renderer.wrappedText(UI_10_FONT_ID, text, textW, 2)) {
         renderer.drawText(UI_10_FONT_ID, left, y, line.c_str());
         y += 28;
       }
