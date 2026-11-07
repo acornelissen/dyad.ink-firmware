@@ -50,7 +50,6 @@
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
 #include "dyadink/BenchCommands.h"
-#include "dyadink/ColdRefresh.h"
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
@@ -1047,7 +1046,6 @@ void setup() {
 
 void loop() {
   resetTaskWatchdogIfSubscribed();  // dip-7cg.57
-  cold_refresh::poll();             // dip-7cg.70
   static bool loopMarked = false;
   if (!loopMarked) {
     loopMarked = true;

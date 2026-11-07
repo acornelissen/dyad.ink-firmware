@@ -49,9 +49,6 @@ and open source, and private until they are ready for public use.
 - The lid: closing it sleeps the board and keeps a dated bookmark.
 - Low battery: a warning at 10%, a clean shutdown when empty.
 - A frontlight that warms through the evening.
-- The SSD1677's fast differential refresh: 143 ms a page turn instead of
-  405 ms, when the RV-3032 reads warm enough; in the cold the panels take the
-  slower sequence that follows the temperature.
 
 ### Buttons and UI
 

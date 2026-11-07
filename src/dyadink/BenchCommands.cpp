@@ -1,6 +1,5 @@
 #include "BenchCommands.h"
 
-#include "ColdRefresh.h"
 #include "CoverClock.h"
 #include "UpdateRollback.h"
 
@@ -253,30 +252,15 @@ bool handle(const String& cmd) {
     logSerial.printf("BOOTMARKS:previous: %s| this: %s\nKEY_OK\n", previousMarks, bootMarks);
     return true;
   }
-  // dip-7cg.69: the update rollback. OTASTATE names the running slot and its
-  // state; OTASELF installs this image into the other slot as an update does;
-  // OTASELF CRASH also aborts that boot before its first screen, once.
-  if (cmd == "TEMP") {  // dip-7cg.70
-    int8_t celsius = 0;
-    bool cold = false;
-    if (cold_refresh::last(celsius, cold)) {
-      logSerial.printf("TEMP:%d C, fast page turns %s\nKEY_OK\n", celsius, cold ? "cold (stock)" : "shortcut");
-    } else {
-      logSerial.printf("TEMP:no reading yet\nKEY_OK\n");
-    }
-    return true;
-  }
-  if (cmd == "TEMP STOCK" || cmd == "TEMP SHORTCUT" || cmd == "TEMP AUTO") {  // dip-7t5
-    cold_refresh::force(cmd == "TEMP STOCK" ? 1 : cmd == "TEMP SHORTCUT" ? 0 : -1);
-    logSerial.printf("KEY_OK\n");
-    return true;
-  }
   if (cmd == "COVER") {
     char line[512];
     cover_clock::describe(line, sizeof(line));
     logSerial.printf("COVER:%s\nKEY_OK\n", line);
     return true;
   }
+  // dip-7cg.69: the update rollback. OTASTATE names the running slot and its
+  // state; OTASELF installs this image into the other slot as an update does;
+  // OTASELF CRASH also aborts that boot before its first screen, once.
   if (cmd == "OTASTATE") {
     logSerial.printf("OTASTATE:%s\nKEY_OK\n", update_rollback::describe());
     return true;

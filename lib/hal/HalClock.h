@@ -30,8 +30,6 @@ class HalClock {
   bool setMinuteUpdate(bool on) const { return _available && _sdkRtc.setMinuteUpdate(on); }
   // RV-3032 boards: CLKOUT on or held low until the next power-up (FW-09 power-off).
   bool setClockOutput(bool on) const { return _available && _sdkRtc.setClockOutput(on); }
-  // RV-3032 boards: the chip's temperature, whole degrees C (dip-7cg.70).
-  bool readTemperature(int8_t& celsius) const { return _available && _sdkRtc.readTemperature(celsius); }
 
   // Set the POSIX TZ rule (e.g. "CET-1CEST,M3.5.0,M10.5.0/3") applied to every
   // read. nullptr/empty falls back to UTC. Drops the read cache so the change
