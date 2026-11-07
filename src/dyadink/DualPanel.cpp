@@ -457,6 +457,11 @@ class CreditPages {
     if (!pages.back().empty()) y += px;
   }
 
+  // A heading moves to the next page unless `lines` of its text fit under it.
+  void keepWithNext(const int advance, const int lines) {
+    if (y + advance * (1 + lines) > bottom && !pages.back().empty()) newPage();
+  }
+
   void text(const int font, const char* s, const int advance,
             const EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
     for (auto& line : rendererB.wrappedText(font, s, width, 40, style)) {
@@ -495,13 +500,16 @@ CreditPages layOutCredits() {
   c.newPage();
   c.text(UI_12_FONT_ID, "Fonts", 34, EpdFontFamily::BOLD);
   for (const auto& font : credits::FONTS) {
-    c.gap(12);
+    c.gap(8);
     c.text(UI_10_FONT_ID, font.name, 30, EpdFontFamily::BOLD);
     c.text(SMALL_FONT_ID, font.use, small);
     c.text(SMALL_FONT_ID, font.copyright, small);
   }
   for (const auto& block : credits::OFL) {
-    c.gap(block.heading ? small : small / 2);
+    // Tighter than page 1: the licence runs over several pages, and these gaps
+    // decide how many (dip-7cg.73).
+    c.gap(block.heading ? small * 2 / 3 : small / 3);
+    if (block.heading) c.keepWithNext(small, 2);
     c.text(SMALL_FONT_ID, block.text, small, block.heading ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
   }
   return c;
