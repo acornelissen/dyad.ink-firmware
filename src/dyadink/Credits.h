@@ -13,8 +13,8 @@ namespace credits {
 constexpr const char* HEADING = "Based on CrossPoint Reader";
 
 constexpr const char* THANKS =
-    "dyad.ink's firmware is a fork of CrossPoint Reader, the open-source e-reader firmware built by the CrossPoint "
-    "community. Thank you to everyone who made it.";
+    "This firmware is a fork of CrossPoint Reader, open-source e-reader firmware built by the CrossPoint community. "
+    "Thank you.";
 
 constexpr const char* SOURCE = "github.com/crosspoint-reader/crosspoint-reader";
 

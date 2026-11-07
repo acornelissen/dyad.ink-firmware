@@ -446,21 +446,21 @@ void showCredits() {
   // the outer edge.
   constexpr int LEFT = 28;
   const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
-  int y = dyadink_hints::TAB_H + 40;
+  int y = dyadink_hints::TAB_H + 24;
   for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, credits::HEADING, textWidth, 2, EpdFontFamily::BOLD)) {
     rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
     y += 34;
   }
-  y += 12;
+  y += 8;
   for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, credits::THANKS, textWidth, 6)) {
     rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
     y += 30;
   }
-  rendererB.drawText(UI_10_FONT_ID, LEFT, y,
-                     rendererB.truncatedText(UI_10_FONT_ID, credits::SOURCE, textWidth).c_str());
-  y += 30 + 18;
-  // The notices in the small face: they are long, and set as the licences are.
+  // The address and the notices in the small face: the reading face cuts the
+  // address, and the notices fill panel B as it is.
   const int small = rendererB.getLineHeight(SMALL_FONT_ID);
+  rendererB.drawText(SMALL_FONT_ID, LEFT, y, credits::SOURCE);
+  y += small + small;
   for (const char* line : credits::COPYRIGHTS) {
     rendererB.drawText(SMALL_FONT_ID, LEFT, y, rendererB.truncatedText(SMALL_FONT_ID, line, textWidth).c_str());
     y += small;
