@@ -6,8 +6,8 @@
 #include "dyadink/HomePet.h"
 
 namespace {
-const home_pet::Ledge RULE{300, 200, 420};     // room beside a label
-const home_pet::Ledge BOTTOM{740, 40, 440};    // above the button hints
+const home_pet::Ledge RULE{300, 200, 420};    // room beside a label
+const home_pet::Ledge BOTTOM{740, 40, 440};   // above the button hints
 const home_pet::Ledge NARROW{500, 100, 120};  // too short to stand on
 }  // namespace
 

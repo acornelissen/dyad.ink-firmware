@@ -2,14 +2,13 @@
 
 #if FREEINK_DEVICE_DYADINK
 
-#include "HomePet.h"
-
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <I18n.h>
 
 #include <ctime>
 
+#include "HomePet.h"
 #include "PaceStore.h"
 #include "PetSprites.h"
 
