@@ -47,6 +47,7 @@ constexpr KeyHelp ROWS[] = {
     {"textAntiAliasing", StrId::STR_HELP_TEXT_AA},
     {"imageRendering", StrId::STR_HELP_IMAGES},
     {"readerMenuStyle", StrId::STR_HELP_READER_MENU_STYLE},
+    {"vocabularyHistoryEnabled", StrId::STR_HELP_SAVE_VOCABULARY},
     {"sideButtonLayout", StrId::STR_HELP_SIDE_BTN_LAYOUT},
     {"frontButtonFollowOrientation", StrId::STR_HELP_FRONT_BTN_FOLLOW},
     {"sideButtonFollowOrientation", StrId::STR_HELP_SIDE_BTN_FOLLOW},
