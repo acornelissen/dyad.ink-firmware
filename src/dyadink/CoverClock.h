@@ -34,6 +34,11 @@ void drawNow();
 // page drawn under it need not write those rows.
 bool drawsBand();
 
+#if DYADINK_BENCH
+// Bench only: the settings, the ULP's words and what was last drawn, on one line.
+void describe(char* out, size_t size);
+#endif
+
 // Before sleeping from a full boot (settings loaded): syncs the ULP's time to
 // local time, draws the band, updates what the ULP draws, then hands back.
 void releaseBus();

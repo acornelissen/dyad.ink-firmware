@@ -21,6 +21,7 @@
 //   CMD:STATE SAVE      copy the card's reader state aside (dip-7cg.71)
 //   CMD:STATE RESTORE   put it back and restart: undoes a walk's side effects
 //   CMD:TEMP            the RTC's temperature and the page-turn mode it set (dip-7cg.70)
+//   CMD:COVER           the cover clock: its settings, the ULP's words, what was drawn
 //   CMD:OTASTATE        the running app slot and its update state (dip-7cg.69)
 //   CMD:OTASELF [CRASH] install this image into the other slot and restart;
 //                       CRASH aborts that boot once, before its first screen

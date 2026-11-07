@@ -15,6 +15,8 @@
 #include <ulp_riscv.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 
@@ -195,6 +197,9 @@ void copySides(volatile uint32_t* to, const uint8_t* from) {
 // dip-7cg.33: the last local minute read this boot, with the ULP's tick count
 // then; handBack carries it on to the ULP.
 ulp_minute::Anchor anchor;
+// Whether this boot read a valid time from the RTC: -1 not read, 0 none (never
+// set, or it lost power), 1 a time. handBack passes it to the ULP.
+int8_t timeRead = -1;
 
 // The ULP's shared words, read and written as the ULP leaves them.
 volatile uint32_t& ulpWord(uint32_t& word) { return *reinterpret_cast<volatile uint32_t*>(&word); }
@@ -212,7 +217,11 @@ bool localMinute(uint16_t& minuteOfDay) {
   for (int attempt = 0; attempt < 2; ++attempt) {
     const uint32_t ticksBefore = running ? ulpWord(ulp_tick_count) : 0;
     struct tm now{};
-    if (!halClock.localTime(now)) return false;
+    if (!halClock.localTime(now)) {
+      timeRead = 0;
+      return false;
+    }
+    timeRead = 1;
     minuteOfDay = static_cast<uint16_t>(now.tm_hour * 60 + now.tm_min);
     if (!running) return true;
     if (ulpWord(ulp_tick_count) == ticksBefore) {
@@ -221,6 +230,15 @@ bool localMinute(uint16_t& minuteOfDay) {
     }
   }
   return true;  // two pulses in two reads: keep the older anchor
+}
+
+// The minute to draw: local time, else the ULP's count when it has one, else
+// CLOCK_MINUTE_UNKNOWN for --:--, never a count from 00:00 posing as the time.
+uint16_t minuteToShow() {
+  uint16_t minute = 0;
+  if (localMinute(minute)) return minute;
+  if (running && ulpWord(ulp_time_known)) return static_cast<uint16_t>(ulpWord(ulp_minute_of_day));
+  return CLOCK_MINUTE_UNKNOWN;
 }
 
 void panelSelectHold(const bool hold) {
@@ -370,7 +388,9 @@ bool begin() {
     running = true;
     LOG_INF("CLK", "ULP clock started (%u bytes)", static_cast<unsigned>(ulpMainBinEnd - ulpMainBinStart));
   }
+  // Every caller has loaded the settings; a fresh load reset these to 0.
   ulp_clock_mode = clockMode();
+  ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
   drawNow();
   return true;
 }
@@ -388,18 +408,13 @@ void loop() {
   // A layout or item change away from the band, while awake: no stretch may
   // span the time until it shows again.
   if (!drainWatched()) pauseDrain();
-  uint16_t minute = 0;
-  if (drawsAnything() && localMinute(minute) && minute != shownMinute) drawMinute(minute, false);
+  if (!drawsAnything()) return;
+  const uint16_t minute = minuteToShow();
+  if (minute != shownMinute) drawMinute(minute, false);
 }
 
 void drawNow() {
-  if (!drawsAnything()) return;
-  uint16_t minute = 0;
-  if (localMinute(minute)) {
-    drawMinute(minute, true);
-  } else if (running) {
-    drawMinute(static_cast<uint16_t>(ulp_minute_of_day), true);
-  }
+  if (drawsAnything()) drawMinute(minuteToShow(), true);
 }
 
 void handBack() {
@@ -419,14 +434,22 @@ void handBack() {
   }
   // Every wake that read the RTC syncs the ULP's minute (dip-7cg.33): a DST
   // change or drift while closed shows at the next timer wake, not the next open.
+  // A boot that found no valid time stops the ULP showing one: --:-- until a
+  // boot reads a time again (after a clock sync).
   if (anchor.set) {
     SharedMinute ulp;
-    if (!ulp_minute::store(anchor, ulp)) LOG_ERR("CLK", "ULP minute not synced");
+    if (ulp_minute::store(anchor, ulp)) {
+      ulpWord(ulp_time_known) = 1;
+    } else {
+      LOG_ERR("CLK", "ULP minute not synced");
+    }
+  } else if (timeRead == 0) {
+    ulpWord(ulp_time_known) = 0;
   }
   // The date under the clock changes at midnight: wake for it when that comes
   // before the hourly rewrite, and keep the charger's timer from sleeping past it.
   HalPowerManager::capChargerTimerUs(0);
-  if (ulpWord(ulp_clock_mode) != CLOCK_MODE_OFF) {
+  if (ulpWord(ulp_clock_mode) != CLOCK_MODE_OFF && ulpWord(ulp_time_known)) {
     const uint32_t seconds = cover_date::secondsToMidnight(ulpWord(ulp_minute_of_day));
     if (seconds < 60 * 60) {
       esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000 * 1000);
@@ -438,11 +461,10 @@ void handBack() {
 
 void releaseBus() {
   // Local time for the ULP to count on from: the read leaves the anchor that
-  // handBack stores, carried on by any pulse while this draws.
-  uint16_t minute = 0;
-  const bool haveTime = localMinute(minute);
-  // The items may have changed within the minute (a charger plugged in).
-  if (haveTime && coverDisplay.ready() && drawsAnything()) drawMinute(minute, false);
+  // handBack stores, carried on by any pulse while this draws. The items may
+  // have changed within the minute (a charger plugged in).
+  const uint16_t minute = minuteToShow();
+  if (coverDisplay.ready() && drawsAnything()) drawMinute(minute, false);
   if (running) {
     ulp_clock_mode = clockMode();
     ulp_twelve_hour = SETTINGS.clockFormat == 1 ? 1 : 0;
@@ -456,10 +478,31 @@ void refreshProgress() { readProgress(); }
 uint32_t ticks() { return ulp_tick_count; }
 
 bool crossedMidnightSince(const uint32_t tick) {
-  return ulpStarted() && cover_date::crossedMidnight(ulpWord(ulp_minute_of_day), ulpWord(ulp_tick_count) - tick);
+  return ulpStarted() && ulpWord(ulp_time_known) &&
+         cover_date::crossedMidnight(ulpWord(ulp_minute_of_day), ulpWord(ulp_tick_count) - tick);
 }
 
 bool drawsBand() { return drawsAnything(); }
+
+#if DYADINK_BENCH
+void describe(char* out, const size_t size) {
+  struct tm now{};
+  const bool haveTime = halClock.localTime(now);
+  const char* tz = getenv("TZ");
+  snprintf(out, size,
+           "layout %u showClock %u clockFormat %u dst %u TZ %s | local %s %02d:%02d isdst %d | "
+           "timeRead %d running %d ulpTimeKnown %lu mode %lu ulpMode %lu ulp12h %lu ulpOwnsBus %lu ulpMinute %lu ticks "
+           "%lu | "
+           "shownMinute %d date '%s' shown '%s' anchor %d/%u ready %d",
+           SETTINGS.coverLayout, SETTINGS.coverShowClock, SETTINGS.clockFormat, SETTINGS.clockDst, tz ? tz : "(none)",
+           haveTime ? "ok" : "none", now.tm_hour, now.tm_min, now.tm_isdst, timeRead, running,
+           static_cast<unsigned long>(ulpWord(ulp_time_known)), static_cast<unsigned long>(clockMode()),
+           static_cast<unsigned long>(ulpWord(ulp_clock_mode)), static_cast<unsigned long>(ulpWord(ulp_twelve_hour)),
+           static_cast<unsigned long>(ulpWord(ulp_main_owns_bus)),
+           static_cast<unsigned long>(ulpWord(ulp_minute_of_day)), static_cast<unsigned long>(ulpWord(ulp_tick_count)),
+           shownMinute, dateText, dateShown, anchor.set, static_cast<unsigned>(anchor.minute), coverDisplay.ready());
+}
+#endif
 
 void noteChargerWake() {
   // Plugged in, unplugged, or the charger's timer while on USB: a stretch

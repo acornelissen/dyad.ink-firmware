@@ -21,6 +21,9 @@ extern "C" {
 #define CLOCK_BAND_DATE_ROW (CLOCK_LCD_HEIGHT - CLOCK_BAND_DATE_ROWS)
 #define CLOCK_GLYPH_BLANK (-1)
 #define CLOCK_GLYPH_COLON 10
+#define CLOCK_GLYPH_DASH 11  // a digit cell's dash: no valid time
+// A minute of the day for a clock with no valid time: shown as --:--.
+#define CLOCK_MINUTE_UNKNOWN 0xFFFF
 // FW-05: two side items, white ink, vertically centred on the band's clock
 // rows at its edges: book progress at the left, battery at the right, each an
 // icon over its number. The main core composes them (dyadink/CoverBandSides.h);
@@ -54,7 +57,8 @@ extern "C" {
 #define CLOCK_LARGE_STRIP_ROW (CLOCK_LARGE_DATE_ROW + CLOCK_DATE_TEXT_ROWS + CLOCK_LARGE_STRIP_GAP)
 
 // The five cells (H H : M M) for a minute of the day (0..1439), 24-hour or
-// 12-hour (a leading hour digit 0 is left blank).
+// 12-hour (a leading hour digit 0 is left blank). Any other minute, such as
+// CLOCK_MINUTE_UNKNOWN, gives dashes: --:--.
 void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]);
 
 // Band line `row` (0..CLOCK_BAND_ROWS-1) for those cells, with the side items

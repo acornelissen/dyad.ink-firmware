@@ -12,7 +12,11 @@ typedef char clock_large_rows_match[CLOCK_LARGE_DIGIT_ROWS == CLOCK_LARGE_SCALE 
 typedef char clock_large_bytes_match[CLOCK_LARGE_DIGIT_BYTES == CLOCK_LARGE_SCALE * CLOCK_DIGIT_BYTES ? 1 : -1];
 
 void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]) {
-  if (minuteOfDay >= 1440) minuteOfDay = 0;
+  if (minuteOfDay >= 1440) {
+    out[0] = out[1] = out[3] = out[4] = CLOCK_GLYPH_DASH;
+    out[2] = CLOCK_GLYPH_COLON;
+    return;
+  }
   int hour = minuteOfDay / 60;
   const int minute = minuteOfDay % 60;
   if (twelveHour) {
@@ -45,7 +49,8 @@ void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t*
     const int8_t glyph = glyphs[cell];
     if (glyph != CLOCK_GLYPH_BLANK) {
       const uint8_t* src = glyph == CLOCK_GLYPH_COLON ? &clock_colon_glyph[glyphRow * CLOCK_COLON_BYTES]
-                                                      : &clock_digit_glyphs[glyph][glyphRow * CLOCK_DIGIT_BYTES];
+                           : glyph == CLOCK_GLYPH_DASH ? &clock_dash_glyph[glyphRow * CLOCK_DIGIT_BYTES]
+                                                       : &clock_digit_glyphs[glyph][glyphRow * CLOCK_DIGIT_BYTES];
       for (int b = 0; b < bytes; ++b) out[at + b] = src[b];  // ink is white on the black band
     }
     at += bytes;
@@ -58,8 +63,14 @@ void clock_large_line(int8_t first, int8_t second, int row, uint8_t out[CLOCK_LC
   const int glyphRow = row / CLOCK_LARGE_SCALE;
   const int8_t cells[2] = {first, second};
   for (int cell = 0; cell < 2; ++cell) {
-    if (cells[cell] < 0 || cells[cell] > 9) continue;
-    const uint8_t* src = &clock_digit_glyphs[cells[cell]][glyphRow * CLOCK_DIGIT_BYTES];
+    const uint8_t* src;
+    if (cells[cell] == CLOCK_GLYPH_DASH) {
+      src = &clock_dash_glyph[glyphRow * CLOCK_DIGIT_BYTES];
+    } else if (cells[cell] >= 0 && cells[cell] <= 9) {
+      src = &clock_digit_glyphs[cells[cell]][glyphRow * CLOCK_DIGIT_BYTES];
+    } else {
+      continue;
+    }
     uint8_t* to = &out[CLOCK_LARGE_LEFT + cell * CLOCK_LARGE_DIGIT_BYTES];
     for (int b = 0; b < CLOCK_DIGIT_BYTES; ++b) {
       uint32_t wide = 0;  // each source pixel three wide, MSB first

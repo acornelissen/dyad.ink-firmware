@@ -37,13 +37,44 @@ TEST(ClockBand, TwelveHourDigits) {
   EXPECT_EQ(g[4], 7);
 }
 
-TEST(ClockBand, MinutesWrapAtMidnight) {
+// No valid time (the RTC never set, or it lost power): dashes, never a time
+// counted from 00:00 that could pass for the real one.
+TEST(ClockBand, UnknownTimeShowsDashes) {
+  for (const int twelveHour : {0, 1}) {
+    for (const uint16_t minute : {static_cast<uint16_t>(CLOCK_MINUTE_UNKNOWN), static_cast<uint16_t>(1440)}) {
+      int8_t g[5];
+      clock_band_glyphs(minute, twelveHour, g);
+      EXPECT_EQ(g[0], CLOCK_GLYPH_DASH);
+      EXPECT_EQ(g[1], CLOCK_GLYPH_DASH);
+      EXPECT_EQ(g[2], CLOCK_GLYPH_COLON);
+      EXPECT_EQ(g[3], CLOCK_GLYPH_DASH);
+      EXPECT_EQ(g[4], CLOCK_GLYPH_DASH);
+    }
+  }
+}
+
+TEST(ClockBand, DashIsInkInTheBandAndAtThreeTimes) {
   int8_t g[5];
-  clock_band_glyphs(1440, 0, g);  // out of range reads as 00:00
-  EXPECT_EQ(g[0], 0);
-  EXPECT_EQ(g[1], 0);
-  EXPECT_EQ(g[3], 0);
-  EXPECT_EQ(g[4], 0);
+  clock_band_glyphs(CLOCK_MINUTE_UNKNOWN, 0, g);
+  const int top = (CLOCK_BAND_ROWS - CLOCK_GLYPH_ROWS) / 2;
+  const int left = (CLOCK_LCD_ROW_BYTES - (4 * CLOCK_DIGIT_BYTES + CLOCK_COLON_BYTES)) / 2;
+  uint8_t line[CLOCK_LCD_ROW_BYTES];
+  int bandInk = 0;
+  for (int r = top; r < top + CLOCK_GLYPH_ROWS; ++r) {
+    clock_band_line(g, nullptr, nullptr, r, line);
+    // The first cell is the dash's glyph, verbatim.
+    for (int b = 0; b < CLOCK_DIGIT_BYTES; ++b) {
+      EXPECT_EQ(line[left + b], clock_dash_glyph[(r - top) * CLOCK_DIGIT_BYTES + b]);
+      bandInk += __builtin_popcount(line[left + b]);
+    }
+  }
+  EXPECT_GT(bandInk, 0);
+  int largeInk = 0;
+  for (int r = 0; r < CLOCK_LARGE_DIGIT_ROWS; ++r) {
+    clock_large_line(g[0], g[1], r, line);
+    for (int b = 0; b < CLOCK_LCD_ROW_BYTES; ++b) largeInk += __builtin_popcount(static_cast<uint8_t>(~line[b]));
+  }
+  EXPECT_EQ(largeInk, 2 * 9 * bandInk);  // two cells, each pixel 3 x 3, black on white
 }
 
 TEST(ClockBand, BandIsSolidBlackOutsideTheDigits) {

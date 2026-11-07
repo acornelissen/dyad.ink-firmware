@@ -1,6 +1,7 @@
 #include "BenchCommands.h"
 
 #include "ColdRefresh.h"
+#include "CoverClock.h"
 #include "UpdateRollback.h"
 
 #if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
@@ -263,6 +264,12 @@ bool handle(const String& cmd) {
     } else {
       logSerial.printf("TEMP:no reading yet\nKEY_OK\n");
     }
+    return true;
+  }
+  if (cmd == "COVER") {
+    char line[512];
+    cover_clock::describe(line, sizeof(line));
+    logSerial.printf("COVER:%s\nKEY_OK\n", line);
     return true;
   }
   if (cmd == "OTASTATE") {

@@ -17,6 +17,9 @@
 volatile uint32_t tick_count = 0;
 volatile uint32_t minute_of_day = 0;  // local time; the main core sets it before sleeping
 volatile uint32_t twelve_hour = 0;
+// The main core read a valid time and set minute_of_day from it; until then
+// the minute counts from 0 and the clock shows dashes, not a made-up time.
+volatile uint32_t time_known = 0;
 volatile uint32_t clock_mode = CLOCK_MODE_OFF;  // what the cover display layout has the ULP redraw
 volatile uint32_t main_owns_bus = 1;            // the main core is awake and owns the SPI pins
 volatile uint32_t drawing = 0;                  // this program is driving the display
@@ -105,7 +108,7 @@ int main(void) {
   drawing = 1;
   if (!main_owns_bus && clock_mode != CLOCK_MODE_OFF) {
     int8_t glyphs[5];
-    clock_band_glyphs((uint16_t)minute_of_day, (int)twelve_hour, glyphs);
+    clock_band_glyphs(time_known ? (uint16_t)minute_of_day : CLOCK_MINUTE_UNKNOWN, (int)twelve_hour, glyphs);
     if (clock_mode == CLOCK_MODE_LARGE) {
       draw_large(glyphs);
     } else {
