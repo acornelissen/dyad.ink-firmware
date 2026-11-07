@@ -150,6 +150,21 @@ with it. Press a key to wake it before flashing.
 - [docs/](docs/): CrossPoint's guides to the web server, dictionaries, fonts,
   plugins and translations.
 
+## Translations wanted
+
+dyad.ink speaks every language CrossPoint does, but only CrossPoint's own
+strings are translated. Everything dyad.ink adds (the help on panel B, the
+Home page, the cover display, its messages) is English only so far. Pick
+another language and those parts still show in English.
+
+If you can help, add the missing keys to your language's file in
+`lib/I18n/translations/`. Every key in `english.yaml` that your language's
+file lacks falls back to English, so the difference between the two is the
+work. A translation of a string CrossPoint shares helps more people upstream,
+in [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)
+itself; dyad.ink picks it up from there. Credits go in
+[docs/translators.md](docs/translators.md).
+
 ## Credits and licences
 
 - **CrossPoint Reader:** MIT, Copyright (c) 2025 CrossPoint Reader
