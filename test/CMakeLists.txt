@@ -145,6 +145,7 @@ add_subdirectory(page_turn)
 add_subdirectory(dyadink_battery_policy)
 add_subdirectory(dyadink_credits)
 add_test(NAME setting_help COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_setting_help.py)
+add_test(NAME english_overrides COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_english_overrides.py)
 
 add_test(NAME selection_buttons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_selection_buttons.py)
 add_test(NAME button_remap_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_button_remap_release.py)
