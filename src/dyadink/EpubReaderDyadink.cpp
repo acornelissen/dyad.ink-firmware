@@ -660,4 +660,100 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
   return false;
 }
 
+bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
+  // Spreads (FW-02): turn by two within the chapter, or by one when the panels
+  // turn one at a time (dip-q1f.1). Leaving it, the single-page branches below
+  // do the chapter change from its edge page.
+  if (dual_panel::spreadActive(renderer)) {
+    const bool staggered = spreadOnePage();
+    const uint16_t page = static_cast<uint16_t>(std::max(0, section->currentPage));
+    const uint16_t left = spread::leftPageOf(page);
+    if (isForwardTurn ? spread::forwardStaysInSection(page, section->pageCount,
+                                                      section->isBuilding() || section->isPartial(), staggered)
+                      : spread::backwardStaysInSection(page, staggered)) {
+      if (staggered) {
+        section->currentPage = isForwardTurn ? page + 1 : page - 1;
+      } else {
+        section->currentPage = isForwardTurn ? left + 2 : left - 2;
+      }
+      // dip-q1f.10: a forward turn read one page (staggered) or the spread's
+      // two; anything else restarts the timing. Auto turns keep their own rate.
+      if (isForwardTurn && !automaticPageTurnActive &&
+          (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet)) {
+        const uint32_t pages = staggered ? 1 : 2;
+        const uint32_t readMs = paceTracker.turned(millis(), pages);
+        chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
+        // dip-q1f.12: the reading counted towards today's goal.
+        const uint32_t goalMs = static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u;
+        const int32_t day = home_place::readingLogKept() && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
+        if (day != reading_log::NO_DAY) reading_log::add(readingLog, day, readMs, goalMs);
+        // dip-q1f.23: and towards the cover pet's card.
+        if (petStatsLoaded && readMs > 0) {
+          pet_stats::add(petStats, SETTINGS.coverPet, day, pace_store::localHour(), readMs, pages,
+                         static_cast<uint16_t>(reading_log::view(readingLog, day, goalMs).streak));
+        }
+      } else {
+        paceTracker.restart(millis());
+      }
+      spreadTurnPending = true;
+      lastPageTurnTime = millis();
+      return true;
+    }
+    section->currentPage = isForwardTurn ? section->pageCount - 1 : 0;
+    paceTracker.restart(millis());  // leaving the chapter
+  }
+  return false;
+}
+
+// Before panel A renders: settles the spread's pages, builds as far as the
+// other panel needs, and draws panel B's page.
+void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const int orientedMarginTop,
+                                       const int orientedMarginLeft) {
+  spreadReadingPage = -1;
+  spreadRenderIsTurn = spreadTurnPending;
+  spreadTurnPending = false;
+  if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
+    const bool staggered = spreadOnePage();
+    // A resume, reposition or font change can land on a right-hand page.
+    if (!staggered) section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
+    const auto page = static_cast<uint16_t>(section->currentPage);
+    // The other panel's page counts as reached: past a suspended build's partial
+    // cache, resume the build as the single-page path above does for panel A's.
+    if (section->isPartial() && !section->isBuilding() &&
+        static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered) && makeRoomForChapterBuild() &&
+        !section->startBuild(renderSpec)) {
+      LOG_ERR("ERS", "Spread: could not resume the build for the other panel");
+    }
+    while (section->isBuilding() && !section->isBuildComplete() &&
+           static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered)) {
+      if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // the other panel keeps or blanks
+    }
+    spreadPages = companionActive() ? spread::Shown{page, spread::COMPANION}
+                                    : spread::shownPages(page, section->pageCount, staggered);
+    // dip-q1f.10: the pages from the reading position to the chapter's end.
+    spreadTimeLeft.clear();
+    if (SETTINGS.statusBarTimeLeft) {
+      const int minutes =
+          reading_pace::minutesLeft(paceTracker.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
+      if (minutes >= 0) {
+        char text[24];
+        if (minutes >= 60) {
+          snprintf(text, sizeof(text), tr(STR_TIME_LEFT_HOURS), minutes / 60, minutes % 60);
+        } else {
+          snprintf(text, sizeof(text), tr(STR_TIME_LEFT_MINUTES), std::max(1, minutes));
+        }
+        spreadTimeLeft = text;
+      }
+    }
+    renderSpreadRightPage(orientedMarginTop, orientedMarginLeft);
+    // Panel A's page goes through the single-page path below. Staggered, that
+    // can be the page after the reading position, which comes back before the
+    // progress save.
+    if (spreadPages.a != page) {
+      spreadReadingPage = page;
+      section->currentPage = spreadPages.a;
+    }
+  }
+}
+
 #endif  // FREEINK_DEVICE_DYADINK
