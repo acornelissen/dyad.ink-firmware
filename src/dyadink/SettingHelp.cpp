@@ -49,6 +49,7 @@ constexpr KeyHelp ROWS[] = {
     {"readerMenuStyle", StrId::STR_HELP_READER_MENU_STYLE},
     {"sideButtonLayout", StrId::STR_HELP_SIDE_BTN_LAYOUT},
     {"frontButtonFollowOrientation", StrId::STR_HELP_FRONT_BTN_FOLLOW},
+    {"sideButtonFollowOrientation", StrId::STR_HELP_SIDE_BTN_FOLLOW},
     {"longPressButtonBehavior", StrId::STR_HELP_LONG_PRESS_BEHAVIOR},
     {"buttonChords", StrId::STR_HELP_BUTTON_CHORDS},
     {"tiltPageTurn", StrId::STR_HELP_TILT_PAGE_TURN},
