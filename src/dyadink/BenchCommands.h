@@ -20,6 +20,7 @@
 //   CMD:BOOTMARKS       the previous boot's milestones and this one's
 //   CMD:STATE SAVE      copy the card's reader state aside (dip-7cg.71)
 //   CMD:STATE RESTORE   put it back and restart: undoes a walk's side effects
+//   CMD:AA ON|OFF       text anti-aliasing, in memory only (dip-7t5)
 //   CMD:COVER           the cover clock: its settings, the ULP's words, what was drawn
 //   CMD:OTASTATE        the running app slot and its update state (dip-7cg.69)
 //   CMD:OTASELF [CRASH] install this image into the other slot and restart;

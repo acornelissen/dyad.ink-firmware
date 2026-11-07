@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "CrossPointSettings.h"
 #include "DualPanel.h"
 #include "IdleSleep.h"
 #include "activities/ActivityManager.h"
@@ -250,6 +251,11 @@ bool handle(const String& cmd) {
   }
   if (cmd == "BOOTMARKS") {
     logSerial.printf("BOOTMARKS:previous: %s| this: %s\nKEY_OK\n", previousMarks, bootMarks);
+    return true;
+  }
+  if (cmd == "AA ON" || cmd == "AA OFF") {  // dip-7t5: in memory only, not saved
+    SETTINGS.textAntiAliasing = cmd == "AA ON" ? 1 : 0;
+    logSerial.printf("KEY_OK\n");
     return true;
   }
   if (cmd == "COVER") {
