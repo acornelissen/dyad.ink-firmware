@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <string>
 
 #include "activities/UiListActivity.h"
@@ -18,9 +19,8 @@ class AboutActivity final : public UiListActivity {
 #endif
 
   void onEnter() override;
-#if FREEINK_DEVICE_DYADINK
+  void loop() override;
   void render(RenderLock&& lock) override;
-#endif
 
  private:
   int listCount() const override { return ITEM_COUNT; }
@@ -34,6 +34,11 @@ class AboutActivity final : public UiListActivity {
   int creditsPage_ = 0;
   int creditsPages_ = 1;
 #endif
+
+  // Fills the SD rows; the used-space count takes seconds.
+  void fillSdRows();
+  bool sdPending_ = false;
+  std::atomic<bool> listShown_{false};  // set by the render task
 
   std::string rowValues_[ITEM_COUNT];
   freeink::ui::ListItem rowItems_[ITEM_COUNT]{};

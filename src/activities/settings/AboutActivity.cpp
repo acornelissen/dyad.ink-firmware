@@ -161,17 +161,32 @@ void AboutActivity::onEnter() {
   snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   rowValues_[ITEM_MAC] = buf;
 
-  // The used-space scan walks the whole FAT (seconds on a large card): answer the press with "Loading" first.
-  // onEnter runs without the render lock; take it for the popup.
-  {
-    RenderLock lock;
-    GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  }
   // The firmware does not boot without a card, so About always has one.
+  rowValues_[ITEM_SD_SIZE] = formatBytes(Storage.sdTotalBytes());
+  // The used-space scan reads the whole FAT (seconds on a large card), so the
+  // list shows first and loop() fills these rows in after it.
+  rowValues_[ITEM_SD_USED] = rowValues_[ITEM_SD_FREE] = "Counting...";
+  listShown_ = false;
+  sdPending_ = true;
+}
+
+void AboutActivity::loop() {
+  // Count once the list is on screen; the count blocks the loop.
+  if (sdPending_ && listShown_) {
+    sdPending_ = false;
+    fillSdRows();
+    requestUpdate();
+    return;
+  }
+  UiListActivity::loop();
+}
+
+void AboutActivity::fillSdRows() {
   const uint64_t sdTotal = Storage.sdTotalBytes();
-  rowValues_[ITEM_SD_SIZE] = formatBytes(sdTotal);
   uint64_t sdUsed = 0;
-  if (Storage.sdUsedBytes(sdUsed)) {
+  const bool counted = Storage.sdUsedBytes(sdUsed);
+  RenderLock lock;  // the render task reads these strings
+  if (counted) {
     rowValues_[ITEM_SD_USED] = formatBytes(sdUsed);
     rowValues_[ITEM_SD_FREE] = formatBytes(sdUsed <= sdTotal ? sdTotal - sdUsed : 0);
   } else {
@@ -201,13 +216,19 @@ void AboutActivity::buildScreen(UiScreen& screen) {
   screen.list(props);
 }
 
-#if FREEINK_DEVICE_DYADINK
 void AboutActivity::render(RenderLock&& lock) {
+#if FREEINK_DEVICE_DYADINK
   // The count first: the footer's hints, drawn in the list's render, need it.
   creditsPages_ = dual_panel::creditPages();
   UiListActivity::render(std::move(lock));
   dual_panel::showCredits(creditsPage_);
+#else
+  UiListActivity::render(std::move(lock));
+#endif
+  listShown_ = true;
 }
+
+#if FREEINK_DEVICE_DYADINK
 
 bool AboutActivity::handleCustomInput() {
   // Panel B's pair are the front Left and Right, labelled through mapLabels.
