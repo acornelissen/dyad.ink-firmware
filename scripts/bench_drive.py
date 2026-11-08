@@ -28,7 +28,9 @@ Steps, run in order:
 Keys: BACK (MENU), CONFIRM (SELECT), LEFT, RIGHT, UP, DOWN.
 """
 
+import fcntl
 import glob
+import struct
 import sys
 import termios
 import time
@@ -39,12 +41,30 @@ from PIL import Image
 W, H = 800, 480  # SSD1677 4.26" framebuffer, 1 bpp, 1 = white
 
 
+class QuietSerial(serial.Serial):
+    """Opens the USB-Serial-JTAG port without resetting the chip (dip-2hi.10).
+
+    macOS raises DTR and RTS as the port opens; pyserial then clears DTR before
+    RTS, and the moment between, RTS high with DTR low, is the chip-reset
+    pattern. Clearing both lines in one ioctl skips it.
+    """
+
+    TIOCMBIC = 0x8004746B  # macOS <sys/ttycom.h>
+    TIOCM_DTR, TIOCM_RTS = 0x002, 0x004
+
+    def _update_dtr_state(self):
+        fcntl.ioctl(self.fd, self.TIOCMBIC, struct.pack("I", self.TIOCM_DTR | self.TIOCM_RTS))
+
+    def _update_rts_state(self):
+        pass  # cleared with DTR above
+
+
 def open_port():
     port = sorted(glob.glob("/dev/cu.usbmodem*"))[0]
-    s = serial.Serial()
+    s = QuietSerial()
     s.port, s.baudrate, s.timeout = port, 115200, 0.5
     s.dtr = False
-    s.rts = False  # both deasserted before open, so opening does not reset
+    s.rts = False
     s.open()
     # No hang-up on close: dropping DTR as the port closes can reset the board.
     attrs = termios.tcgetattr(s.fd)
