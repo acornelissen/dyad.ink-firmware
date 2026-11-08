@@ -167,6 +167,26 @@
   border-top: 1px solid var(--border-color);
 }
 
+/* Section links at the top of the long Settings page. */
+.web-ui .settings-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 24px;
+}
+.web-ui .settings-jump[hidden] {
+  display: none;
+}
+.web-ui .settings-jump a {
+  color: var(--accent-color);
+  text-decoration: none;
+}
+#settings-container .card,
+#wifi-container,
+#opds-container {
+  scroll-margin-top: 88px;
+}
+
 .web-ui .loader-container {
   display: flex;
   justify-content: center;

@@ -25,8 +25,10 @@
 </head>
 <body class="web-ui">
   <!--#include file="shared/Header.html.inc" -->
-<main class="page-content">
+<main id="main" class="page-content">
 
+
+  <nav class="settings-jump" id="settings-jump" aria-label="Settings sections" hidden></nav>
 
   <div id="settings-container">
     <div class="loader-container">
@@ -43,6 +45,7 @@
 
   </main>
 <!--#include file="shared/Footer.html.inc" -->
+<!--#include file="shared/Dialogs.html.inc" -->
 
 <script>
   let allSettings = [];
@@ -262,8 +265,11 @@
       const container = document.getElementById('settings-container');
       let html = '';
 
+      const sections = [];
       for (const category in groups) {
-        html += '<div class="card"><h2>' + escapeHtml(category) + '</h2>';
+        const sectionId = 'settings-section-' + sections.length;
+        sections.push({ id: sectionId, name: category });
+        html += '<div class="card" id="' + sectionId + '"><h2>' + escapeHtml(category) + '</h2>';
         groups[category].forEach(function(s) {
           html += '<div class="setting-row" id="row-setting-' + s.key + '">' +
             '<label class="setting-name" for="setting-' + s.key + '">' + escapeHtml(s.name) + '</label>' +
@@ -274,6 +280,7 @@
       }
 
       container.innerHTML = html;
+      renderSettingsJump(sections);
       updateSettingsVisibility();
       document.getElementById('save-container').style.display = '';
       document.getElementById('saveBtn').disabled = true;
@@ -369,6 +376,19 @@
         (isNew ? '' : '<button class="btn-small btn-delete" onclick="deleteWifiNetwork(' + idx + ')">Delete</button>') +
       '</div>' +
     '</div>';
+  }
+
+  // Links to each section of this long page; Wi-Fi and OPDS render on their own.
+  function renderSettingsJump(sections) {
+    const links = sections.concat([
+      { id: 'wifi-container', name: 'Wi-Fi Networks' },
+      { id: 'opds-container', name: 'OPDS Servers' }
+    ]);
+    const nav = document.getElementById('settings-jump');
+    nav.innerHTML = links.map(function(link) {
+      return '<a href="#' + link.id + '">' + escapeHtml(link.name) + '</a>';
+    }).join('');
+    nav.hidden = false;
   }
 
   function renderWifiSection() {
