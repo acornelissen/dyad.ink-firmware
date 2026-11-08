@@ -11,10 +11,11 @@
 #include "WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/MdnsHostname.h"
 #include "util/TaskWatchdog.h"
 
 namespace {
-constexpr const char* HOSTNAME = "crosspoint";
+constexpr const char* HOSTNAME = MDNS_HOSTNAME;
 }  // namespace
 
 void CalibreConnectActivity::onEnter() {
