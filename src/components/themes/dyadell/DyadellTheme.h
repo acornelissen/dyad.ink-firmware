@@ -47,6 +47,7 @@ class DyadellTheme : public LyraTheme {
 
   // The next header's title is a name (a book, a chapter), so it takes no
   // full stop. One header only.
+  bool drawCatalogHeader(const GfxRenderer& renderer, Rect rect, const char* title) const override;
   static void nextTitleIsName();
 
   // A sub-header (Wi-Fi's MAC address, a list's context line) on the page's

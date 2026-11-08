@@ -4,8 +4,10 @@
 
 #include <GfxRenderer.h>
 #include <HalPowerManager.h>
+#include <I18n.h>
 
 #include <cctype>
+#include <cstring>
 #include <string>
 
 #include "components/HeaderBackTapTarget.h"
@@ -33,6 +35,13 @@ bool endsInPunctuation(const std::string& text) {
 }  // namespace
 
 void DyadellTheme::nextTitleIsName() { titleIsName = true; }
+
+bool DyadellTheme::drawCatalogHeader(const GfxRenderer& renderer, const Rect rect, const char* title) const {
+  // A catalogue's or a book's title is a name; only Plugins is this screen's own.
+  if (strcmp(title, tr(STR_PLUGINS)) != 0) nextTitleIsName();
+  drawHeader(renderer, rect, title);
+  return true;
+}
 
 void DyadellTheme::drawSubHeader(const GfxRenderer& renderer, const Rect rect, const char* label,
                                  const char* rightLabel) const {
