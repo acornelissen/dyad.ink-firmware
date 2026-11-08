@@ -436,6 +436,10 @@ body.web-ui {
   color: var(--accent);
 }
 
+#filterStatus:empty {
+  display: none;
+}
+
 /* X3 and X4 are other readers; the converter's default suits these panels. */
 #deviceSettingRow {
   display: none;
@@ -551,5 +555,8 @@ body.web-ui {
   }
   .web-ui .file-filter input {
     max-width: none;
+  }
+  .web-ui .file-table thead th {
+    border-bottom: 0;
   }
 }
