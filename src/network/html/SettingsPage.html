@@ -28,7 +28,7 @@
 <main id="main" class="page-content">
 
 
-  <nav class="settings-jump" id="settings-jump" aria-label="Settings sections" hidden></nav>
+  <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="Settings sections" hidden></div>
 
   <div id="settings-container">
     <div class="loader-container">
@@ -280,9 +280,9 @@
       }
 
       container.innerHTML = html;
-      renderSettingsJump(sections);
       updateSettingsVisibility();
       document.getElementById('save-container').style.display = '';
+      renderSettingsTabs(sections);
       document.getElementById('saveBtn').disabled = true;
       preserveQuickResumeTimeoutOn = getControlValue('quickResumeSleepScreen') === 1;
       quickResumeTimeoutAutoEnabled = false;
@@ -378,17 +378,73 @@
     '</div>';
   }
 
-  // Links to each section of this long page; Wi-Fi and OPDS render on their own.
-  function renderSettingsJump(sections) {
-    const links = sections.concat([
-      { id: 'wifi-container', name: 'Wi-Fi Networks' },
-      { id: 'opds-container', name: 'OPDS Servers' }
-    ]);
-    const nav = document.getElementById('settings-jump');
-    nav.innerHTML = links.map(function(link) {
-      return '<a href="#' + link.id + '">' + escapeHtml(link.name) + '</a>';
+  // One tab per section. Wi-Fi and OPDS render on their own, and any settings
+  // the server files under OPDS share its tab with the server list.
+  const OPDS_TAB = 'OPDS Servers';
+  let settingsTabs = [];
+
+  function renderSettingsTabs(sections) {
+    const isOpds = function(section) { return section.name.toLowerCase() === OPDS_TAB.toLowerCase(); };
+    const opds = sections.find(isOpds);
+    settingsTabs = sections.filter(function(section) { return !isOpds(section); }).map(function(section) {
+      return { name: section.name, panels: [section.id], hasSettings: true };
+    });
+    settingsTabs.push({ name: 'Wi-Fi Networks', panels: ['wifi-container'], hasSettings: false });
+    settingsTabs.push({
+      name: opds ? opds.name : OPDS_TAB,
+      panels: opds ? ['opds-container', opds.id] : ['opds-container'],
+      hasSettings: !!opds
+    });
+
+    const list = document.getElementById('settings-tabs');
+    list.innerHTML = settingsTabs.map(function(tab, index) {
+      return '<button type="button" role="tab" id="settings-tab-' + index + '" aria-controls="' + tab.panels.join(' ') +
+        '" aria-selected="false" tabindex="-1">' + escapeHtml(tab.name) + '</button>';
     }).join('');
-    nav.hidden = false;
+    settingsTabs.forEach(function(tab, index) {
+      tab.panels.forEach(function(id) {
+        const panel = document.getElementById(id);
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', 'settings-tab-' + index);
+      });
+    });
+    list.hidden = false;
+    list.addEventListener('click', function(event) {
+      const tab = event.target.closest('[role="tab"]');
+      if (tab) selectSettingsTab(Array.from(list.children).indexOf(tab), true);
+    });
+    list.addEventListener('keydown', onSettingsTabKey);
+
+    const wanted = decodeURIComponent(location.hash.slice(1));
+    selectSettingsTab(Math.max(0, settingsTabs.findIndex(function(tab) { return tab.name === wanted; })), false);
+  }
+
+  function selectSettingsTab(selected, remember) {
+    settingsTabs.forEach(function(tab, index) {
+      const active = index === selected;
+      const button = document.getElementById('settings-tab-' + index);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.tabIndex = active ? 0 : -1;
+      tab.panels.forEach(function(id) { document.getElementById(id).hidden = !active; });
+    });
+    document.getElementById('save-container').hidden = !settingsTabs[selected].hasSettings;
+    if (remember) history.replaceState(null, '', '#' + encodeURIComponent(settingsTabs[selected].name));
+  }
+
+  function onSettingsTabKey(event) {
+    const current = settingsTabs.findIndex(function(tab, index) {
+      return document.getElementById('settings-tab-' + index).getAttribute('aria-selected') === 'true';
+    });
+    const last = settingsTabs.length - 1;
+    let next = -1;
+    if (event.key === 'ArrowRight') next = current === last ? 0 : current + 1;
+    else if (event.key === 'ArrowLeft') next = current === 0 ? last : current - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = last;
+    if (next < 0) return;
+    event.preventDefault();
+    selectSettingsTab(next, true);
+    document.getElementById('settings-tab-' + next).focus();
   }
 
   function renderWifiSection() {
