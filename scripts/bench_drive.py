@@ -75,7 +75,7 @@ def settle(s, limit=40.0):
         s.write(b"CMD:RELEASE ALL\n")
         got, t = b"", time.time() + 1.5
         while b"KEY_OK" not in got and time.time() < t:
-            got += s.read(256)
+            got += read_some(s)
         if b"KEY_OK" in got:
             if b"Starting CrossPoint" in got or b"Starting CrossPoint" in buf:
                 time.sleep(3)
@@ -84,12 +84,22 @@ def settle(s, limit=40.0):
     raise SystemExit("board did not answer the ready probe")
 
 
+def read_some(s):
+    """What has arrived, waiting only for the first byte.
+
+    s.read(n) blocks until n bytes or the 0.5 s timeout: waiting for a 7-byte
+    KEY_OK that way made every command take half a second, so the two presses
+    of a chord landed outside the firmware's 200 ms chord window.
+    """
+    return s.read(max(1, s.in_waiting))
+
+
 def send(s, line, expect=b"KEY_OK"):
     s.reset_input_buffer()
     s.write(line.encode() + b"\n")
     buf, end = b"", time.time() + 3
     while expect not in buf and b"KEY_ERR" not in buf and time.time() < end:
-        buf += s.read(256)
+        buf += read_some(s)
     if expect not in buf:
         raise SystemExit(f"{line}: no {expect!r}: {buf[-200:]!r}")
 
@@ -164,7 +174,7 @@ def main(argv):
             s.write(b"CMD:LASTSLEEP\n")
             buf, end = b"", time.time() + 3
             while b"KEY_OK" not in buf and time.time() < end:
-                buf += s.read(256)
+                buf += read_some(s)
             line = next((l for l in buf.decode(errors="replace").splitlines() if l.startswith("LASTSLEEP:")), "")
             print(line or "no answer")
             i += 1
@@ -174,7 +184,7 @@ def main(argv):
             s.write(f"CMD:{argv[i + 1]}\n".encode())
             buf, end = b"", time.time() + 5
             while b"KEY_OK" not in buf and time.time() < end:
-                buf += s.read(256)
+                buf += read_some(s)
             for line in buf.decode(errors="replace").splitlines():
                 if line and line != "KEY_OK" and not line.startswith("["):
                     print(line)
@@ -186,7 +196,7 @@ def main(argv):
             s.write(b"CMD:STATE " + op.upper().encode() + b"\n")
             buf, end = b"", time.time() + 10
             while b"KEY_OK" not in buf and time.time() < end:
-                buf += s.read(256)
+                buf += read_some(s)
             print(next((l for l in buf.decode(errors="replace").splitlines() if l.startswith("STATE:")), "no answer"))
             if op == "restore":
                 time.sleep(1)
