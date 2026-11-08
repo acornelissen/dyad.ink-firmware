@@ -35,7 +35,6 @@
 #include "BookmarkEntry.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
-#include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
@@ -134,7 +133,7 @@ void EpubReaderActivity::saveCoverHighlight() const {
       text.assign(preview, std::min(length, sizeof(preview) - 1));
     }
   }
-  cover_info::saveHighlight(APP_STATE.openEpubPath, text);
+  cover_info::saveHighlight(bookPath, text);
 }
 
 std::string EpubReaderActivity::lastLineHere() const {
@@ -166,7 +165,7 @@ void EpubReaderActivity::saveHomePlace() const {
   // A reader closed before its chapter loaded knows no place: keep the last one.
   if (!section && !lastLineReleased) return;
   home_place::Place place;
-  place.path = APP_STATE.openEpubPath;
+  place.path = bookPath;
   const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
   if (tocIndex >= 0) place.chapter = epub->getTocItem(tocIndex).title;
   if (section) {
@@ -189,17 +188,17 @@ void EpubReaderActivity::saveLastLineForCover() const {
   // released for a child screen (the chapter list, Text settings), the line
   // taken as it was released stands for the place.
   if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
-    cover_info::saveLastLine(APP_STATE.openEpubPath, std::string());
+    cover_info::saveLastLine(bookPath, std::string());
     return;
   }
   if (section) {
-    cover_info::saveLastLine(APP_STATE.openEpubPath, lastLineHere());
+    cover_info::saveLastLine(bookPath, lastLineHere());
   } else if (lastLineReleased) {
-    cover_info::saveLastLine(APP_STATE.openEpubPath, *lastLineReleased);
+    cover_info::saveLastLine(bookPath, *lastLineReleased);
   } else {
     // No line for this place (a section that failed to build): none rather
     // than an older one, so the cover shows Book info.
-    cover_info::saveLastLine(APP_STATE.openEpubPath, std::string());
+    cover_info::saveLastLine(bookPath, std::string());
   }
 }
 
