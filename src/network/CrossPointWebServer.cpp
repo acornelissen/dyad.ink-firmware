@@ -1663,7 +1663,7 @@ void CrossPointWebServer::handleGetSettings() const {
     doc.clear();
     doc["key"] = s.key;
     doc["name"] = I18N.get(s.nameId);
-    doc["category"] = I18N.get(s.category);
+    doc["category"] = I18N.get(s.webCategory != StrId::STR_NONE_OPT ? s.webCategory : s.category);
 
     switch (s.type) {
       case SettingType::TOGGLE: {

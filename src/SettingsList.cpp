@@ -247,21 +247,26 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // OPDS download folder: persisted + web-exposed, but category-less so it
   // is hidden from the on-device Settings screen (edited via OPDS UI).
   emit(SettingInfo::String(StrId::STR_OPDS_DOWNLOAD_FOLDER, &SETTINGS.opdsDownloadFolder[0],
-                           sizeof(SETTINGS.opdsDownloadFolder), "opdsDownloadFolder"));
+                           sizeof(SETTINGS.opdsDownloadFolder), "opdsDownloadFolder")
+           .withWebCategory(StrId::STR_OPDS_SERVERS));
   // OPDS download filename format: persisted + web-exposed, category-less so it
   // is hidden from the on-device Settings screen (cycled from the OPDS UI).
   emit(SettingInfo::Enum(StrId::STR_OPDS_FILENAME_FORMAT, &CrossPointSettings::opdsFilenameFormat,
                          {StrId::STR_FMT_AUTHOR_TITLE, StrId::STR_FMT_TITLE_AUTHOR, StrId::STR_FMT_TITLE},
-                         "opdsFilenameFormat"));
+                         "opdsFilenameFormat")
+           .withWebCategory(StrId::STR_OPDS_SERVERS));
 
   // Frontlight quick-panel state: persisted and web-exposed, but hidden
   // from the on-device Settings screen because the swipe panel owns it.
   emit(SettingInfo::Value(StrId::STR_BRIGHTNESS, &CrossPointSettings::frontlightBrightness, {0, 100, 5},
-                          "frontlightBrightness"));
+                          "frontlightBrightness")
+           .withWebCategory(StrId::STR_CAT_DISPLAY));
 #if FREEINK_CAP_WARMLIGHT
-  emit(SettingInfo::Value(StrId::STR_WARMTH, &CrossPointSettings::frontlightWarmth, {0, 100, 5}, "frontlightWarmth"));
+  emit(SettingInfo::Value(StrId::STR_WARMTH, &CrossPointSettings::frontlightWarmth, {0, 100, 5}, "frontlightWarmth")
+           .withWebCategory(StrId::STR_CAT_DISPLAY));
 #endif
-  emit(SettingInfo::Toggle(StrId::STR_FRONTLIGHT, &CrossPointSettings::frontlightOn, "frontlightOn"));
+  emit(SettingInfo::Toggle(StrId::STR_FRONTLIGHT, &CrossPointSettings::frontlightOn, "frontlightOn")
+           .withWebCategory(StrId::STR_CAT_DISPLAY));
 
   // --- KOReader Sync (web-only, uses KOReaderCredentialStore) ---
   emit(SettingInfo::DynamicString(
@@ -419,7 +424,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // own screen (PetPickerActivity), with each pet's card on panel B.
   emit(SettingInfo::Enum(StrId::STR_COVER_PET, &CrossPointSettings::coverPet,
                          {StrId::STR_PET_NONE, StrId::STR_PET_HOWARD, StrId::STR_PET_BERNARD, StrId::STR_PET_MAUDE},
-                         "coverPet"));
+                         "coverPet")
+           .withWebCategory(StrId::STR_CAT_DISPLAY));
 #endif
   // Index into the append-only table in src/util/Timezones.cpp; 255 = unset.
   // Web-hidden: a raw index is unusable there; the device has a picker.
