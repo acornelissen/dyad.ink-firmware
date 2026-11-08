@@ -23,6 +23,7 @@
 #include "DyadellFonts.h"
 #include "PanelBVisit.h"
 #include "PetSprites.h"
+#include "PreviewDelay.h"
 #include "SpreadStatusBar.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
@@ -214,33 +215,47 @@ bool drawCover(const std::string& coverBmpPath, const int height, const Rect slo
 }  // namespace
 
 // dip-7cg.56: panel B's previews (Library, Browse files, Home) draw a 400 px
-// thumb, which nothing else makes. It is made here the first time a book is
-// shown, from the book's cover alone (no spine or TOC), and kept.
-static void ensurePreviewThumb(const RecentBook& book, const int height) {
-  if (book.coverBmpPath.empty() || !FsHelpers::hasEpubExtension(book.path)) return;
-  const std::string thumb = UITheme::getCoverThumbPath(book.coverBmpPath, height);
-  if (image_cache::bmpReady(thumb) || image_cache::unavailable(thumb)) return;
+// thumb, which nothing else makes. It is made the first time the focus rests on
+// a book (PreviewDelay.h), from the book's cover alone (no spine or TOC), and
+// kept.
+namespace {
+constexpr int PREVIEW_THUMB_H = 400;
+preview_delay::Delay previewDelay;
+}  // namespace
+
+static bool previewThumbMissing(const RecentBook& book) {
+  if (book.coverBmpPath.empty() || !FsHelpers::hasEpubExtension(book.path)) return false;
+  const std::string thumb = UITheme::getCoverThumbPath(book.coverBmpPath, PREVIEW_THUMB_H);
+  return !image_cache::bmpReady(thumb) && !image_cache::unavailable(thumb);
+}
+
+static void makePreviewThumb(const RecentBook& book) {
   const unsigned long start = millis();
   if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint")) {
-    const bool made = epub->generateThumbBmpFromSource(height);
-    LOG_DBG("DUAL", "Preview thumb %d px for %s: %s in %lu ms", height, book.title.c_str(), made ? "made" : "none",
-            millis() - start);
+    const bool made = epub->generateThumbBmpFromSource(PREVIEW_THUMB_H);
+    LOG_DBG("DUAL", "Preview thumb %d px for %s: %s in %lu ms", PREVIEW_THUMB_H, book.title.c_str(),
+            made ? "made" : "failed", millis() - start);
   }
 }
+
+bool previewDue() { return previewDelay.takeDue(millis()); }
 
 void showBookContext(const RecentBook* book, const int thumbHeight, const bool coversReady) {
   visitState.claimed = true;
   if (!panelBPresent) return;
+  const bool missing = book && previewThumbMissing(*book);
+  if (!missing) previewDelay.clear();
+  const bool make = missing && previewDelay.shouldMake(book->path, millis());
   const std::string key = book ? book->path + (coversReady ? "|covers" : "") : std::string();
-  if (key == shownKey) return;
+  if (key == shownKey && !make) return;
   settle();
   shownKey = key;
-  if (book) ensurePreviewThumb(*book, 400);
+  if (make) makePreviewThumb(*book);
   rendererB.clearScreen();
   if (book) {
     const int width = rendererB.getScreenWidth();
     const Rect slot{40, 60, width - 80, 460};
-    if (!drawCover(book->coverBmpPath, 400, slot) && !drawCover(book->coverBmpPath, thumbHeight, slot)) {
+    if (!drawCover(book->coverBmpPath, PREVIEW_THUMB_H, slot) && !drawCover(book->coverBmpPath, thumbHeight, slot)) {
       BaseTheme::drawCoverPlaceholder(rendererB, Rect{(width - 240) / 2, 90, 240, 400});
     }
     const int textWidth = width - 60;

@@ -161,6 +161,7 @@ void ActivityManager::loop() {
   }
 
 #if FREEINK_DEVICE_DYADINK
+  if (dual_panel::previewDue()) requestUpdate();
   {
     // Spec 6.3: MENU + SELECT held 3 s opens the quick panel. While the chord
     // is down the screens get no input, so neither key's own hold acts.

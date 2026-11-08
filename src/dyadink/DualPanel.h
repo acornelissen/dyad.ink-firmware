@@ -88,6 +88,9 @@ void keepPanelB();
 // the background so panel A's menu does not wait for it. `thumbHeight` is the
 // home theme's cover thumbnail height, tried after the 400 px one.
 void showBookContext(const RecentBook* book, int thumbHeight, bool coversReady);
+// True once when a book's missing cover should now be made: the main loop then
+// asks for the repaint in which showBookContext() makes and draws it.
+bool previewDue();
 
 // FW-03: panel B explains the focused setting while a settings list is on
 // panel A: its name, current value and help line (`help` may be null).
