@@ -20,15 +20,21 @@ HEADER_INCLUDE = "#include <cstddef>\n\n"
 
 # custom_web_overlay (platformio.ini): a directory mirroring src/network/html for
 # one product. A .css file there is appended to upstream's, any other file
-# replaces it. custom_web_brand replaces the product name in page text.
+# replaces it. custom_web_brand replaces the product name in page text, and
+# custom_web_text holds other wording, one "from => to" per line.
 HTML_ROOT = os.path.join(SRC_DIR, "network", "html")
 UPSTREAM_BRAND = "CrossPoint Reader"
 WEB_OVERLAY = ""
 WEB_BRAND = ""
+WEB_TEXT = {}
 if "Import" in globals():
     Import("env")  # noqa: F821  -- provided by PlatformIO
     WEB_OVERLAY = env.GetProjectOption("custom_web_overlay", "")  # noqa: F821
     WEB_BRAND = env.GetProjectOption("custom_web_brand", "")  # noqa: F821
+    for line in env.GetProjectOption("custom_web_text", "").splitlines():  # noqa: F821
+        if line.strip():
+            source, target = line.split("=>", 1)
+            WEB_TEXT[source.strip()] = target.strip()
 
 
 def overlay_path(path: str):
@@ -217,6 +223,8 @@ for root, _, files in os.walk(SRC_DIR):
             if file.endswith(HTML_EXT):
                 if WEB_BRAND:  # before the includes: the credits in an overlay's footer keep upstream's name
                     content = content.replace(UPSTREAM_BRAND, WEB_BRAND)
+                for source, target in WEB_TEXT.items():
+                    content = content.replace(source, target)
                 processed = minify_html(minify_inline_assets(resolve_includes(content, root), file_path))
             elif file.endswith(".css"):
                 processed = cssmin(content)
