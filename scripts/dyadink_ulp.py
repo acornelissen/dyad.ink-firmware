@@ -145,3 +145,43 @@ env.BuildSources(str(build / "obj"), str(build), src_filter="+<ulp_main.bin.S>")
 # (ulp/clock_band.c) and the cover pet (ulp/pet.c) into the app too.
 env.Append(CPPPATH=[str(project / "ulp")])  # noqa: F821
 env.BuildSources(str(build / "band"), str(project / "ulp"), src_filter="+<clock_band.c> +<pet.c>")  # noqa: F821
+
+
+# A stale core or linker script can link the app's RTC slow data inside the
+# ULP's reserve, where the app then overwrites the running program; on
+# 2026-11-07 local builds did, while CI refused to link (docs/dyadink-ulp-build.md).
+# So check the linked image: RTC slow memory starts at 0x50000000, and the
+# ULP owns its first `reserve` bytes.
+RTC_SLOW_START, RTC_SLOW_END = 0x50000000, 0x50002000
+
+
+def rtc_slow_intruders(section_table, reserve_bytes):
+    """Sections from `objdump -h` that lie in RTC slow memory below the reserve's end."""
+    found = []
+    for fields in (line.split() for line in section_table.splitlines()):
+        if len(fields) < 4 or not fields[0].isdigit():
+            continue
+        name, size, vma = fields[1], int(fields[2], 16), int(fields[3], 16)
+        if size and RTC_SLOW_START <= vma < RTC_SLOW_END and vma < RTC_SLOW_START + reserve_bytes:
+            found.append("%s at 0x%08x" % (name, vma))
+    return found
+
+
+def check_rtc_slow(target, source, env):  # noqa: ARG001 (SCons action signature)
+    objdump = re.sub(r"g(cc|\+\+)$", "objdump", env.subst("$CC"))
+    table = subprocess.run([objdump, "-h", str(target[0])], env=env["ENV"], capture_output=True, text=True, check=True)
+    intruders = rtc_slow_intruders(table.stdout, reserve)
+    if intruders:
+        print(
+            "dyadink: %s inside the ULP's %d-byte RTC slow reserve (0x%08x..0x%08x): a stale core or linker"
+            " script; rebuild the core (docs/dyadink-ulp-build.md)"
+            % (", ".join(intruders), reserve, RTC_SLOW_START, RTC_SLOW_START + reserve)
+        )
+        return 1
+    print("dyadink: no app data inside the ULP's RTC slow reserve")
+    return 0
+
+
+env.AddPostAction(  # noqa: F821
+    "$BUILD_DIR/${PROGNAME}.elf", env.VerboseAction(check_rtc_slow, "Checking RTC slow memory against the ULP reserve")  # noqa: F821
+)

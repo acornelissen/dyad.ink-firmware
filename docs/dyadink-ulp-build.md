@@ -53,9 +53,10 @@ build that "succeeds" can also be hiding it, because a cache hit only retrieves
 `firmware.bin`. Worse, a stale `memory.ld` can link cleanly into a broken
 image: on 2026-11-07 local builds kept a 6144-byte reserve after it went up,
 and placed ESP-IDF's `.rtc.force_slow` at `0x50001800`, inside the ULP's
-7876-byte image, while CI (a clean core) refused to link. Check any local
-build: `.rtc.force_slow` in `xtensa-esp-elf-objdump -h firmware.elf` must
-start at `0x50000000` plus the reserve (`0x50001fe0` for 8160).
+7876-byte image, while CI (a clean core) refused to link. The build now
+checks every link: `scripts/dyadink_ulp.py` fails it when any app section in
+RTC slow memory starts below `0x50000000` plus the reserve, and otherwise
+prints "no app data inside the ULP's RTC slow reserve".
 
 To force a clean core:
 
