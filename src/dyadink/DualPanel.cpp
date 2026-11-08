@@ -169,6 +169,11 @@ static_assert(static_cast<int>(spread::Orientation::Portrait) == GfxRenderer::Po
                   static_cast<int>(spread::Orientation::LandscapeCounterClockwise) ==
                       GfxRenderer::LandscapeCounterClockwise,
               "spread::Orientation follows GfxRenderer::Orientation");
+static_assert(static_cast<int>(spread::Orientation::Portrait) == CrossPointSettings::PORTRAIT &&
+                  static_cast<int>(spread::Orientation::LandscapeClockwise) == CrossPointSettings::LANDSCAPE_CW &&
+                  static_cast<int>(spread::Orientation::PortraitInverted) == CrossPointSettings::INVERTED &&
+                  static_cast<int>(spread::Orientation::LandscapeCounterClockwise) == CrossPointSettings::LANDSCAPE_CCW,
+              "spread::Orientation follows the orientation setting");
 
 spread::Orientation orientationOf(const GfxRenderer& r) { return static_cast<spread::Orientation>(r.getOrientation()); }
 

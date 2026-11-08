@@ -379,8 +379,9 @@ bool EpubReaderActivity::notesBesidePage() const {
 }
 
 bool EpubReaderActivity::companionActive() const {
-  // dip-q1f.8: tall mode (landscape spreads) shows no companion.
-  return companionShown && renderer.getOrientation() == GfxRenderer::Portrait;
+  // dip-q1f.8: tall mode (landscape spreads) shows no companion. dip-2hi.9:
+  // upside down it shows on panel B, then on the left, beside the page.
+  return companionShown && spread::isPortrait(dual_panel::orientationOf(renderer));
 }
 
 int EpubReaderActivity::contentsChapterKey() const {

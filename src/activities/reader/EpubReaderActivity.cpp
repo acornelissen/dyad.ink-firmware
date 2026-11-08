@@ -1381,7 +1381,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
 #if FREEINK_DEVICE_DYADINK
     case EpubReaderMenuActivity::MenuAction::COMPANION: {
       // dip-q1f.5: panel B switches between the next page and the companion.
-      if (dual_panel::spreadActive(renderer) && renderer.getOrientation() == GfxRenderer::Portrait) {
+      if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
         companionShown = !companionShown;
       }
       requestUpdate();
