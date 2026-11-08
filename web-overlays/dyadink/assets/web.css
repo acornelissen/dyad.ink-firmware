@@ -255,15 +255,20 @@ body.web-ui {
   max-width: var(--measure);
 }
 
-.web-ui .settings-jump {
-  gap: 8px 24px;
-  margin-bottom: 48px;
-  font-size: 14px;
+.web-ui .settings-tabs {
+  gap: 0 28px;
+  margin-bottom: 40px;
+  border-bottom-color: var(--hairline);
+}
+
+.web-ui .settings-tabs button {
+  padding: 10px 0;
   font-weight: 400;
 }
 
-.web-ui .settings-jump a {
-  color: var(--accent-700);
+#wifi-container [style*="text-align:center"],
+#opds-container [style*="text-align:center"] {
+  text-align: left !important;
 }
 
 .web-ui .setting-row,
@@ -438,6 +443,62 @@ body.web-ui {
 
 #filterStatus:empty {
   display: none;
+}
+
+/* Plugins draw their own cards: flat sections, like Settings. */
+#plugin-container {
+  display: block;
+  max-width: var(--measure);
+  margin: 0;
+}
+
+#plugin-container .card {
+  margin: 0 0 56px;
+  padding: 0;
+  border: 0;
+}
+
+#plugin-container .setting-name {
+  font-weight: 400;
+}
+
+#plugin-container .btn-small {
+  border: 1px solid var(--label);
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+#plugin-container .btn-small:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: none;
+  color: var(--accent);
+}
+
+#plugin-container .btn-add {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--mat);
+}
+
+#plugin-container .btn-add:hover:not(:disabled) {
+  border-color: var(--accent-600);
+  background: var(--accent-600);
+  color: var(--mat);
+}
+
+#plugin-container hr {
+  border-top-color: var(--hairline);
+}
+
+#plugin-container .setting-row + hr {
+  margin: 0 0 18px;
+  border: 0;
+}
+
+.web-ui .empty-state {
+  padding: 0;
+  text-align: left;
 }
 
 /* X3 and X4 are other readers; the converter's default suits these panels. */
