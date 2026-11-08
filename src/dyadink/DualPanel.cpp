@@ -163,11 +163,20 @@ void finishPanelB() {
   if (panelBPresent) rendererB.cleanupGrayscaleWithFrameBuffer();  // waits, reseeds its baseline
 }
 
+static_assert(static_cast<int>(spread::Orientation::Portrait) == GfxRenderer::Portrait &&
+                  static_cast<int>(spread::Orientation::LandscapeClockwise) == GfxRenderer::LandscapeClockwise &&
+                  static_cast<int>(spread::Orientation::PortraitInverted) == GfxRenderer::PortraitInverted &&
+                  static_cast<int>(spread::Orientation::LandscapeCounterClockwise) ==
+                      GfxRenderer::LandscapeCounterClockwise,
+              "spread::Orientation follows GfxRenderer::Orientation");
+
+spread::Orientation orientationOf(const GfxRenderer& r) { return static_cast<spread::Orientation>(r.getOrientation()); }
+
 bool spreadActive(const GfxRenderer& r) {
-  const auto o = r.getOrientation();
-  const bool landscape = o == GfxRenderer::LandscapeClockwise || o == GfxRenderer::LandscapeCounterClockwise;
-  return spread::spreadsShown(panelBPresent, o == GfxRenderer::Portrait, landscape, SETTINGS.tallMode != 0);
+  return spread::spreadsShown(panelBPresent, orientationOf(r), SETTINGS.tallMode != 0);
 }
+
+bool spreadMirrored(const GfxRenderer& r) { return spreadActive(r) && spread::mirrored(orientationOf(r)); }
 
 void copyFromPanelA() {
   claimed = true;
@@ -783,6 +792,58 @@ void showReadingContext(const std::string& title, const std::string& author, con
   drawBookDetails(title, author, chapter, percent);
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showBookCard(const GfxRenderer::Orientation orientation, const std::string& coverBmpPath, const std::string& title,
+                  const std::string& author, const std::string& chapter) {
+  claimed = true;
+  if (!panelBPresent) return;
+  constexpr int COVER_H = OPEN_BOOK_COVER_H;
+  // Whether the cover's thumb is there yet: the card redraws once it is made.
+  const bool hasThumb =
+      !coverBmpPath.empty() && Storage.exists(UITheme::getCoverThumbPath(coverBmpPath, COVER_H).c_str());
+  const std::string key =
+      "\x02" + std::to_string(orientation) + (hasThumb ? "c\n" : "\n") + coverBmpPath + '\n' + title + '\n' + chapter;
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  shownHints = NO_HINTS;  // the reader's keys are on panel A's side
+  const auto previous = rendererB.getOrientation();
+  rendererB.setOrientation(orientation);
+  rendererB.clearScreen();
+  // The cover at the left, the words beside it, both centred top to bottom.
+  constexpr int SIDE = 56;
+  constexpr int GAP = 40;
+  constexpr int COVER_W = 150;
+  const int width = rendererB.getScreenWidth();
+  const int height = rendererB.getScreenHeight();
+  const Rect slot{SIDE, (height - COVER_H) / 2, COVER_W, COVER_H};
+  if (!drawCover(coverBmpPath, COVER_H, slot)) BaseTheme::drawCoverPlaceholder(rendererB, slot);
+  const int x = SIDE + COVER_W + GAP;
+  const int textWidth = width - x - SIDE;
+  const auto titleLines = rendererB.wrappedText(UI_12_FONT_ID, title.c_str(), textWidth, 3, EpdFontFamily::BOLD);
+  constexpr int TITLE_STEP = 40;
+  constexpr int AUTHOR_STEP = 36;
+  constexpr int CHAPTER_GAP = 40;
+  const int blockH = static_cast<int>(titleLines.size()) * TITLE_STEP + (author.empty() ? 0 : AUTHOR_STEP) +
+                     (chapter.empty() ? 0 : CHAPTER_GAP + rendererB.getLineHeight(UI_10_FONT_ID));
+  int y = std::max(SIDE, (height - blockH) / 2);
+  for (const auto& line : titleLines) {
+    rendererB.drawText(UI_12_FONT_ID, x, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += TITLE_STEP;
+  }
+  if (!author.empty()) {
+    rendererB.drawText(UI_10_FONT_ID, x, y, rendererB.truncatedText(UI_10_FONT_ID, author.c_str(), textWidth).c_str());
+    y += AUTHOR_STEP;
+  }
+  if (!chapter.empty()) {
+    y += CHAPTER_GAP;
+    rendererB.drawText(UI_10_FONT_ID, x, y, rendererB.truncatedText(UI_10_FONT_ID, chapter.c_str(), textWidth).c_str());
+  }
+  rendererB.setOrientation(previous);
+  // A card shown seldom: a clean image over the page it replaces.
+  rendererB.displayBufferAsync(HalDisplay::HALF_REFRESH);
   refreshPending = true;
 }
 

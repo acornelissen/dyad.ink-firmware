@@ -85,6 +85,7 @@ void XtcReaderActivity::renderBook() {
     saveProgress();
     return;
   }
+  if (!dual_panel::spreadActive(renderer)) showBookCard(page);
 #endif
   renderPage();
   saveProgress();

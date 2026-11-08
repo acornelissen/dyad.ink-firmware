@@ -32,6 +32,21 @@
 #include "dyadink/SpreadStatusBar.h"
 #endif
 
+std::string XtcReaderActivity::chapterOf(const uint32_t page) const {
+  if (!xtc->hasChapters()) return std::string();
+  const auto& chapters = xtc->getChapters();
+  const auto it = std::find_if(chapters.begin(), chapters.end(), [page](const xtc::ChapterInfo& chapter) {
+    return page >= chapter.startPage && page <= chapter.endPage;
+  });
+  if (it == chapters.end()) return std::string();
+  return it->name.empty() ? std::string(tr(STR_UNNAMED)) : it->name;
+}
+
+void XtcReaderActivity::showBookCard(const uint32_t page) const {
+  dual_panel::showBookCard(renderer.getOrientation(), xtc->getThumbBmpPath(), xtc->getTitle(), xtc->getAuthor(),
+                           chapterOf(page));
+}
+
 void XtcReaderActivity::renderSpreadStatusBar(GfxRenderer& renderer, const uint32_t page, const bool panelB,
                                               const uint32_t spreadEnd) const {
   const auto sb = SETTINGS.statusBarSpec();
@@ -47,24 +62,17 @@ void XtcReaderActivity::renderSpreadStatusBar(GfxRenderer& renderer, const uint3
   clearStatusBarArea(renderer, StatusBarOverlayPosition::Bottom);
   const int pageCount = static_cast<int>(xtc->getPageCount());
   const auto info = getStatusBarInfo(page);
+  // The left (or top) page carries the title, the right the chapter.
+  // dip-2hi.9: mirrored, panel B's page is the left one.
+  const bool rightPage = panelB != dual_panel::spreadMirrored(renderer);
   std::string head;
-  if (sb.showsTitle()) {
-    if (!panelB) {
-      head = xtc->getTitle();
-    } else if (xtc->hasChapters()) {
-      const auto& chapters = xtc->getChapters();
-      const auto it = std::find_if(chapters.begin(), chapters.end(), [page](const xtc::ChapterInfo& chapter) {
-        return page >= chapter.startPage && page <= chapter.endPage;
-      });
-      if (it != chapters.end()) head = it->name.empty() ? tr(STR_UNNAMED) : it->name;
-    }
-  }
+  if (sb.showsTitle()) head = rightPage ? chapterOf(page) : xtc->getTitle();
   const int bookPercent = pageCount > 0 ? static_cast<int>((page + 1) * 100 / pageCount) : 0;
   const int barPercent =
       pageCount > 0 ? static_cast<int>(std::min<uint32_t>(spreadEnd, pageCount) * 100 / pageCount) : 0;
-  spread_status::draw(renderer, {panelB ? spread_status::Side::Right : spread_status::Side::Left, info.currentPage,
+  spread_status::draw(renderer, {rightPage ? spread_status::Side::Right : spread_status::Side::Left, info.currentPage,
                                  info.pageCount, false, bookPercent, barPercent, std::move(head), 0, false,
-                                 std::string(), renderer.getOrientation() != GfxRenderer::Portrait});
+                                 std::string(), !spread::isPortrait(dual_panel::orientationOf(renderer))});
 }
 
 void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
@@ -75,7 +83,8 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
   const uint32_t count = xtc->getPageCount();
   const uint32_t start = comic_spread::startOf(readingPage);
   const bool rightToLeft = SETTINGS.comicPageOrder == CrossPointSettings::COMIC_PAGES_RIGHT_TO_LEFT;
-  const auto shown = comic_spread::panels(start, count, rightToLeft);
+  // dip-2hi.9: mirrored, the panels swap sides, as right to left swaps pages.
+  const auto shown = comic_spread::panels(start, count, rightToLeft != dual_panel::spreadMirrored(renderer));
   // The bar runs to the spread's last page, so its halves meet at the hinge.
   const uint32_t spreadEnd = static_cast<uint32_t>(std::max(shown.a, shown.b) + 1);
 

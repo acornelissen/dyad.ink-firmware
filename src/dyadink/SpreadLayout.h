@@ -71,12 +71,30 @@ constexpr uint16_t buildTarget(const uint16_t page, const bool staggered) {
   return staggered ? static_cast<uint16_t>(page + 1) : buildTarget(leftPageOf(page));
 }
 
-// dip-q1f.8: spreads show with panel B there, in portrait, or in a landscape
-// orientation with tall mode on: a landscape page on each panel, panel A's on
-// top. Inverted portrait shows panel A only.
-constexpr bool spreadsShown(const bool panelB, const bool portrait, const bool landscape, const bool tallMode) {
-  return panelB && (portrait || (landscape && tallMode));
+// The reader's orientation, in GfxRenderer::Orientation's order (DualPanel.cpp
+// checks it), so this header stays free of the renderer.
+enum class Orientation : uint8_t { Portrait, LandscapeClockwise, PortraitInverted, LandscapeCounterClockwise };
+
+constexpr bool isPortrait(const Orientation o) {
+  return o == Orientation::Portrait || o == Orientation::PortraitInverted;
 }
+
+// dip-q1f.8: spreads show with panel B there, in portrait, or in a landscape
+// orientation with tall mode on: a landscape page on each panel. dip-2hi.9:
+// inverted portrait shows them too.
+constexpr bool spreadsShown(const bool panelB, const Orientation o, const bool tallMode) {
+  return panelB && (isPortrait(o) || tallMode);
+}
+
+// dip-2hi.9: whether panel B comes first in reading order. Held upside down,
+// panel B is on the left; in counter-clockwise landscape, the panels' native
+// rotation, panel A's top edge is at the hinge, so panel B is on top.
+constexpr bool mirrored(const Orientation o) {
+  return o == Orientation::PortraitInverted || o == Orientation::LandscapeCounterClockwise;
+}
+
+// A spread's pages on the other panels: panel B shows what panel A would.
+constexpr Shown mirror(const Shown s) { return Shown{s.b, s.a}; }
 
 // One page per turn (staggered turns, or the companion on panel B): portrait
 // spreads only; tall mode turns whole spreads.

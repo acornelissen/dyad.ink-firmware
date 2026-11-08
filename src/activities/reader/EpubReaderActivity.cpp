@@ -2154,7 +2154,12 @@ void EpubReaderActivity::renderBook() {
 
   updateBookmarkFlag();
 
-  {
+#if FREEINK_DEVICE_DYADINK
+  const bool pageOnA = !renderSpreadPanelAWithoutPage(orientedMarginTop, orientedMarginLeft);
+#else
+  constexpr bool pageOnA = true;
+#endif
+  if (pageOnA) {
     auto p = section->loadPage(section->currentPage);
     if (!p) {
       LOG_ERR("ERS", "Failed to load page from SD - clearing section cache");
@@ -2206,6 +2211,9 @@ void EpubReaderActivity::renderBook() {
     // Panel A shows another page only when the reading page is panel B's.
     section->currentPage = spreadReadingPage;
     currentPageVisibleOffset = spreadRightVisibleOffset;
+    // dip-2hi.9: and the notes, so a page's own note action reads the reading
+    // page's, and notes beside a spread list them first.
+    std::swap(currentPageFootnotes, spreadRightFootnotes);
     spreadReadingPage = -1;
   }
 #endif
@@ -2457,7 +2465,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     // dip-q1f.2: whole spreads with idle-panel cleanup give a due cleanup to
     // panel B, idle while panel A is read; staggered turns already clean only
     // the panel just finished.
-    if (!spreadOnePage() && SETTINGS.spreadCleanup == CrossPointSettings::SPREAD_CLEANUP_IDLE) {
+    // dip-2hi.9: mirrored, panel A is read second; a due cleanup does both.
+    if (!spreadOnePage() && SETTINGS.spreadCleanup == CrossPointSettings::SPREAD_CLEANUP_IDLE &&
+        !dual_panel::spreadMirrored(renderer)) {
       const bool aMustClean =
           spread::panelAMustClean(spreadARendered, dual_panel::refreshCount(dual_panel::PANEL_A),
                                   spreadARefreshesAtRender, spreadCleanAPending, manualRefreshPending);
@@ -2471,7 +2481,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     }
     if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {
       dual_panel::startPanels(modeA, modeB, panels);
-      renderSpreadGrayscale(*page, panels, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId,
+      renderSpreadGrayscale(page.get(), panels, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId,
                             orientedMarginTop, orientedMarginLeft);
     } else {
       dual_panel::displayPanels(modeA, modeB, panels);
@@ -2859,10 +2869,12 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
 #if FREEINK_DEVICE_DYADINK
   // dip-q1f.5: with the companion on panel B, panel A carries the whole bar.
   if (dual_panel::spreadActive(renderer) && !companionActive()) {
-    // dip-7cg.30: running heads, as in a printed book. Panel A carries the book
-    // title, or a note in its place; panel B the chapter.
+    // dip-7cg.30: running heads, as in a printed book. The left (or top) page
+    // carries the book title, or a note in its place; the right the chapter.
+    // dip-2hi.9: mirrored, panel B's page is the left one.
+    const bool rightPage = spreadRight != dual_panel::spreadMirrored(renderer);
     std::string head;
-    if (spreadRight) {
+    if (rightPage) {
       if (sb.showsTitle()) head = chapterTitle();
     } else if (noteShown) {
       head = title;
@@ -2876,12 +2888,12 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
     const float barProgress = sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS
                                   ? (epub ? epub->calculateProgress(currentSpineIndex, spreadChapterProg) * 100 : 0)
                                   : spreadChapterProg * 100;
-    spread_status::draw(renderer,
-                        {spreadRight ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
-                         static_cast<int>(pageCount), section ? section->isBuilding() : false,
-                         static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress), std::move(head),
-                         textYOffset, currentPageBookmarked, spreadRight ? spreadTimeLeft : std::string(),
-                         renderer.getOrientation() != GfxRenderer::Portrait, headsAtTop(), SETTINGS.screenMargin});
+    spread_status::draw(
+        renderer, {rightPage ? spread_status::Side::Right : spread_status::Side::Left, currentPage,
+                   static_cast<int>(pageCount), section ? section->isBuilding() : false,
+                   static_cast<int>(std::lround(bookProgress)), static_cast<int>(barProgress), std::move(head),
+                   textYOffset, currentPageBookmarked, rightPage ? spreadTimeLeft : std::string(),
+                   !spread::isPortrait(dual_panel::orientationOf(renderer)), headsAtTop(), SETTINGS.screenMargin});
     return;
   }
 #endif

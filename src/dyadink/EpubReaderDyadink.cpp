@@ -8,6 +8,7 @@
 
 #include <BlePageTurner.h>
 #include <Epub/Page.h>
+#include <Epub/blocks/ImageBlock.h>
 #include <Epub/blocks/TextBlock.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
@@ -244,9 +245,7 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
                            dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB;
     if (unchanged) return;
     drawCompanion();
-  } else if (SETTINGS.chapterEndCard &&
-             chapter_card::shows(right == spread::NONE, left, section->pageCount,
-                                 !section->isBuilding() && !section->isPartial(), contentsChapterEndsHere())) {
+  } else if (!dual_panel::spreadMirrored(renderer) && chapterCardShows(right == spread::NONE, left)) {
     drawChapterCard();
   } else if (right >= 0) {
     if (auto page = section->loadPage(right)) {
@@ -275,6 +274,67 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
     }
   }
   dual_panel::copyFromPanelA();
+}
+
+bool EpubReaderActivity::chapterCardShows(const bool secondPanelFree, const int firstPage) const {
+  return SETTINGS.chapterEndCard &&
+         chapter_card::shows(secondPanelFree, firstPage, section->pageCount,
+                             !section->isBuilding() && !section->isPartial(), contentsChapterEndsHere());
+}
+
+bool EpubReaderActivity::renderSpreadPanelAWithoutPage(const int orientedMarginTop, const int orientedMarginLeft) {
+  // dip-2hi.9: a mirrored spread whose first page, on panel B, ends the
+  // chapter. Panel A, second in reading order, shows the chapter card or
+  // nothing. Panel B's page is the reading position. The refresh follows
+  // renderContents()'s spread branch.
+  if (spreadPages.a != spread::NONE || !dual_panel::spreadMirrored(renderer)) return false;
+  struct PxcSlotGuard {
+    ~PxcSlotGuard() { ImageBlock::releaseRenderCache(); }
+  } pxcSlotGuard;
+  renderer.clearScreen();
+  if (chapterCardShows(true, section->currentPage)) drawChapterCard();
+  currentPageVisibleOffset = spreadRightVisibleOffset;
+  currentPageFootnotes = std::move(spreadRightFootnotes);  // the reading page's notes
+  spreadRightFootnotes.clear();
+  currentPageLinks.clear();
+  discardOverlayPage();
+  const bool forced = forcedRefreshPending;
+  forcedRefreshPending = false;
+  const uint8_t panels = spreadPanelsToRefresh(forced, true);
+  if (panels == 0) return true;
+  const bool staggered = spreadOnePage();
+  const auto c =
+      spread::cadence(panels, staggered, pagesUntilFullRefresh, pagesUntilFullRefreshB, SETTINGS.getRefreshFrequency());
+  pagesUntilFullRefresh = c.a;
+  pagesUntilFullRefreshB = c.b;
+  const auto mode = c.cleanup || forced ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+  // Panel B's page keeps its grey, as in any spread.
+  const bool textGrey = SETTINGS.textAntiAliasing;
+  const bool imagesGrey = SETTINGS.imageRendering != CrossPointSettings::IMAGES_DISPLAY_BW && spreadImagesInGrey() &&
+                          spreadRightHasImages && (panels & dual_panel::PANEL_B);
+  // As on any page, a grey image leaves ghosting the next turn cleans up.
+  if (imagesGrey) {
+    if (staggered) {
+      pagesUntilFullRefreshB = 1;
+    } else {
+      pagesUntilFullRefresh = 1;
+    }
+  }
+  const auto grayscale = renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay);
+  if ((textGrey || imagesGrey) && (panels & dual_panel::PANEL_B) && grayscale.stripUploads && grayscale.asyncBase) {
+    dual_panel::startPanels(mode, mode, panels);
+    if (panels & dual_panel::PANEL_A) renderer.cleanupGrayscaleWithFrameBuffer();  // no grey: waits, reseeds
+    renderSpreadGrayscale(nullptr, dual_panel::PANEL_B, textGrey, imagesGrey, SETTINGS.getReaderFontId(),
+                          orientedMarginTop, orientedMarginLeft);
+  } else {
+    dual_panel::displayPanels(mode, mode, panels);
+  }
+  spreadARendered = true;
+  spreadARefreshesAtRender = dual_panel::refreshCount(dual_panel::PANEL_A);
+  if (staggered) recordSpreadShown(panels);
+  lastRenderCompleteMs = millis();
+  markPageRendered();
+  return true;
 }
 
 void EpubReaderActivity::recordSpreadShown(const uint8_t panels) {
@@ -308,8 +368,8 @@ uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool 
 }
 
 bool EpubReaderActivity::spreadOnePage() const {
-  return spread::onePageAtATime(renderer.getOrientation() == GfxRenderer::Portrait,
-                                SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionShown);
+  return spread::onePageAtATime(spread::isPortrait(dual_panel::orientationOf(renderer)),
+                                SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionActive());
 }
 
 bool EpubReaderActivity::notesBesidePage() const {
@@ -520,7 +580,7 @@ bool EpubReaderActivity::spreadImagesInGrey() const {
   return caps.stripUploads && caps.asyncBase;
 }
 
-void EpubReaderActivity::renderSpreadGrayscale(Page& left, const uint8_t panels, const bool textAntiAliasing,
+void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t panels, const bool textAntiAliasing,
                                                const bool imagesInGrey, const int fontId, const int orientedMarginTop,
                                                const int orientedMarginLeft) {
   // `panels`: the ones startPanels() began; the others are left alone.
@@ -564,8 +624,8 @@ void EpubReaderActivity::renderSpreadGrayscale(Page& left, const uint8_t panels,
   // Panel A's planes while both B/W bases refresh.
   const auto t0 = millis();
   if (panelA) {
-    if (needsGrey(left)) {
-      renderPlanes(left);
+    if (left && needsGrey(*left)) {
+      renderPlanes(*left);
       renderer.waitRefreshComplete();
       renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
       renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
@@ -729,6 +789,8 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
     }
     spreadPages = companionActive() ? spread::Shown{page, spread::COMPANION}
                                     : spread::shownPages(page, section->pageCount, staggered);
+    // dip-2hi.9: panel B first in reading order takes the first page.
+    if (!companionActive() && dual_panel::spreadMirrored(renderer)) spreadPages = spread::mirror(spreadPages);
     // dip-q1f.10: the pages from the reading position to the chapter's end.
     spreadTimeLeft.clear();
     if (SETTINGS.statusBarTimeLeft) {
@@ -745,13 +807,20 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
       }
     }
     renderSpreadRightPage(orientedMarginTop, orientedMarginLeft);
-    // Panel A's page goes through the single-page path below. Staggered, that
-    // can be the page after the reading position, which comes back before the
-    // progress save.
-    if (spreadPages.a != page) {
+    // Panel A's page goes through the single-page path below. Staggered or
+    // mirrored, that can be another page than the reading position, which
+    // comes back before the progress save. A mirrored spread with no page
+    // for panel A keeps the reading position; renderSpreadPanelAWithoutPage()
+    // draws panel A instead.
+    if (spreadPages.a != page && spreadPages.a != spread::NONE) {
       spreadReadingPage = page;
       section->currentPage = spreadPages.a;
     }
+  } else if (!dual_panel::spreadActive(renderer)) {
+    // dip-2hi.9: no spreads in this orientation; panel B shows the book.
+    const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+    dual_panel::showBookCard(renderer.getOrientation(), epub->getThumbBmpPath(), epub->getTitle(), epub->getAuthor(),
+                             tocIndex >= 0 ? epub->getTocItem(tocIndex).title : std::string());
   }
 }
 

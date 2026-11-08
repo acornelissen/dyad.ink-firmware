@@ -64,9 +64,16 @@ uint32_t imageHash(uint8_t panel);
 void finishPanelB();
 
 // Whether the reader shows spreads (FW-02): panel B is there and the reader is
-// in portrait, the panels' native page shape, or in landscape with tall mode
-// on (dip-q1f.8): a landscape page on each panel, panel A's on top.
+// in portrait, either way up, or in landscape with tall mode on (dip-q1f.8): a
+// landscape page on each panel.
 bool spreadActive(const GfxRenderer& renderer);
+
+// dip-2hi.9: whether a spread shows with panel B first in reading order
+// (spread::mirrored): its first page on panel B, the next on panel A.
+bool spreadMirrored(const GfxRenderer& renderer);
+
+// The renderer's orientation in spread terms.
+spread::Orientation orientationOf(const GfxRenderer& renderer);
 
 // Copies panel A's framebuffer to panel B's: the reader draws panel B's page
 // with panel A's renderer, which holds the fonts, then copies it across.
@@ -121,6 +128,13 @@ int creditPages();
 // FW-03: panel B shows the book while the reader menu is on panel A: title,
 // author, chapter (may be empty) and progress (negative for unknown).
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter, int percent);
+
+// dip-2hi.9: panel B beside a reader that shows no spreads (landscape without
+// tall mode): the book's cover, title, author and chapter (may be empty), drawn
+// in the reader's `orientation`. Redrawn only when one of them changes, and
+// refreshed in the background.
+void showBookCard(GfxRenderer::Orientation orientation, const std::string& coverBmpPath, const std::string& title,
+                  const std::string& author, const std::string& chapter);
 
 // dip-q1f.3: panel B shows a note while panel A keeps the page that cites it:
 // `heading` (the note's number), `position` (which note of how many, may be

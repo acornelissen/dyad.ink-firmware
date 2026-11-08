@@ -301,20 +301,45 @@ TEST(SpreadLayout, CompanionStaysOnPanelBAcrossTurns) {
   EXPECT_EQ(refresh(before, (spread::Shown{0, spread::COMPANION}), chapter), spread::BOTH);
 }
 
-// dip-q1f.8: tall mode, two landscape pages stacked, panel A on top.
+// dip-q1f.8: tall mode, two landscape pages stacked.
 TEST(SpreadLayout, SpreadsInPortraitAndInLandscapeWithTallMode) {
-  // spreadsShown(panelB, portrait, landscape, tallMode)
-  EXPECT_TRUE(spread::spreadsShown(true, true, false, false));
-  EXPECT_TRUE(spread::spreadsShown(true, true, false, true));
-  EXPECT_FALSE(spread::spreadsShown(true, false, true, false));  // landscape: panel A only, as before
-  EXPECT_TRUE(spread::spreadsShown(true, false, true, true));    // tall mode
-  EXPECT_FALSE(spread::spreadsShown(false, true, false, true));  // no panel B
-  EXPECT_FALSE(spread::spreadsShown(false, false, true, true));
+  using O = spread::Orientation;
+  EXPECT_TRUE(spread::spreadsShown(true, O::Portrait, false));
+  EXPECT_TRUE(spread::spreadsShown(true, O::Portrait, true));
+  EXPECT_FALSE(spread::spreadsShown(true, O::LandscapeClockwise, false));  // landscape: panel A only, as before
+  EXPECT_FALSE(spread::spreadsShown(true, O::LandscapeCounterClockwise, false));
+  EXPECT_TRUE(spread::spreadsShown(true, O::LandscapeClockwise, true));  // tall mode
+  EXPECT_TRUE(spread::spreadsShown(true, O::LandscapeCounterClockwise, true));
+  EXPECT_FALSE(spread::spreadsShown(false, O::Portrait, true));  // no panel B
+  EXPECT_FALSE(spread::spreadsShown(false, O::LandscapeClockwise, true));
 }
 
-TEST(SpreadLayout, InvertedPortraitShowsPanelAOnlyEvenInTallMode) {
-  EXPECT_FALSE(spread::spreadsShown(true, false, false, false));
-  EXPECT_FALSE(spread::spreadsShown(true, false, false, true));
+// dip-2hi.9 (Albert, 2026-11-08): inverted portrait shows spreads too. This
+// replaces the dip-q1f.8 rule that it showed panel A only.
+TEST(SpreadLayout, InvertedPortraitShowsSpreads) {
+  using O = spread::Orientation;
+  EXPECT_TRUE(spread::spreadsShown(true, O::PortraitInverted, false));
+  EXPECT_TRUE(spread::spreadsShown(true, O::PortraitInverted, true));
+  EXPECT_FALSE(spread::spreadsShown(false, O::PortraitInverted, false));
+}
+
+// Upside down panel B is on the left, and in counter-clockwise landscape on
+// top, so it takes the spread's first page.
+TEST(SpreadLayout, PanelBComesFirstUpsideDownAndInCounterClockwiseLandscape) {
+  using O = spread::Orientation;
+  EXPECT_FALSE(spread::mirrored(O::Portrait));
+  EXPECT_FALSE(spread::mirrored(O::LandscapeClockwise));
+  EXPECT_TRUE(spread::mirrored(O::PortraitInverted));
+  EXPECT_TRUE(spread::mirrored(O::LandscapeCounterClockwise));
+}
+
+TEST(SpreadLayout, MirroredSpreadPutsTheFirstPageOnPanelB) {
+  EXPECT_EQ(spread::mirror(spread::shownPages(4, 10, false)), (spread::Shown{5, 4}));
+  // A chapter ending on the first page leaves panel A, now second, blank.
+  EXPECT_EQ(spread::mirror(spread::shownPages(8, 9, false)), (spread::Shown{spread::NONE, 8}));
+  // Staggered: even pages on panel B, odd pages on panel A.
+  EXPECT_EQ(spread::mirror(spread::shownPages(4, 10, true)), (spread::Shown{5, 4}));
+  EXPECT_EQ(spread::mirror(spread::shownPages(5, 10, true)), (spread::Shown{5, 6}));
 }
 
 TEST(SpreadLayout, TallModeTurnsWholeSpreads) {
