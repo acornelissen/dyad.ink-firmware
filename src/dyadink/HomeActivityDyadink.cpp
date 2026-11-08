@@ -203,6 +203,39 @@ void HomeActivity::loopOpenBook() {
   if (mappedInput.takePress(Button::Confirm)) openBookRowChosen(openBookRow);
 }
 
+namespace {
+// The labels for the home's rows, in `rows` order.
+void openBookRowLabels(const open_book_rows::Rows& list, const int pet, const char** rows) {
+  using open_book_rows::Row;
+  for (int i = 0; i < list.count; ++i) {
+    switch (list.items[i]) {
+      case Row::Library:
+        rows[i] = tr(STR_LIBRARY);
+        break;
+      case Row::BrowseFiles:
+        rows[i] = tr(STR_BROWSE_FILES);
+        break;
+      case Row::Plugins:
+        rows[i] = tr(STR_PLUGINS);
+        break;
+      case Row::Opds:
+        rows[i] = tr(STR_OPDS_BROWSER);
+        break;
+      case Row::FileTransfer:
+        rows[i] = tr(STR_FILE_TRANSFER);
+        break;
+      case Row::Pet:
+        rows[i] = home_pet::name(pet);
+        break;
+      case Row::Settings:
+        rows[i] = tr(STR_SETTINGS_TITLE);
+        break;
+    }
+  }
+}
+
+}  // namespace
+
 void HomeActivity::renderOpenBook() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int width = renderer.getScreenWidth();
@@ -231,9 +264,15 @@ void HomeActivity::renderOpenBook() {
     y += 30;
   }
 
+  const auto list = openBookRows();
+  static const char* rows[open_book_rows::MAX_ROWS] = {};
+  openBookRowLabels(list, petCharacter, rows);
+
   const int books = static_cast<int>(recentBooks.size());
   if (openBook >= books) openBook = std::max(0, books - 1);
   if (books == 0) {
+    const std::string homeTitle = std::string(tr(STR_HOME_SHORTCUT)) + ".";
+    dual_panel::showHomeRows(homeTitle.c_str(), rows, list.count, openBookRow);
     y += 40;
     for (const auto& line : renderer.wrappedText(UI_12_FONT_ID, tr(STR_HOME_NO_BOOKS), textW, 4)) {
       renderer.drawText(UI_12_FONT_ID, left, y, line.c_str());
@@ -279,34 +318,6 @@ void HomeActivity::renderOpenBook() {
       }
     }
 
-    using open_book_rows::Row;
-    const auto list = openBookRows();
-    static const char* rows[open_book_rows::MAX_ROWS] = {};
-    for (int i = 0; i < list.count; ++i) {
-      switch (list.items[i]) {
-        case Row::Library:
-          rows[i] = tr(STR_LIBRARY);
-          break;
-        case Row::BrowseFiles:
-          rows[i] = tr(STR_BROWSE_FILES);
-          break;
-        case Row::Plugins:
-          rows[i] = tr(STR_PLUGINS);
-          break;
-        case Row::Opds:
-          rows[i] = tr(STR_OPDS_BROWSER);
-          break;
-        case Row::FileTransfer:
-          rows[i] = tr(STR_FILE_TRANSFER);
-          break;
-        case Row::Pet:
-          rows[i] = home_pet::name(petCharacter);
-          break;
-        case Row::Settings:
-          rows[i] = tr(STR_SETTINGS_TITLE);
-          break;
-      }
-    }
     dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, list.count,
                              openBookRow, recentsLoaded, bookProgress(book.path));
   }

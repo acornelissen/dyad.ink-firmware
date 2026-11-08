@@ -109,6 +109,8 @@ void showLevelContext(const char* name, uint8_t percent, const char* help);
 constexpr int OPEN_BOOK_COVER_H = 225;  // the cover thumb height panel B draws
 void showOpenBook(const RecentBook& book, int index, int count, const std::string& chapter, const char* const* rows,
                   int rowCount, int focus, bool coversReady, int progress);
+// The home's rows alone, for a card with no recent books.
+void showHomeRows(const char* title, const char* const* rows, int rowCount, int focus);
 
 // dip-q1f.23: the cover pet's card, a trading card for `character` (PET_* in
 // ulp/pet.h): its portrait, kind and hours, its two moves and a line about it.

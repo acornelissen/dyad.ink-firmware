@@ -344,6 +344,22 @@ void drawSettingContext(const char* name, const std::string& value, const char* 
 }
 }  // namespace
 
+void drawHomeRows(const int left, const int right, const int top, const char* const* rows, const int rowCount,
+                  const int focus) {
+  // The home's rows, as a Dyadell list: the focus bar 8 px before the label.
+  constexpr int ROW_H = 44;
+  int rowY = top;
+  for (int i = 0; i < rowCount; ++i, rowY += ROW_H) {
+    const bool focused = i == focus;
+    const auto style = focused ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int textY = rowY + (ROW_H - rendererB.getLineHeight(UI_12_FONT_ID)) / 2;
+    if (focused) rendererB.fillRect(left + 8, rowY + 4, 4, ROW_H - 8, true);
+    rendererB.drawText(UI_12_FONT_ID, left + 20, textY, rows[i], true, style);
+    const char* arrow = "\u203A";  // as every list's rows that open a screen
+    rendererB.drawText(UI_12_FONT_ID, right - rendererB.getTextWidth(UI_12_FONT_ID, arrow), textY, arrow);
+  }
+}
+
 void showOpenBook(const RecentBook& book, const int index, const int count, const std::string& chapter,
                   const char* const* rows, const int rowCount, const int focus, const bool coversReady,
                   const int progress) {
@@ -401,18 +417,26 @@ void showOpenBook(const RecentBook& book, const int index, const int count, cons
     if (fill > 0) rendererB.fillRect(textX + 2, y + 2, fill, 8, true);
   }
 
-  // The home's rows, as a Dyadell list: the focus bar 8 px before the label.
-  constexpr int ROW_H = 44;
-  int rowY = 420;
-  for (int i = 0; i < rowCount; ++i, rowY += ROW_H) {
-    const bool focused = i == focus;
-    const auto style = focused ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    const int textY = rowY + (ROW_H - rendererB.getLineHeight(UI_12_FONT_ID)) / 2;
-    if (focused) rendererB.fillRect(left + 8, rowY + 4, 4, ROW_H - 8, true);
-    rendererB.drawText(UI_12_FONT_ID, left + 20, textY, rows[i], true, style);
-    const char* arrow = "\u203A";  // as every list's rows that open a screen
-    rendererB.drawText(UI_12_FONT_ID, right - rendererB.getTextWidth(UI_12_FONT_ID, arrow), textY, arrow);
-  }
+  drawHomeRows(left, right, 420, rows, rowCount, focus);
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showHomeRows(const char* title, const char* const* rows, const int rowCount, const int focus) {
+  visitState.claimed = true;
+  if (!panelBPresent) return;
+  std::string key = std::string("home-rows\x1f") + title + '\x1f' + std::to_string(focus);
+  for (int i = 0; i < rowCount; ++i) key += std::string("\x1e") + rows[i];
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  const int left = 28;
+  const int right = rendererB.getScreenWidth() - 48;
+  rendererB.drawText(DYADELL_TITLE_FONT_ID, left, 70, title);
+  rendererB.fillRect(left, 124, right - left, 1, true);
+  drawHomeRows(left, right, 140, rows, rowCount, focus);
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
