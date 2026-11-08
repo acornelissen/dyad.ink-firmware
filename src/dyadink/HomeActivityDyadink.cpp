@@ -51,8 +51,6 @@
 #include "fontIds.h"
 
 namespace {
-constexpr int OPEN_BOOK_ROWS = 4;  // Library, Browse files, File transfer, Settings
-constexpr int PET_ROW = 3;         // dip-q1f.23: the cover pet's card, before Settings, while one is chosen
 
 std::string spelled(const int n) {
   static constexpr StrId WORDS[] = {StrId::STR_NUMBER_ONE,   StrId::STR_NUMBER_TWO,   StrId::STR_NUMBER_THREE,
@@ -129,11 +127,33 @@ void HomeActivity::choosePetSpot() {
   openBookRow = std::min(openBookRow, openBookRowCount() - 1);
 }
 
-int HomeActivity::openBookRowCount() const { return OPEN_BOOK_ROWS + (petCharacter ? 1 : 0); }
+open_book_rows::Rows HomeActivity::openBookRows() const {
+  return open_book_rows::forHome(hasPlugins, hasOpdsServers, petCharacter != 0);
+}
+
+int HomeActivity::openBookRowCount() const { return openBookRows().count; }
 
 void HomeActivity::openBookRowChosen(int row) {
-  if (petCharacter) {
-    if (row == PET_ROW) {
+  using open_book_rows::Row;
+  const auto rows = openBookRows();
+  if (row < 0 || row >= rows.count) return;
+  switch (rows.items[row]) {
+    case Row::Library:
+      onLibraryOpen();
+      break;
+    case Row::BrowseFiles:
+      onFileBrowserOpen();
+      break;
+    case Row::Plugins:
+      onPluginsOpen();
+      break;
+    case Row::Opds:
+      onOpdsBrowserOpen();
+      break;
+    case Row::FileTransfer:
+      onFileTransferOpen();
+      break;
+    case Row::Pet:
       if (auto activity = makeUniqueNoThrow<PetPickerActivity>(renderer, mappedInput)) {
         // Back home, a pet changed or put away there shows (or goes).
         startActivityForResult(std::move(activity), [this](const ActivityResult&) {
@@ -141,21 +161,8 @@ void HomeActivity::openBookRowChosen(int row) {
           requestUpdate();
         });
       }
-      return;
-    }
-    if (row > PET_ROW) --row;
-  }
-  switch (row) {
-    case 0:
-      onLibraryOpen();
       break;
-    case 1:
-      onFileBrowserOpen();
-      break;
-    case 2:
-      onFileTransferOpen();
-      break;
-    default:
+    case Row::Settings:
       onSettingsOpen();
       break;
   }
@@ -272,15 +279,36 @@ void HomeActivity::renderOpenBook() {
       }
     }
 
-    static const char* rows[OPEN_BOOK_ROWS + 1] = {};
-    int n = 0;
-    rows[n++] = tr(STR_LIBRARY);
-    rows[n++] = tr(STR_BROWSE_FILES);
-    rows[n++] = tr(STR_FILE_TRANSFER);
-    if (petCharacter) rows[n++] = home_pet::name(petCharacter);
-    rows[n++] = tr(STR_SETTINGS_TITLE);
-    dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, n, openBookRow,
-                             recentsLoaded, bookProgress(book.path));
+    using open_book_rows::Row;
+    const auto list = openBookRows();
+    static const char* rows[open_book_rows::MAX_ROWS] = {};
+    for (int i = 0; i < list.count; ++i) {
+      switch (list.items[i]) {
+        case Row::Library:
+          rows[i] = tr(STR_LIBRARY);
+          break;
+        case Row::BrowseFiles:
+          rows[i] = tr(STR_BROWSE_FILES);
+          break;
+        case Row::Plugins:
+          rows[i] = tr(STR_PLUGINS);
+          break;
+        case Row::Opds:
+          rows[i] = tr(STR_OPDS_BROWSER);
+          break;
+        case Row::FileTransfer:
+          rows[i] = tr(STR_FILE_TRANSFER);
+          break;
+        case Row::Pet:
+          rows[i] = home_pet::name(petCharacter);
+          break;
+        case Row::Settings:
+          rows[i] = tr(STR_SETTINGS_TITLE);
+          break;
+      }
+    }
+    dual_panel::showOpenBook(book, openBook, books, hasPlace ? place.chapter : std::string(), rows, list.count,
+                             openBookRow, recentsLoaded, bookProgress(book.path));
   }
 
   // dip-q1f.23: and the space above the button hints, under whatever is last.

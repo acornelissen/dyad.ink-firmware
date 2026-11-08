@@ -8,6 +8,10 @@
 #include "components/CoverGridHomeUi.h"
 #include "util/ButtonNavigator.h"
 
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/OpenBookRows.h"
+#endif
+
 struct Rect;
 
 class HomeActivity final : public Activity {
@@ -101,6 +105,7 @@ class HomeActivity final : public Activity {
   int petFrame = 0;
   uint32_t petSeed = 0;
   void choosePetSpot();
+  open_book_rows::Rows openBookRows() const;
   int openBookRowCount() const;
   void openBookRowChosen(int row);
 #endif
