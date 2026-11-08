@@ -268,6 +268,11 @@ class BaseTheme {
   // screens that own their stack bottom pass backButton = false.
   virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
                           bool backButton = true) const;
+  // A theme whose catalog screens carry its drawHeader band draws it here and
+  // returns true. By default they build the FUI header below instead.
+  virtual bool drawCatalogHeader(const GfxRenderer& /*renderer*/, Rect /*rect*/, const char* /*title*/) const {
+    return false;
+  }
   // Fill the battery/clock status chrome (settings + theme metrics) into
   // header props, so FUI-native screens drawing their own interactive header
   // carry the same band as drawHeader. Status text is styled with the
