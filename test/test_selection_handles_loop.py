@@ -28,7 +28,7 @@ def header_line(fragment):
 handle_keys = "  struct HandleKeys {" + header.split("  struct HandleKeys {", 1)[1].split("  };", 1)[0] + "  };\n"
 closest = method("int ClipSelectionActivity::closestInRow", "int ClipSelectionActivity::wordAt")
 loop_handles = method("void ClipSelectionActivity::loopHandles", "Rect ClipSelectionActivity::handleRect")
-show_frame = method("void ClipSelectionActivity::showFrame", "void ClipSelectionActivity::prewarmWord")
+show_frame = method("void ClipSelectionActivity::showFrame", "void ClipSelectionActivity::ditherGapBetween")
 incremental = method("bool ClipSelectionActivity::renderIncremental", "void ClipSelectionActivity::drawSelection")
 
 harness = r"""
@@ -53,12 +53,27 @@ struct HalMemory {
   static Heap getDefaultHeap() { return {heapFree, heapFree}; }
 };
 struct HalDisplay { enum RefreshMode { FAST_REFRESH, HALF_REFRESH, FULL_REFRESH }; };
+struct Rect { int x = 0, y = 0, width = 0, height = 0; };
+struct PrewarmScope { void endScanAndPrewarm() {} };
+struct FontCacheManager { PrewarmScope createPrewarmScope() { return {}; } } fontCache;
 struct Renderer {
   int displays = 0;
   HalDisplay::RefreshMode mode = HalDisplay::FULL_REFRESH;
-  std::vector<int> boxes;
+  std::vector<std::array<int, 4>> clips;  // every setClipRect, in order
   void displayBuffer(HalDisplay::RefreshMode m) { ++displays; mode = m; }
-  void drawRect(int x, int, int, int, bool) { boxes.push_back(x); }
+  std::array<int, 4> getClipRect() const { return {0, 0, 1000, 1000}; }
+  void setClipRect(int x, int y, int w, int h) { clips.push_back({x, y, w, h}); }
+  void fillRect(int, int, int, int, bool) {}
+  FontCacheManager* getFontCacheManager() { return &fontCache; }
+};
+struct UITheme {
+  static UITheme& getInstance() { static UITheme theme; return theme; }
+  Rect getScreenSafeArea(const Renderer&, bool, bool) const { return {0, 0, 1000, 1000}; }
+};
+struct Page {
+  int renders = 0;
+  bool hasImages() const { return false; }
+  void render(Renderer&, int, int, int) const { ++const_cast<Page*>(this)->renders; }
 };
 struct Gui {
   std::string hints[4];
@@ -98,6 +113,7 @@ struct Popup {
   }
 };
 struct WordBox { int16_t x = 0, y = 0, width = 0, height = 0; uint16_t row = 0; uint8_t pageOffset = 0; };
+Page pages[2];
 std::vector<std::string> previews;
 void preview(const std::string& text, bool fits) { previews.push_back(text + (fits ? "" : "!")); }
 
@@ -117,7 +133,8 @@ struct ClipSelectionActivity {
   int updates = 0;
   bool cancelled = false;
   int confirmedFirst = -1, confirmedLast = -1;
-  std::vector<int> cleaned, highlighted;
+  int fontId = 0, marginLeft = 0, marginTop = 0;
+  int selectionDraws = 0;
   int lastRenderedSelected = -1, lastRenderedRangeStart = -1, lastRenderedPageOffset = -1;
   int lastRenderedTextOffset = 0, lastRenderedTextXOffset = 0;
   HandleKeys handleKeys{};
@@ -142,10 +159,8 @@ struct ClipSelectionActivity {
   }
   int textOffset() const { return 0; }
   int textXOffset() const { return 0; }
-  void drawWordClean(int index, int, int) { if (words[index].pageOffset == currentPageOffset) cleaned.push_back(index); }
-  void drawWordHighlight(int index, int, int, int, int) {
-    if (words[index].pageOffset == currentPageOffset) highlighted.push_back(index);
-  }
+  const Page& pageAt(size_t i) const { return pages[i]; }
+  void drawSelection() const { ++const_cast<ClipSelectionActivity*>(this)->selectionDraws; }
   int closestInRow(uint16_t row, int centerX) const;
   void loopHandles();
   int lineTarget(int index, int direction) const;
@@ -163,7 +178,9 @@ ClipSelectionActivity make() {
   for (int i = 0; i < 40; ++i) {
     WordBox w;
     w.x = static_cast<int16_t>((i % 5) * 20);
+    w.y = static_cast<int16_t>((i / 5) * 20);
     w.width = 15;
+    w.height = 15;
     w.row = static_cast<uint16_t>(i / 5);
     w.pageOffset = static_cast<uint8_t>(i / 20);
     a.words.push_back(w);
@@ -332,9 +349,9 @@ int main() {
     a.rangeStart = 3;
     a.selected = 1;  // the start moved to word 1
     assert(a.renderIncremental());
-    assert(a.cleaned == std::vector<int>{0});
-    assert(a.highlighted == std::vector<int>{3});  // the old cursor box is drawn over
-    assert(a.renderer.boxes == std::vector<int>{a.words[1].x});
+    // Words 0 (left the range), 1 (new cursor) and 3 (old cursor) and their gaps: row 0 only, then the clip is restored.
+    assert(a.renderer.clips.size() == 2 && a.renderer.clips[0] == (std::array<int, 4>{0, 0, 95, 15}));
+    assert(a.selectionDraws == 1 && a.renderer.displays == 1);
     assert(a.lastRenderedRangeStart == 3 && a.lastRenderedSelected == 1);
     assert(a.renderIncremental() && a.renderer.displays == 1);  // nothing changed: no refresh
   }
@@ -347,7 +364,9 @@ int main() {
     a.rangeStart = 15;
     a.selected = 23;
     assert(a.renderIncremental());
-    assert(a.cleaned.empty() && a.highlighted == (std::vector<int>{23, 22}));
+    // Words 22 (old cursor) and 23 (joined the range, new cursor) and their gaps, on row 4.
+    assert(a.renderer.clips.size() == 2 && a.renderer.clips[0] == (std::array<int, 4>{20, 80, 75, 15}));
+    assert(a.selectionDraws == 1 && a.renderer.displays == 1);
   }
   assert(queueFull == 0);
 }
