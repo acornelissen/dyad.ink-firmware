@@ -21,6 +21,7 @@
 #include "CrossPointSettings.h"
 #include "DyadLogo.h"
 #include "DyadellFonts.h"
+#include "PanelBVisit.h"
 #include "PetSprites.h"
 #include "SpreadStatusBar.h"
 #include "components/UITheme.h"
@@ -47,8 +48,8 @@ bool refreshPending = false;
 std::string shownKey = "\x01";
 // dip-7cg.52: whether anything drew on panel B since the last render, so a
 // screen that draws nothing there does not leave the last screen's behind.
-bool claimed = false;
-uint32_t renderVisit = 0, lastVisit = 0, refreshesAtStart = 0;
+panel_b_visit::State visitState;
+uint32_t renderVisit = 0;
 const char* const BLANK = "\x03";
 
 void settle() {
@@ -148,7 +149,7 @@ uint32_t imageHash(const uint8_t panel) {
 }
 
 void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   rendererB.waitRefreshComplete();
   const int rows = rendererB.getDisplayHeight();
@@ -159,7 +160,7 @@ void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
 }
 
 void finishPanelB() {
-  claimed = true;
+  visitState.claimed = true;
   if (panelBPresent) rendererB.cleanupGrayscaleWithFrameBuffer();  // waits, reseeds its baseline
 }
 
@@ -184,7 +185,7 @@ bool spreadActive(const GfxRenderer& r) {
 bool spreadMirrored(const GfxRenderer& r) { return spreadActive(r) && spread::mirrored(orientationOf(r)); }
 
 void copyFromPanelA() {
-  claimed = true;
+  visitState.claimed = true;
   settle();
   shownKey = "\x01";
   shownHints = NO_HINTS;
@@ -194,7 +195,7 @@ void copyFromPanelA() {
   memcpy(to, from, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
 }
 
-void keepPanelB() { claimed = true; }
+void keepPanelB() { visitState.claimed = true; }
 
 void deepSleep() {
   if (!panelBPresent) return;
@@ -228,7 +229,7 @@ static void ensurePreviewThumb(const RecentBook& book, const int height) {
 }
 
 void showBookContext(const RecentBook* book, const int thumbHeight, const bool coversReady) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   const std::string key = book ? book->path + (coversReady ? "|covers" : "") : std::string();
   if (key == shownKey) return;
@@ -300,7 +301,7 @@ void showStatusBarContext(const char* name, const std::string& value, const char
 namespace {
 void drawSettingContext(const char* name, const std::string& value, const char* help, const std::string& keyExtra,
                         void (*extra)()) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent || !name) return;
   const std::string key = std::string("\x02") + name + '\x1f' + value + '\x1f' + (help ? help : "") + '\x1f' + keyExtra;
   if (key == shownKey) return;
@@ -346,7 +347,7 @@ void drawSettingContext(const char* name, const std::string& value, const char* 
 void showOpenBook(const RecentBook& book, const int index, const int count, const std::string& chapter,
                   const char* const* rows, const int rowCount, const int focus, const bool coversReady,
                   const int progress) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   std::string key = std::string("\x05") + book.path + '\x1f' + std::to_string(index) + '\x1f' + std::to_string(count) +
                     '\x1f' + std::to_string(focus) + '\x1f' + chapter + (coversReady ? "|covers" : "");
@@ -506,7 +507,7 @@ void figureLine(const int font, const int left, const int right, const int y, co
 }  // namespace
 
 void showPetCard(const int character, const pet_stats::Stats* stats, const int32_t today, const int mood) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent || !pet_stats::isPet(character)) return;
   const pet_stats::Pet* pet = stats ? &stats->pets[character - 1] : nullptr;
   std::string key = "\x07" + std::to_string(character) + '\x1f' + std::to_string(today) + '\x1f' + std::to_string(mood);
@@ -608,7 +609,7 @@ void showPetCard(const int character, const pet_stats::Stats* stats, const int32
 }
 
 void showLevelContext(const char* name, const uint8_t percent, const char* help) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent || !name) return;
   const std::string key = std::string("\x04") + name + '\x1f' + std::to_string(percent);
   if (key == shownKey) return;
@@ -729,7 +730,7 @@ int creditPages() {
 }
 
 int showCredits(int page) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return 1;
   // Laid out on each call: the pages are text only, and this skips the redraw
   // whenever the page and its hints are what panel B shows.
@@ -789,7 +790,7 @@ void drawBookDetails(const std::string& title, const std::string& author, const 
 
 void showReadingContext(const std::string& title, const std::string& author, const std::string& chapter,
                         const int percent) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
@@ -802,7 +803,7 @@ void showReadingContext(const std::string& title, const std::string& author, con
 
 void showBookCard(const GfxRenderer::Orientation orientation, const std::string& coverBmpPath, const std::string& title,
                   const std::string& author, const std::string& chapter) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   constexpr int COVER_H = OPEN_BOOK_COVER_H;
   // Whether the cover's thumb is there yet: the card redraws once it is made.
@@ -853,7 +854,7 @@ void showBookCard(const GfxRenderer::Orientation orientation, const std::string&
 }
 
 void showNote(const std::string& heading, const std::string& position, const std::string& text) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
@@ -931,7 +932,7 @@ void showNote(const std::string& heading, const std::string& position, const std
 }
 
 void showSleepScreen(const std::string& bookPath) {
-  claimed = true;
+  visitState.claimed = true;
   if (!panelBPresent) return;
   settle();
   shownKey = "\x01";
@@ -957,7 +958,7 @@ void showSleepScreen(const std::string& bookPath) {
 }
 
 void showSplash() {
-  claimed = true;
+  visitState.claimed = true;
   shownKey = "\x01";
   shownHints = NO_HINTS;
   renderer.clearScreen();
@@ -986,12 +987,8 @@ void showBlank() {
 }
 
 void endRender() {
-  const bool newVisit = renderVisit != lastVisit;
-  lastVisit = renderVisit;
-  const bool drawn = claimed || displayB.refreshCount() != refreshesAtStart;
-  claimed = false;
-  if (newVisit && !drawn) showBlank();
-  refreshesAtStart = displayB.refreshCount();
+  if (panel_b_visit::endRender(visitState, renderVisit, displayB.refreshCount())) showBlank();
+  panel_b_visit::settled(visitState, displayB.refreshCount());
 }
 
 void beginHints() {
@@ -1012,6 +1009,7 @@ void syncHints() {
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
+  panel_b_visit::settled(visitState, displayB.refreshCount());
 }
 
 }  // namespace dual_panel
