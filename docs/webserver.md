@@ -95,7 +95,8 @@ The File Manager page can:
 - Create folders
 - Download files
 - Rename files
-- Move files into existing folders
+- Move one or several selected files into an existing folder
+- Filter the current folder by name
 - Delete one or more selected files or folders, with everything inside them, hidden ones included
   (shown when **Show Hidden Files** is on)
 

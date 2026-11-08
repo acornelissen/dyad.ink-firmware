@@ -565,6 +565,22 @@
       color: var(--danger-color);
       border: 1px solid var(--danger-border);
     }
+    .file-filter {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .file-filter[hidden] {
+      display: none;
+    }
+    .file-filter input {
+      flex: 1;
+      max-width: 320px;
+    }
+    .web-ui .file-table tbody tr[hidden] {
+      display: none;
+    }
     .contents-header {
       display: flex;
       justify-content: space-between;
@@ -688,6 +704,9 @@
       color: var(--danger-color);
       font-weight: 600;
       margin: 10px 0;
+    }
+    #moveModalHeading {
+      margin-left: 0.25em;
     }
     .delete-item-count {
       color: var(--label-color);
@@ -884,7 +903,8 @@
   <div class="action-buttons">
     <button class="action-btn upload-action-btn" onclick="openUploadModal()"><svg class="icon"><use href="/assets/icons.svg#upload"></use></svg> Upload</button>
     <button class="action-btn folder-action-btn" onclick="openFolderModal()"><svg class="icon"><use href="/assets/icons.svg#folder"></use></svg> New Folder</button>
-    <button class="action-btn delete-action-btn" onclick="openDeleteSelectedModal()"><svg class="icon"><use href="/assets/icons.svg#trash"></use></svg> Delete Selected</button>
+    <button class="action-btn folder-action-btn" id="moveSelectedBtn" onclick="openMoveSelectedModal()" disabled><svg class="icon"><use href="/assets/icons.svg#move"></use></svg> Move Selected</button>
+    <button class="action-btn delete-action-btn" id="deleteSelectedBtn" onclick="openDeleteSelectedModal()" disabled><svg class="icon"><use href="/assets/icons.svg#trash"></use></svg> Delete Selected</button>
   </div>
 </div>
 
@@ -904,11 +924,17 @@
     <span class="summary-inline" id="folder-summary"></span>
   </div>
 
+  <div class="file-filter" id="fileFilterRow" hidden>
+    <input type="search" id="fileFilter" placeholder="Filter by name" aria-label="Filter this folder by name" oninput="applyFileFilter()">
+    <span class="summary-inline" id="filterStatus" role="status"></span>
+  </div>
+
   <div id="file-table">
     <div class="loader-container">
       <span class="loader"></span>
     </div>
   </div>
+  <div class="empty-state" id="filterEmpty" hidden>Nothing in this folder matches the filter</div>
 </div>
 
 <div id="plugin-container"></div>
@@ -1185,15 +1211,15 @@
 <dialog class="modal-overlay" id="moveModal" aria-labelledby="moveModalTitle">
   <div class="modal">
     <button class="modal-close" aria-label="Close move dialog" onclick="closeMoveModal()">&times;</button>
-    <h3 id="moveModalTitle"><svg class="icon"><use href="/assets/icons.svg#move"></use></svg> Move File</h3>
+    <h3 id="moveModalTitle"><svg class="icon"><use href="/assets/icons.svg#move"></use></svg> <span id="moveModalHeading">Move File</span></h3>
     <div class="folder-form">
       <p class="file-info">Moving <strong id="moveItemName"></strong></p>
+      <p class="file-info" id="moveNote" hidden></p>
       <input type="text" id="moveDestPath" class="folder-input" list="moveFolderOptions" placeholder="/Destination/Folder">
       <datalist id="moveFolderOptions"></datalist>
-      <input type="hidden" id="moveItemPath">
       <div class="modal-actions">
         <button class="delete-btn-cancel" onclick="closeMoveModal()">Cancel</button>
-        <button class="move-btn-confirm" onclick="confirmMove()">Move</button>
+        <button class="move-btn-confirm" id="moveConfirmBtn" onclick="confirmMove()">Move</button>
       </div>
     </div>
   </div>
@@ -1475,6 +1501,8 @@
       fileTableContent += '</tbody></table>';
       fileTable.innerHTML = fileTableContent;
     }
+    document.getElementById('fileFilterRow').hidden = files.length === 0;
+    applyFileFilter();
   }
 
   // Image preview
@@ -2374,6 +2402,7 @@
     document.getElementById('file-table').addEventListener('change', function(event) {
       if (event.target.matches('.select-item')) {
         event.target.closest('tr').classList.toggle('selected', event.target.checked);
+        updateSelectionActions();
       }
     });
     // Delegated so it survives file-table re-renders. Names and paths are
@@ -2459,10 +2488,41 @@
   // Toggle select-all checkbox
   function toggleSelectAll(master) {
     const checked = master.checked;
-    document.querySelectorAll('.select-item').forEach(cb => {
+    document.querySelectorAll('.file-table tbody tr:not([hidden]) .select-item').forEach(cb => {
       cb.checked = checked;
       cb.closest('tr').classList.toggle('selected', checked);
     });
+    updateSelectionActions();
+  }
+
+  function updateSelectionActions() {
+    const selected = getSelectedItems();
+    document.getElementById('deleteSelectedBtn').disabled = selected.length === 0;
+    document.getElementById('moveSelectedBtn').disabled = !selected.some(it => !it.isFolder);
+  }
+
+  // Rows the filter hides are unticked too: a delete must never reach an item
+  // that is ticked but out of sight.
+  function applyFileFilter() {
+    const query = document.getElementById('fileFilter').value.trim().toLocaleLowerCase();
+    const rows = document.querySelectorAll('.file-table tbody tr');
+    let shown = 0;
+    rows.forEach(row => {
+      const box = row.querySelector('.select-item');
+      const match = !query || box.dataset.name.toLocaleLowerCase().includes(query);
+      row.hidden = !match;
+      if (match) {
+        shown++;
+      } else if (box.checked) {
+        box.checked = false;
+        row.classList.remove('selected');
+      }
+    });
+    const master = document.getElementById('selectAllCheckbox');
+    if (master) master.checked = false;
+    document.getElementById('filterStatus').textContent = query ? shown + ' of ' + rows.length + ' shown' : '';
+    document.getElementById('filterEmpty').hidden = !query || shown > 0;
+    updateSelectionActions();
   }
 
   function getSelectedItems() {
@@ -4042,23 +4102,49 @@ function retryAllFailedUploads() {
     });
   }
 
+  let moveItemsGlobal = [];
+
   function openMoveModal(name, path) {
-    document.getElementById('moveItemName').textContent = name;
-    document.getElementById('moveItemPath').value = path;
+    openMoveModalForItems([{ name: name, path: path }], 0);
+  }
+
+  function openMoveSelectedModal() {
+    const selected = getSelectedItems();
+    const files = selected.filter(it => !it.isFolder);
+    if (files.length === 0) {
+      showWebAlert('Select at least one file to move. Folders cannot be moved.');
+      return;
+    }
+    openMoveModalForItems(files, selected.length - files.length);
+  }
+
+  function openMoveModalForItems(items, skippedFolders) {
+    moveItemsGlobal = items;
+    const single = items.length === 1;
+    document.getElementById('moveModalHeading').textContent = single ? 'Move File' : 'Move Files';
+    document.getElementById('moveItemName').textContent = single ? items[0].name : items.length + ' files';
+    const note = document.getElementById('moveNote');
+    note.hidden = skippedFolders === 0;
+    note.textContent = skippedFolders === 1
+      ? '1 selected folder stays where it is: only files can be moved.'
+      : skippedFolders + ' selected folders stay where they are: only files can be moved.';
     document.getElementById('moveDestPath').value = currentPath === '/' ? '/' : currentPath;
+    const confirmBtn = document.getElementById('moveConfirmBtn');
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = 'Move';
     openWebModal('moveModal');
     loadMoveFolderOptions();
     setTimeout(() => {
       document.getElementById('moveDestPath').focus();
     }, 50);
   }
-
   function closeMoveModal() {
     closeWebModal('moveModal');
   }
 
-  function confirmMove() {
-    const path = document.getElementById('moveItemPath').value;
+  // One file at a time: the device serves requests in series, and each move
+  // can rewrite a book's cache paths.
+  async function confirmMove() {
     const destPath = normalizePath(document.getElementById('moveDestPath').value);
 
     if (!destPath) {
@@ -4066,29 +4152,30 @@ function retryAllFailedUploads() {
       return;
     }
 
-    const formData = new FormData();
-    formData.append('path', path);
-    formData.append('dest', destPath);
-
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/move', true);
-
-    xhr.onload = function() {
-      if (xhr.status === 200) {
-        window.location.reload();
-      } else {
-        showWebAlert('Failed to move: ' + xhr.responseText);
+    const items = moveItemsGlobal;
+    const confirmBtn = document.getElementById('moveConfirmBtn');
+    confirmBtn.disabled = true;
+    const failures = [];
+    for (let i = 0; i < items.length; i++) {
+      confirmBtn.textContent = 'Moving ' + (i + 1) + ' of ' + items.length + '...';
+      const formData = new FormData();
+      formData.append('path', items[i].path);
+      formData.append('dest', destPath);
+      try {
+        const response = await fetch('/move', { method: 'POST', body: formData });
+        if (!response.ok) failures.push(items[i].name + ': ' + await response.text());
+      } catch (e) {
+        failures.push(items[i].name + ': network error');
       }
-      closeMoveModal();
-    };
+    }
 
-    xhr.onerror = function() {
-      showWebAlert('Failed to move - network error');
-      closeMoveModal();
-    };
-
-    xhr.send(formData);
+    closeMoveModal();
+    if (failures.length > 0) {
+      await showWebAlert('Failed to move:\n' + failures.join('\n'));
+    }
+    window.location.reload();
   }
+
   hydrate();
 </script>
 </body>
