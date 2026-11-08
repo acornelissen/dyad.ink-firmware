@@ -11,7 +11,7 @@
 #include "WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "util/MdnsHostname.h"
+#include "util/NetworkNames.h"
 #include "util/TaskWatchdog.h"
 
 namespace {
