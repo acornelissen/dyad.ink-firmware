@@ -182,6 +182,11 @@ def check_rtc_slow(target, source, env):  # noqa: ARG001 (SCons action signature
     return 0
 
 
-env.AddPostAction(  # noqa: F821
-    "$BUILD_DIR/${PROGNAME}.elf", env.VerboseAction(check_rtc_slow, "Checking RTC slow memory against the ULP reserve")  # noqa: F821
-)
+# On the size check and the upload as well as the link: a build-cache hit
+# retrieves firmware.elf without linking, so a link action alone would skip it.
+rtc_slow_check = env.VerboseAction(check_rtc_slow, "Checking RTC slow memory against the ULP reserve")  # noqa: F821
+env.AddPostAction("$BUILD_DIR/${PROGNAME}.elf", rtc_slow_check)  # noqa: F821
+for alias in ("checkprogsize", "upload"):
+    env.AddPreAction(alias, env.VerboseAction(  # noqa: F821
+        lambda target, source, env: check_rtc_slow([env.subst("$BUILD_DIR/${PROGNAME}.elf")], source, env),
+        "Checking RTC slow memory against the ULP reserve"))
