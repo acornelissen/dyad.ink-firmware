@@ -124,4 +124,14 @@ bool isForeignHost(const char* hostHeader) {
   return hasDot && !allDigits;
 }
 
+bool isCrossSiteRequest(const char* origin, const char* hostHeader) {
+  if (origin == nullptr || origin[0] == '\0') return false;  // browsers always send one on a POST
+  if (hostHeader == nullptr || hostHeader[0] == '\0') return true;
+  constexpr char SCHEME[] = "http://";
+  constexpr size_t SCHEME_LEN = sizeof(SCHEME) - 1;
+  if (strncasecmp(origin, SCHEME, SCHEME_LEN) != 0) return true;
+  if (strcasecmp(origin + SCHEME_LEN, hostHeader) != 0) return true;
+  return isForeignHost(hostHeader);  // DNS rebinding: a foreign name resolving to the reader
+}
+
 }  // namespace UrlUtils

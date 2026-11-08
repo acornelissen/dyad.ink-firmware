@@ -26,10 +26,11 @@ inline bool isShortAlias(const char* first, const char* last) {
   return base <= 8 && ext <= 3;
 }
 
-inline bool isSensitivePath(const char* path) {
+// The path as SdFat would resolve it. False if a generated alias makes that unknowable.
+inline bool canonicalPath(const char* path, std::string& canon) {
   // Canonicalise first ("//", "/./" and ".." would otherwise dodge the prefix
   // match while still opening the same file).
-  std::string canon;
+  canon.clear();
   canon.reserve(strlen(path) + 1);
   int depth = 0;
   for (const char* seg = path; *seg;) {
@@ -48,7 +49,7 @@ inline bool isSensitivePath(const char* path) {
       while (first < last && *first == ' ') first++;
       while (last > first && (last[-1] == '.' || last[-1] == ' ')) last--;
       // The stores sit two levels deep; an alias further down cannot reach one.
-      if (depth < 2 && isShortAlias(first, last)) return true;
+      if (depth < 2 && isShortAlias(first, last)) return false;
       if (first < last) {
         canon += '/';
         canon.append(first, static_cast<size_t>(last - first));
@@ -57,9 +58,26 @@ inline bool isSensitivePath(const char* path) {
     }
     seg += len;
   }
+  return true;
+}
+
+inline bool isSensitivePath(const char* path) {
+  std::string canon;
+  if (!canonicalPath(path, canon)) return true;
   for (const char* file : SENSITIVE_FILES) {
     // FAT names are case-insensitive.
     if (strncasecmp(canon.c_str(), file, strlen(file)) == 0) return true;
+  }
+  return false;
+}
+
+// True if a credential store sits anywhere inside this folder, so deleting the
+// folder whole would delete the store.
+inline bool containsSensitivePath(const char* folder) {
+  std::string canon;
+  if (!canonicalPath(folder, canon)) return true;
+  for (const char* file : SENSITIVE_FILES) {
+    if (strncasecmp(file, canon.c_str(), canon.size()) == 0 && file[canon.size()] == '/') return true;
   }
   return false;
 }

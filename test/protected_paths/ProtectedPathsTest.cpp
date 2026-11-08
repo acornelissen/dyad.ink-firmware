@@ -2,6 +2,7 @@
 
 #include "network/ProtectedPaths.h"
 
+using protectedpaths::containsSensitivePath;
 using protectedpaths::isPluginPath;
 using protectedpaths::isSensitivePath;
 
@@ -46,4 +47,20 @@ TEST(ProtectedPaths, PluginPathRules) {
   EXPECT_FALSE(isPluginPath("/"));
   EXPECT_TRUE(isPluginPath("/.crosspoint/month-wallpaper.json"));
   EXPECT_TRUE(isPluginPath("/Books/new.epub"));
+}
+
+TEST(ProtectedPaths, FoldersHoldingACredentialStoreAreRefused) {
+  EXPECT_TRUE(containsSensitivePath("/.crosspoint"));
+  EXPECT_TRUE(containsSensitivePath("/.CrossPoint/"));
+  EXPECT_TRUE(containsSensitivePath("//.crosspoint/./"));
+  EXPECT_TRUE(containsSensitivePath("/.crosspoint."));
+  EXPECT_TRUE(containsSensitivePath("/CROSSP~1"));
+  EXPECT_TRUE(containsSensitivePath("/"));
+}
+
+TEST(ProtectedPaths, OtherFoldersMayBeRemovedWhole) {
+  EXPECT_FALSE(containsSensitivePath("/Books"));
+  EXPECT_FALSE(containsSensitivePath("/.crosspoint/plugins"));
+  EXPECT_FALSE(containsSensitivePath("/.crosspoint-old"));
+  EXPECT_FALSE(containsSensitivePath("/Books/.hidden"));
 }

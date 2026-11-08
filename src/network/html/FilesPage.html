@@ -689,6 +689,10 @@
       font-weight: 600;
       margin: 10px 0;
     }
+    .delete-item-count {
+      color: var(--label-color);
+      margin-left: 8px;
+    }
     /* Mobile responsive styles */
     @media (max-width: 640px) {
       .card {
@@ -1150,11 +1154,11 @@
     <h3 id="deleteModalTitle"><svg class="icon"><use href="/assets/icons.svg#trash"></use></svg> Delete Item(s)</h3>
     <div class="folder-form">
       <p class="delete-warning"><svg class="icon"><use href="/assets/icons.svg#warning"></use></svg> This action cannot be undone!</p>
-      <p class="file-info">Are you sure you want to delete the following item(s)?</p>
+      <p class="file-info" id="deleteQuestion">Are you sure you want to delete the following item(s)?</p>
       <div id="deleteItemList" style="max-height:240px; overflow:auto; margin-bottom:10px;"></div>
       <div class="modal-actions">
         <button class="delete-btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-        <button class="delete-btn-confirm" onclick="confirmDelete()">Delete</button>
+        <button class="delete-btn-confirm" id="deleteConfirmBtn" onclick="confirmDelete()">Delete</button>
       </div>
     </div>
   </div>
@@ -2494,16 +2498,50 @@
     deleteItemsGlobal = items;
     const listEl = document.getElementById('deleteItemList');
     listEl.innerHTML = '';
+    const countTargets = [];
     items.forEach(it => {
       const div = document.createElement('div');
       div.style.marginBottom = '6px';
       div.textContent = it.path;
+      if (it.isFolder) {
+        const count = document.createElement('span');
+        count.className = 'delete-item-count';
+        div.appendChild(count);
+        countTargets.push({ path: it.path, el: count });
+      }
       listEl.appendChild(div);
     });
+
+    const hasFolder = countTargets.length > 0;
+    document.getElementById('deleteQuestion').textContent = hasFolder
+      ? 'Folders are deleted with everything inside them. Delete the following?'
+      : 'Are you sure you want to delete the following item(s)?';
+    const confirmBtn = document.getElementById('deleteConfirmBtn');
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = hasFolder ? 'Delete with contents' : 'Delete';
     openWebModal('deleteModal');
+    showDeleteFolderCounts(countTargets, items);
+  }
+
+  // One request at a time: the device serves them in series. Bounded, as a
+  // long selection should not hold the server before anything is confirmed.
+  async function showDeleteFolderCounts(targets, forItems) {
+    for (const target of targets.slice(0, 10)) {
+      if (deleteItemsGlobal !== forItems) return;
+      try {
+        const response = await fetch('/api/files?path=' + encodeURIComponent(target.path) + '&_=' + Date.now());
+        if (!response.ok) continue;
+        const entries = await response.json();
+        target.el.textContent = entries.length === 0 ? 'Empty'
+          : entries.length + (entries.length === 1 ? ' item at the top level' : ' items at the top level');
+      } catch (e) {
+        // The count is a courtesy; the delete still works without it.
+      }
+    }
   }
 
   function closeDeleteModal() {
+    deleteItemsGlobal = [];
     closeWebModal('deleteModal');
   }
 
@@ -2520,7 +2558,11 @@
       return p;
     });
 
-    const body = 'paths=' + encodeURIComponent(JSON.stringify(paths));
+    let body = 'paths=' + encodeURIComponent(JSON.stringify(paths));
+    if (deleteItemsGlobal.some(it => it.isFolder)) body += '&recursive=1';
+    const confirmBtn = document.getElementById('deleteConfirmBtn');
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Deleting...';
     fetch('/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

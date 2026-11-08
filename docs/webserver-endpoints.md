@@ -207,7 +207,8 @@ cleared before the move.
 
 ### `POST /delete`
 
-Deletes one or more files or empty folders.
+Deletes one or more files or folders. A folder with contents needs
+`recursive=1`.
 
 ```bash
 curl -X POST -d "path=/Books/mybook.epub" http://crosspoint.local/delete
@@ -220,10 +221,15 @@ Form parameters:
 |-----------|----------|-------------|
 | `path` | Yes, unless `paths` is provided | Single path to delete |
 | `paths` | Yes, unless `path` is provided | JSON array of paths to delete |
+| `recursive` | No | `1` also deletes non-empty folders and everything in them |
 
 `System Volume Information`, `XTCache` and the saved-credential stores cannot be
-deleted. Hidden items (names that start with `.`) can be deleted. Non-empty
-folders are rejected. EPUB cache data for deleted files is cleared.
+deleted. Hidden items (names that start with `.`) can be deleted. Without
+`recursive=1`, non-empty folders are rejected. With it, a folder is refused
+whole, before anything is deleted, if it holds a protected item or a credential
+store. `recursive=1` is refused (403) when a browser sends it from another
+site, so a page the user visits cannot empty a folder over the open CORS
+policy. EPUB cache data for deleted files is cleared.
 
 ## Settings API
 

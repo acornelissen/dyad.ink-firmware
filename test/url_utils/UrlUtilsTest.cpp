@@ -4,6 +4,7 @@
 
 namespace {
 
+using UrlUtils::isCrossSiteRequest;
 using UrlUtils::isForeignHost;
 using UrlUtils::resolveServerPath;
 
@@ -58,6 +59,32 @@ TEST(IsForeignHost, MissingHostIsNotForeign) {
 TEST(IsForeignHost, SingleLabelNamesAreTheReader) {
   EXPECT_FALSE(isForeignHost("crosspoint"));
   EXPECT_FALSE(isForeignHost("crosspoint:80"));
+}
+
+TEST(IsCrossSiteRequest, TheReadersOwnPagesAreNot) {
+  EXPECT_FALSE(isCrossSiteRequest("http://192.168.4.1", "192.168.4.1"));
+  EXPECT_FALSE(isCrossSiteRequest("http://crosspoint.local", "crosspoint.local"));
+  EXPECT_FALSE(isCrossSiteRequest("http://CrossPoint.local:8080", "crosspoint.LOCAL:8080"));
+}
+
+TEST(IsCrossSiteRequest, NonBrowserClientsSendNoOrigin) {
+  EXPECT_FALSE(isCrossSiteRequest("", "192.168.4.1"));
+  EXPECT_FALSE(isCrossSiteRequest(nullptr, "192.168.4.1"));
+}
+
+TEST(IsCrossSiteRequest, OtherSitesAreRefused) {
+  EXPECT_TRUE(isCrossSiteRequest("http://evil.example", "192.168.4.1"));
+  EXPECT_TRUE(isCrossSiteRequest("https://192.168.4.1", "192.168.4.1"));
+  EXPECT_TRUE(isCrossSiteRequest("http://192.168.4.1:8080", "192.168.4.1"));
+  EXPECT_TRUE(isCrossSiteRequest("null", "192.168.4.1"));
+  EXPECT_TRUE(isCrossSiteRequest("http://192.168.4.1", ""));
+  EXPECT_TRUE(isCrossSiteRequest("http://192.168.4.1", nullptr));
+}
+
+// DNS rebinding: the attacker's name resolves to the reader, so Origin and Host agree.
+TEST(IsCrossSiteRequest, MatchingForeignNamesAreRefused) {
+  EXPECT_TRUE(isCrossSiteRequest("http://evil.example", "evil.example"));
+  EXPECT_TRUE(isCrossSiteRequest("http://evil.example:80", "evil.example:80"));
 }
 
 TEST(IsForeignHost, LocalSuffixMustBeWhole) {

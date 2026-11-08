@@ -64,6 +64,7 @@
 #include "util/FirmwareIdentity.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
+#include "util/RemoveTree.h"
 #include "util/TaskWatchdog.h"
 #include "util/UrlUtils.h"
 
@@ -193,6 +194,54 @@ bool isProtectedItemName(const String& name) {
     }
   }
   return false;
+}
+
+// The SD card side of removetree::removeTree, for deleting a non-empty folder.
+class SdTree {
+ public:
+  template <typename F>
+  bool forEachChild(const std::string& dir, F onChild) {
+    HalFile folder = Storage.open(dir.c_str());
+    if (!folder || !folder.isDirectory()) {
+      if (folder) folder.close();
+      return false;
+    }
+    char name[256];
+    for (HalFile entry = folder.openNextFile(); entry; entry = folder.openNextFile()) {
+      entry.getName(name, sizeof(name));
+      const bool isDir = entry.isDirectory();
+      entry.close();  // closed first: onChild may delete this file
+      if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) continue;
+      if (!onChild(name, isDir)) break;
+    }
+    folder.close();
+    return true;
+  }
+  bool isProtected(const std::string& path, const char* name) const {
+    if (protectedpaths::isSensitivePath(path.c_str())) return true;
+    for (const auto* item : FsHelpers::HIDDEN_ITEMS) {
+      if (strcmp(name, item) == 0) return true;
+    }
+    return false;
+  }
+  bool removeFile(const std::string& path) { return removeBookFile(path); }
+  bool removeDir(const std::string& path) { return Storage.rmdir(path.c_str()); }
+  void tick() {
+    // A big folder takes longer than the loop watchdog's period.
+    resetTaskWatchdogIfSubscribed();
+    yield();
+  }
+};
+
+const char* removeTreeFailure(const removetree::Result result) {
+  switch (result) {
+    case removetree::Result::Protected:
+      return " (contains a protected item); ";
+    case removetree::Result::TooManyFolders:
+      return " (too many subfolders); ";
+    default:
+      return " (deletion failed); ";
+  }
 }
 
 // Collects a streamed reply into ~1 KB chunks. Each sendContent() is three
@@ -440,10 +489,10 @@ void CrossPointWebServer::begin() {
 
   // Collect WebDAV headers and register handler
   // If-None-Match is collected so static pages and plugin files can answer conditional GETs with 304,
-  // and Host for the captive-portal check
-  const char* collectedHeaders[] = {"Depth",      "Destination", "Overwrite",     "If",
-                                    "Lock-Token", "Timeout",     "If-None-Match", "Host"};
-  server->collectHeaders(collectedHeaders, 8);
+  // Host for the captive-portal check, and Origin to refuse cross-site recursive deletes
+  const char* collectedHeaders[] = {"Depth",   "Destination",   "Overwrite", "If",    "Lock-Token",
+                                    "Timeout", "If-None-Match", "Host",      "Origin"};
+  server->collectHeaders(collectedHeaders, 9);
   server->addHandler(new WebDAVHandler());  // Note: WebDAVHandler will be deleted by WebServer when server is stopped
   LOG_DBG("WEB", "WebDAV handler initialized");
 
@@ -1461,6 +1510,14 @@ void CrossPointWebServer::handleDelete() const {
     return;
   }
 
+  // CORS is open and there is no login, so any site the user visits could post
+  // here. One request must not be able to empty a folder from another origin.
+  const bool recursive = server->arg("recursive") == "1";
+  if (recursive && UrlUtils::isCrossSiteRequest(server->header("Origin").c_str(), server->header("Host").c_str())) {
+    server->send(403, "text/plain", "Folders with contents can only be deleted from this device's own pages");
+    return;
+  }
+
   // Parse paths
   String pathsArg;
   JsonDocument doc;
@@ -1537,7 +1594,20 @@ void CrossPointWebServer::handleDelete() const {
       if (entry) {
         entry.close();
         f.close();
-        failedItems += itemPath + " (folder not empty); ";
+        if (!recursive) {
+          failedItems += itemPath + " (folder not empty); ";
+          allSuccess = false;
+          continue;
+        }
+        if (protectedpaths::containsSensitivePath(itemPath.c_str())) {
+          failedItems += itemPath + " (contains a protected item); ";
+          allSuccess = false;
+          continue;
+        }
+        SdTree tree;
+        const removetree::Result removed = removetree::removeTree(tree, itemPath.c_str());
+        if (removed == removetree::Result::Removed) continue;
+        failedItems += itemPath + removeTreeFailure(removed);
         allSuccess = false;
         continue;
       }

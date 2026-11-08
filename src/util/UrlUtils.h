@@ -41,4 +41,12 @@ bool resolveServerPath(std::string& path, const std::string& requestUrl);
  */
 bool isForeignHost(const char* hostHeader);
 
+/**
+ * True when a browser sent this request from a page the reader did not serve:
+ * the Origin header names another site, or both name a foreign host (DNS
+ * rebinding). Requests with no Origin come from non-browser clients and pass.
+ * CORS is open on this server, so a destructive endpoint must ask this itself.
+ */
+bool isCrossSiteRequest(const char* origin, const char* hostHeader);
+
 }  // namespace UrlUtils
