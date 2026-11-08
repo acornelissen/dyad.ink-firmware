@@ -1,0 +1,555 @@
+/* dyad.ink: the Acorne design language, appended to upstream's web.css by
+   scripts/build_html.py. Paper and ink, one blue, hairlines, no radius and no
+   shadow. Tokens are Acorne's, mapped onto the variables upstream's rules use.
+   Acorne is light only, so these also win over upstream's dark theme. */
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../../lib/EpdFont/builtinFonts/source/Archivo/Archivo-Latin.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light;
+  --paper: #f3f2f2;
+  --ink: #201e1d;
+  --body-secondary: #4a4643;
+  --label: #595551;
+  --accent: #2d5877;
+  --accent-600: #1f4763;
+  --accent-700: #123950;
+  --hairline: #c7d4de;
+  --mat: #ffffff;
+  --mat-edge: #d7d3d0;
+  --danger: #9e3a2c;
+  --tint: rgba(45, 88, 119, 0.08);
+  --danger-tint: rgba(158, 58, 44, 0.08);
+  --font-sans: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --measure: 52rem;
+  --side-pad: 48px;
+
+  --font-color: var(--ink);
+  --bg: var(--paper);
+  --title-color: var(--ink);
+  --card-bg: var(--mat);
+  --label-color: var(--label);
+  --border-color: var(--hairline);
+  --control-border: var(--label);
+  --muted-color: var(--label);
+  --accent-color: var(--accent);
+  --accent-color-10: var(--tint);
+  --accent-hover-color: var(--accent-600);
+  --toggle-bg: var(--mat);
+  --danger-color: var(--danger);
+  --danger-hover: var(--ink);
+  --danger-bg: var(--danger-tint);
+  --danger-border: var(--danger);
+  --button-bg: var(--accent);
+  --button-hover: var(--accent-600);
+  --button-text: var(--mat);
+  --success-color: var(--accent);
+  --warning-color: var(--label);
+  --warning-hover: var(--ink);
+  --warning-text: var(--ink);
+  --warning-bg: var(--mat);
+  --warning-border: var(--hairline);
+  --info-color: var(--accent);
+  --secondary-color: var(--label);
+  --shadow-sm: none;
+  --backdrop: rgba(243, 242, 242, 0.88);
+}
+
+.web-ui *,
+.web-ui *::before,
+.web-ui *::after,
+.web-ui *::file-selector-button {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+body.web-ui {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 300;
+  line-height: 1.6;
+  font-kerning: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.web-ui h1,
+.web-ui h2,
+.web-ui .modal h3,
+.breadcrumb-inline,
+.footer-brand .brand-link {
+  font-family: inherit;
+  font-weight: 300;
+}
+
+.web-ui a,
+.web-ui a:hover {
+  text-decoration: none;
+}
+
+.web-ui a:hover {
+  color: var(--accent);
+}
+
+.web-ui :focus-visible,
+.web-ui .toggle-switch input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+.web-ui ::selection {
+  background: rgba(45, 88, 119, 0.18);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 40;
+  padding: 8px 16px;
+  background: var(--paper);
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+/* Header: wordmark and a quiet row of grouped links over a hairline. */
+.web-ui .brand {
+  position: static;
+  min-width: 0;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px var(--side-pad) 0;
+  box-sizing: border-box;
+  background: none;
+  border: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.web-ui .brand-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 48px;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+}
+
+.brand-link {
+  gap: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+.brand-logo {
+  width: 24px;
+  height: 24px;
+  margin-right: 10px;
+}
+
+.site-nav,
+.nav-group,
+.nav-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.site-nav {
+  gap: 8px 44px;
+}
+
+.nav-group {
+  gap: 4px 16px;
+}
+
+.nav-group ul {
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-label,
+.web-ui .card h2,
+.web-ui .file-table th,
+.footer-label {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.nav-group a {
+  display: inline-block;
+  min-height: 24px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--label);
+}
+
+.nav-group a[aria-current="page"] {
+  color: var(--accent);
+}
+
+.brand-rule {
+  height: 1px;
+  margin-top: 28px;
+  background: var(--hairline);
+}
+
+.web-ui .page-title {
+  display: block;
+  margin: 48px 0 0 -0.04em;
+  font-size: 52px;
+  font-weight: 100;
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+}
+
+.web-ui .page-title:empty {
+  display: none;
+}
+
+.web-ui .page-content {
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1280px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 40px var(--side-pad) 0;
+}
+
+/* Upstream's cards become flat sections with a small caps label. */
+.web-ui .card {
+  background: none;
+  padding: 0;
+  margin: 0 0 56px;
+}
+
+.web-ui .card h2 {
+  margin: 0 0 16px;
+  line-height: 1.4;
+}
+
+#settings-container,
+#wifi-container,
+#opds-container,
+.web-ui .save-container {
+  max-width: var(--measure);
+}
+
+.web-ui .settings-jump {
+  gap: 8px 24px;
+  margin-bottom: 48px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.web-ui .settings-jump a {
+  color: var(--accent-700);
+}
+
+.web-ui .setting-row,
+.web-ui .family,
+.web-ui .info-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.web-ui .setting-name {
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.web-ui .label {
+  font-weight: 400;
+  color: var(--label);
+}
+
+.web-ui .value {
+  font-weight: 400;
+}
+
+.web-ui .status {
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+  background: none;
+  color: var(--accent);
+}
+
+/* Buttons: blue for the main action, outlines for the rest, red only to destroy. */
+.web-ui .action-btn,
+.web-ui .save-btn,
+.web-ui .btn,
+.web-ui .folder-btn,
+.web-ui .upload-btn,
+.web-ui .delete-btn-confirm,
+.web-ui .rename-btn-confirm,
+.web-ui .move-btn-confirm,
+.web-ui .web-dialog-actions button,
+.web-ui .retry-btn,
+.web-ui .retry-all-btn,
+.web-ui .btn-small {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.web-ui .folder-action-btn,
+.web-ui .delete-btn-cancel,
+.web-ui .web-dialog-actions #webDialogCancel {
+  background: none;
+  color: var(--ink);
+  border: 1px solid var(--label);
+}
+
+.web-ui .folder-action-btn:hover:not(:disabled),
+.web-ui .delete-btn-cancel:hover,
+.web-ui .web-dialog-actions #webDialogCancel:hover {
+  background: none;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.web-ui .delete-action-btn {
+  padding: 9px 19px;
+  background: none;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+
+.web-ui .delete-action-btn:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--mat);
+}
+
+.web-ui .action-btn:hover:disabled {
+  background: none;
+}
+
+.web-ui button {
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.icon {
+  stroke-width: 1.25;
+}
+
+.web-ui .file-icon {
+  color: var(--label);
+}
+
+/* Form controls */
+.web-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+.web-ui select:focus,
+.web-ui textarea:focus {
+  border-color: var(--accent);
+}
+
+.web-ui .toggle-slider {
+  background: var(--mat);
+  border: 1px solid var(--label);
+  transition: none;
+}
+
+.web-ui .toggle-slider:before {
+  left: 2px;
+  bottom: 2px;
+  background: var(--label);
+  transition: none;
+}
+
+.web-ui .toggle-switch input:checked + .toggle-slider {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.web-ui .toggle-switch input:checked + .toggle-slider:before {
+  background: var(--mat);
+}
+
+/* File manager */
+.web-ui .page-header-left {
+  display: none;
+}
+
+.web-ui .action-buttons {
+  flex-wrap: wrap;
+}
+
+.breadcrumb-inline {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-700);
+}
+
+.breadcrumb-inline a {
+  color: var(--accent-700);
+}
+
+.web-ui .contents-header h2 {
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--accent-700);
+}
+
+.web-ui .file-table th {
+  border-bottom-color: var(--label);
+}
+
+.folder-link,
+.file-link {
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.folder-link:hover,
+.file-link:hover {
+  color: var(--accent);
+}
+
+.web-ui .move-btn,
+.web-ui .rename-btn {
+  color: var(--label);
+}
+
+.web-ui .move-btn:hover,
+.web-ui .rename-btn:hover {
+  color: var(--accent);
+}
+
+/* X3 and X4 are other readers; the converter's default suits these panels. */
+#deviceSettingRow {
+  display: none;
+}
+
+.image-item:hover {
+  transform: none;
+}
+
+/* Dialogs sit on paper, not on a dark scrim. */
+.web-ui .modal,
+.web-ui .web-dialog {
+  background: var(--mat);
+  border: 1px solid var(--mat-edge);
+}
+
+.web-ui .web-dialog::backdrop,
+.web-ui .modal-overlay::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.web-ui .modal h3,
+.web-ui .web-dialog h2 {
+  font-size: 22px;
+}
+
+/* A loading bar in place of a spinner: Acorne fades, it does not spin. */
+.web-ui .loader {
+  width: 48px;
+  height: 2px;
+  border: 0;
+  background: var(--accent);
+  animation: acorne-fade 900ms ease infinite alternate;
+}
+
+@keyframes acorne-fade {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-ui .loader { animation: none; }
+  .web-ui button { transition: none; }
+}
+
+/* Footer: a hairline and quiet text. */
+.web-ui .site-footer {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1280px;
+  margin: 24px auto 0;
+  padding: 0 var(--side-pad) 40px;
+  background: none;
+  border: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--label);
+}
+
+.site-footer .brand-rule {
+  margin: 0 0 28px;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+.site-footer a {
+  color: var(--accent-700);
+}
+
+.site-footer a:hover {
+  text-decoration: none;
+}
+
+.footer-copyright {
+  margin-top: 8px !important;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --side-pad: 24px;
+  }
+  .web-ui .brand-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .web-ui .brand {
+    padding-top: 24px;
+  }
+  .site-nav {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav-group a {
+    min-height: 32px;
+    padding-top: 4px;
+  }
+  .web-ui .page-title {
+    min-height: 0;
+    margin-top: 32px;
+    padding-right: 0;
+    font-size: 40px;
+  }
+  .web-ui .page-content {
+    padding-top: 28px;
+  }
+  .web-ui .setting-row {
+    border-bottom: 1px solid var(--hairline);
+  }
+  .web-ui .file-filter input {
+    max-width: none;
+  }
+}
