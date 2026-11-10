@@ -203,14 +203,19 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
         // If epub/txt/md, try to load the metadata for title/author and cover
         if (FsHelpers::hasReflowableBookExtension(book.path)) {
           Epub epub(book.path, "/.crosspoint");
+          // Skip loading css since we only need metadata here
+          const bool cacheLoaded = epub.load(false, true);
 
-          // From the book itself: a book not opened since it arrived has no cache to load.
+          // Try to generate thumbnail image for Continue Reading card
           if (!showingLoading) {
             showingLoading = true;
             popupRect = GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
           }
           GUI.fillPopupProgress(renderer, popupRect, 10 + progress * (90 / recentBooks.size()));
-          bool success = epub.generateThumbBmpFromSource(thumbHeight);
+          // Without a book cache (e.g. after "Delete Book Cache") there is no cached metadata,
+          // so read the cover location straight from the EPUB.
+          bool success =
+              cacheLoaded ? epub.generateThumbBmp(thumbHeight) : epub.generateThumbBmpFromSource(thumbHeight);
           if (!success) {
             // dip-7cg.61: not written back to RECENT_BOOKS here: this runs on the
             // render task while the main loop's cover display reads that store.
