@@ -471,12 +471,12 @@ bool EpubReaderActivity::anyButtonPressed() const {
   return false;
 }
 
-void EpubReaderActivity::backgroundBuildTick() {
+bool EpubReaderActivity::backgroundBuildTick() {
   RenderLock lock(RenderLock::Mode::Try);
   // Not under an open toolbar or panel: those repaint straight onto the page in the framebuffer.
-  if (!lock.ownsLock() || overlay != Overlay::None || !backgroundBuildWanted()) return;
+  if (!lock.ownsLock() || overlay != Overlay::None || !backgroundBuildWanted()) return false;
   // A button is down or a page turn is queued: the next loop frames act on it first.
-  if (buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0 || !buildTickHeapGate()) return;
+  if (buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0 || !buildTickHeapGate()) return false;
   // A build step can lend the framebuffer (image probes), which hands it back white while the
   // panel still shows the page; redraw so nothing is later painted over the blank buffer.
   const uint32_t loansBefore = renderer.frameBufferLoanCount();
@@ -484,6 +484,7 @@ void EpubReaderActivity::backgroundBuildTick() {
   if (renderer.frameBufferLoanCount() != loansBefore) {
     pageBufferStale = true;
     requestUpdate();
+    return true;
   }
   if (!built) {
     LOG_ERR("ERS", "Background section build failed");
@@ -491,8 +492,73 @@ void EpubReaderActivity::backgroundBuildTick() {
     nextPageNumber = section->currentPage;
     section.reset();
     requestUpdate();
-  } else if (section->isBuildComplete() && applyDeferredReposition()) {
+    return true;
+  }
+  if (section->isBuildComplete() && applyDeferredReposition()) {
     requestUpdate();
+    return true;
+  }
+  return false;
+}
+
+void EpubReaderActivity::idlePrewarmTick() {
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+
+  if (!section || section->isBuilding() || !renderer.hasFrameBuffer() || overlay != Overlay::None ||
+      lastRenderCompleteMs == 0 || ESP.getFreeHeap() <= RENDER_MIN_FREE_HEAP ||
+      ESP.getMaxAllocHeap() <= BACKGROUND_BUILD_MIN_MAX_ALLOC) {
+    return;
+  }
+  if (idlePrewarmSpine != currentSpineIndex || idlePrewarmPage != section->currentPage) {
+    idlePrewarmSpine = currentSpineIndex;
+    idlePrewarmPage = section->currentPage;
+    idlePrewarmOffset = 0;
+  }
+  auto* fcm = renderer.getFontCacheManager();
+  if (!fcm) return;
+  // The pages the next turn shows come first (a spread shows two), then the ones after them.
+  int turnPages[2] = {};
+  const int turnCount = nextTurnPages(turnPages);
+  const int fontLookahead = fcm->getIdleLookaheadPages(SETTINGS.getReaderFontId());
+  const int maxLookahead = std::max(fontLookahead, turnCount);
+  if (idlePrewarmOffset >= maxLookahead) return;
+
+  // Single-page SD (.cpfont) reader fonts use a 400ms post-render debounce to protect
+  // the SD card and avoid bus contention during rapid page turns (especially backward).
+  // Multi-page TTF vector fonts on PSRAM prewarm immediately (0ms).
+  const unsigned long debounceMs = (fontLookahead > 1) ? 0UL : 400UL;
+  if (debounceMs > 0 && millis() - lastRenderCompleteMs <= debounceMs) {
+    return;
+  }
+
+  float nx = 0.0f;
+  float ny = 0.0f;
+  if (buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0 ||
+      (gpio.hasTouch() && gpio.isTouchHeldAt(nx, ny))) {
+    return;
+  }
+
+  const int afterTurn = turnCount > 0 ? turnPages[turnCount - 1] : section->currentPage;
+  const int targetPage =
+      idlePrewarmOffset < turnCount ? turnPages[idlePrewarmOffset] : afterTurn + idlePrewarmOffset - turnCount + 1;
+  if (targetPage >= static_cast<int>(section->pageCount)) {
+    idlePrewarmOffset = maxLookahead;
+    return;
+  }
+
+  if (const auto p = section->loadPage(targetPage)) {
+    const auto t0 = millis();
+    auto scope = fcm->createPrewarmScope(true);
+    p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
+    if (!scope.endScanAndPrewarm()) {
+      idlePrewarmOffset = maxLookahead;
+      return;
+    }
+    LOG_DBG("ERS", "Idle prewarm: page %d in %lums", targetPage, millis() - t0);
+    ++idlePrewarmOffset;
+  } else {
+    idlePrewarmOffset = maxLookahead;
   }
 }
 
@@ -862,36 +928,6 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  constexpr unsigned long IDLE_PREWARM_DEBOUNCE_MS = 400;
-  {
-    RenderLock lock(RenderLock::Mode::Try);
-    if (lock.ownsLock() && section && !section->isBuilding() && renderer.hasFrameBuffer() &&
-        lastRenderCompleteMs != 0 && millis() - lastRenderCompleteMs > IDLE_PREWARM_DEBOUNCE_MS &&
-        ESP.getFreeHeap() > RENDER_MIN_FREE_HEAP && ESP.getMaxAllocHeap() > BACKGROUND_BUILD_MIN_MAX_ALLOC &&
-        (idlePrewarmSpine != currentSpineIndex || idlePrewarmPage != section->currentPage)) {
-      idlePrewarmSpine = currentSpineIndex;
-      idlePrewarmPage = section->currentPage;
-      int pages[2] = {};
-      const int count = nextTurnPages(pages);
-      if (auto* fcm = renderer.getFontCacheManager()) {
-        const auto t0 = millis();
-        // One scope scans every page, so a single prewarm loads their glyphs.
-        std::optional<FontCacheManager::PrewarmScope> scope;
-        for (int i = 0; i < count; i++) {
-          if (pages[i] < 0 || pages[i] >= static_cast<int>(section->pageCount)) continue;
-          const auto p = section->loadPage(pages[i]);
-          if (!p) continue;
-          if (!scope) scope.emplace(*fcm);
-          p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
-        }
-        if (scope) {
-          scope->endScanAndPrewarm();
-          LOG_DBG("ERS", "Idle prewarm: %d page(s) from %d in %lums", count, pages[0], millis() - t0);
-        }
-      }
-    }
-  }
-
   {
     RenderLock lock(RenderLock::Mode::Try);
     // Never next to the radio: once the reader reaches the watermark, the build starts in
@@ -1203,7 +1239,7 @@ void EpubReaderActivity::loop() {
   prevTriggered = prevTriggered || touch.prev;
   nextTriggered = nextTriggered || touch.next;
   if (!prevTriggered && !nextTriggered) {
-    // Nothing to act on in this frame: build more of the chapter.
+    // Nothing to act on in this frame: build more of the chapter or prewarm ahead.
 #if FREEINK_DEVICE_DYADINK
     // The book's cover on the cover display, once the first page is up.
     if (!coverDisplayShown && epub && lastRenderCompleteMs != 0) {
@@ -1213,7 +1249,9 @@ void EpubReaderActivity::loop() {
     }
     if (glossTick()) return;  // dip-q1f.25: Word notes before more of the chapter
 #endif
-    backgroundBuildTick();
+    if (!backgroundBuildTick()) {
+      idlePrewarmTick();
+    }
     return;
   }
 
@@ -1955,6 +1993,7 @@ void EpubReaderActivity::renderBook() {
   const ReaderRenderSpec renderSpec = SETTINGS.readerRenderSpec(viewportWidth, viewportHeight);
 
   if (!section) {
+    idlePrewarmOffset = 0;
     const auto filepath = epub->getSpineItem(currentSpineIndex).href;
     LOG_DBG("ERS", "Loading file: %s, index: %d", filepath.c_str(), currentSpineIndex);
     section = std::unique_ptr<Section>(new Section(epub, currentSpineIndex, renderer));

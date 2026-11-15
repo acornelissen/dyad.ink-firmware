@@ -30,13 +30,17 @@ class FontCacheManager {
     releaseCtx_ = ctx;
   }
   void releaseSdFontCaches();
-  // With persistent caches every prewarm adds to what each backend holds.
-  void prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
+  // With persistent caches the SD and built-in backends add to what they hold.
+  bool prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
+  // Recommended lookahead depth for idle prewarming. TTF fonts on PSRAM
+  // accumulate glyphs across multiple pages; single-page SD fonts use 1.
+  int getIdleLookaheadPages(int fontId) const;
 
   // Persistent caches: a PrewarmScope neither clears the caches nor replaces
-  // their glyphs, so each render loads only glyphs the caches lack. Each backend
-  // bounds its own cache; clearCache() and releaseSdFontCaches() still empty
-  // them. Defaults to on when the board has PSRAM, decided on first use.
+  // the SD and built-in fonts' glyphs, so each render loads only glyphs the
+  // caches lack (TrueType's build() keeps its glyphs across scopes anyway).
+  // Each backend bounds its own cache; clearCache() and releaseSdFontCaches()
+  // still empty them. Defaults to on when the board has PSRAM, decided on first use.
   void setPersistentCaches(bool on) { persistence_ = on ? Persistence::On : Persistence::Off; }
   bool persistentCaches() const;
   void logStats(const char* label = "render");
@@ -52,9 +56,9 @@ class FontCacheManager {
   // RAII scope for two-pass prewarm pattern
   class PrewarmScope {
    public:
-    explicit PrewarmScope(FontCacheManager& manager);
+    explicit PrewarmScope(FontCacheManager& manager, bool accumulate = false);
     ~PrewarmScope();
-    void endScanAndPrewarm();
+    bool endScanAndPrewarm();
     PrewarmScope(PrewarmScope&& other) noexcept;
     PrewarmScope& operator=(PrewarmScope&&) = delete;
     PrewarmScope(const PrewarmScope&) = delete;
@@ -63,8 +67,9 @@ class FontCacheManager {
    private:
     FontCacheManager* manager_;
     bool active_ = true;
+    bool accumulate_ = false;
   };
-  PrewarmScope createPrewarmScope();
+  PrewarmScope createPrewarmScope(bool accumulate = false);
 
  private:
   ReleaseCallback releaseCb_ = nullptr;

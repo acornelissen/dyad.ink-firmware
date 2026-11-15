@@ -227,7 +227,8 @@ TEST(FontCacheManagerTest, PersistentScopesNeverClearAndOnlyAdd) {
   for (int i = 0; i < 2; i++) {
     EXPECT_TRUE(fonts.decompressor.prewarmCalls[i].merge);
     EXPECT_TRUE(fonts.sdFont.prewarmCalls[i].accumulate);
-    EXPECT_FALSE(fonts.ttfFont.prewarmCalls[i].build);
+    // TrueType's build() keeps the face's glyphs across scopes and adds the page's.
+    EXPECT_TRUE(fonts.ttfFont.prewarmCalls[i].build);
   }
   EXPECT_STREQ("abc", fonts.sdFont.prewarmCalls[1].text);
 }
@@ -239,7 +240,7 @@ TEST(FontCacheManagerTest, PersistentWholeSetPrewarmsAddInstead) {
   ASSERT_EQ(1, fonts.sdFont.prewarmCallCount);
   EXPECT_TRUE(fonts.sdFont.prewarmCalls[0].accumulate);
   ASSERT_EQ(1, fonts.ttfFont.prewarmCallCount);
-  EXPECT_FALSE(fonts.ttfFont.prewarmCalls[0].build);
+  EXPECT_TRUE(fonts.ttfFont.prewarmCalls[0].build);  // build() adds to the face; addCoverage() never flushes it
 }
 
 TEST(FontCacheManagerTest, PersistentCachesStillEmptyOnRequest) {
@@ -263,4 +264,12 @@ TEST(FontCacheManagerTest, ReleaseCallbackFiresOnReleaseSdFontCaches) {
 
   manager.releaseSdFontCaches();
   EXPECT_EQ(1, callbackCallCount);
+}
+
+TEST(FontCacheManagerTest, IdleLookaheadDefaultsToOneForNonTtfFonts) {
+  const std::map<int, EpdFontFamily> noBuiltinFonts;
+  const std::map<int, SdCardFont*> noSdFonts;
+  FontCacheManager manager(noBuiltinFonts, noSdFonts, kNoTtfFonts);
+
+  EXPECT_EQ(1, manager.getIdleLookaheadPages(7));
 }
