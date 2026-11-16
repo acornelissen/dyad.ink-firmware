@@ -4,7 +4,6 @@
 #include <GfxRenderer.h>
 #include <HalMemory.h>
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -216,14 +215,12 @@ TEST_F(ChapterHtmlSlimParserTest, AbandonedLayoutStopsExtractingLines) {
 class ParserStopTest : public ChapterHtmlSlimParserTest {};
 
 TEST_P(ParserStopTest, PageCallbackStopsParsingAndClosesFile) {
-  // ctest -j runs each case as its own process: a shared name let one case delete
-  // the file another was parsing.
-  filepath =
-      (std::filesystem::temp_directory_path() / ("crosspoint-parser-stop-" + std::to_string(getpid()) + ".xhtml"))
-          .string();
   std::string html = "<html><body>";
   for (int i = 0; i < 100; ++i) html += GetParam();
   html += "</body></html>";
+  // One file per parameter: ctest runs the instances in parallel.
+  const std::string testId = std::to_string(std::hash<std::string>{}(html));
+  filepath = (std::filesystem::temp_directory_path() / ("crosspoint-parser-stop-" + testId + ".xhtml")).string();
   {
     HalFile file;
     ASSERT_TRUE(file.open(filepath.c_str(), "wb"));
