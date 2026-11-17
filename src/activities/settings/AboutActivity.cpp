@@ -5,6 +5,7 @@
 #include <HalClock.h>
 #include <HalFrontlight.h>
 #include <HalStorage.h>
+#include <HalSystem.h>
 #include <HalTiltSensor.h>
 #include <I18n.h>
 #include <esp_mac.h>
@@ -41,6 +42,9 @@ enum MenuItem {
   ITEM_RTC,
   ITEM_IMU,
   ITEM_MAC,
+#if FREEINK_DEVICE_EEGO_A4
+  ITEM_UID,
+#endif
   ITEM_END,
 };
 static_assert(ITEM_END == AboutActivity::ITEM_COUNT, "AboutActivity::ITEM_COUNT counts the rows");
@@ -55,6 +59,9 @@ const char* const menuNames[AboutActivity::ITEM_COUNT] = {
 #endif
     "Chip",       "Flash",    "SD size",    "SD used", "SD free",           "Display controller",
     "Resolution", "Touch",    "Frontlight", "RTC",     "Tilt sensor (IMU)", "MAC address",
+#if FREEINK_DEVICE_EEGO_A4
+    "UID",
+#endif
 };
 
 // "14.5 GB" / "35 MB": GiB with one decimal, MiB below 1 GiB.
@@ -135,6 +142,15 @@ void AboutActivity::onEnter() {
   // profile and applyXteinkDisplayController() may have promoted the display
   // controller to the panel actually found on the bus.
   rowValues_[ITEM_DEVICE] = BoardConfig::ACTIVE.name;
+#if FREEINK_DEVICE_EEGO_A4
+  uint32_t uid = 0;
+  if (HalSystem::getEegoUid(uid)) {
+    snprintf(buf, sizeof(buf), "%lu", static_cast<unsigned long>(uid));
+    rowValues_[ITEM_UID] = buf;
+  } else {
+    rowValues_[ITEM_UID] = "Error.";
+  }
+#endif
   rowValues_[ITEM_FIRMWARE] = CROSSPOINT_VERSION;
 #if FREEINK_DEVICE_DYADINK
   rowValues_[ITEM_BASED_ON] = "CrossPoint Reader";
