@@ -1342,9 +1342,9 @@ std::unique_ptr<Page> EpubReaderActivity::takeTurnPage(const int page) {
 bool EpubReaderActivity::contactSheetClick() {
   // dip-q1f.26: the page keys of both halves, as detectPageTurn() reads them.
   using Button = MappedInputManager::Button;
-  const auto front = ReaderUtils::frontPageButtons(mappedInput);
+  const auto front = ReaderUtils::getFrontPageTurnButtons(mappedInput);
   const bool next = mappedInput.wasPressed(Button::PageForward) || mappedInput.wasPressed(front.next);
-  const bool prev = mappedInput.wasPressed(Button::PageBack) || mappedInput.wasPressed(front.prev);
+  const bool prev = mappedInput.wasPressed(Button::PageBack) || mappedInput.wasPressed(front.previous);
   triple_click::Frame frame;
   frame.press = static_cast<int8_t>(next == prev ? 0 : (next ? 1 : -1));
   for (const Button button :

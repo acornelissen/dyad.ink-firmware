@@ -57,30 +57,29 @@ inline void applyOrientation(GfxRenderer& renderer, const uint8_t orientation) {
   }
 }
 
+struct FrontPageTurnButtons {
+  MappedInputManager::Button previous;
+  MappedInputManager::Button next;
+};
+
+inline FrontPageTurnButtons getFrontPageTurnButtons(const MappedInputManager& input) {
+  const bool swapped = input.isNavDirectionSwapped();
+  return {swapped ? MappedInputManager::Button::Right : MappedInputManager::Button::Left,
+          swapped ? MappedInputManager::Button::Left : MappedInputManager::Button::Right};
+}
+
 struct PageTurnResult {
   bool prev;
   bool next;
   bool fromTilt;
 };
 
-// The front buttons that page back and forward: they swap with the view.
-struct FrontPageButtons {
-  MappedInputManager::Button prev;
-  MappedInputManager::Button next;
-};
-
-inline FrontPageButtons frontPageButtons(const MappedInputManager& input) {
-  const bool swapFront = input.isNavDirectionSwapped();
-  return {swapFront ? MappedInputManager::Button::Right : MappedInputManager::Button::Left,
-          swapFront ? MappedInputManager::Button::Left : MappedInputManager::Button::Right};
-}
-
 // The way the page buttons held now would turn, with detectPageTurn()'s
 // buttons: 1 forward, -1 back, 0 for neither or both.
 inline int heldPageTurn(const MappedInputManager& input) {
-  const auto front = frontPageButtons(input);
+  const auto front = getFrontPageTurnButtons(input);
   const bool next = input.isPressed(MappedInputManager::Button::PageForward) || input.isPressed(front.next);
-  const bool prev = input.isPressed(MappedInputManager::Button::PageBack) || input.isPressed(front.prev);
+  const bool prev = input.isPressed(MappedInputManager::Button::PageBack) || input.isPressed(front.previous);
   return next == prev ? 0 : (next ? 1 : -1);
 }
 
@@ -88,20 +87,18 @@ inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
   const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
-  const auto front = frontPageButtons(input);
-  const auto prevButton = front.prev;
-  const auto nextButton = front.next;
+  const auto frontButtons = getFrontPageTurnButtons(input);
   const auto pageButtonTriggered = [&](const MappedInputManager::Button button) {
     if (usePress) return input.wasPressed(button);
     return input.wasLongPressed(button, SKIP_HOLD_MS) || input.wasReleased(button);
   };
-  const bool prev =
-      tiltPrev || (pageButtonTriggered(MappedInputManager::Button::PageBack) || pageButtonTriggered(prevButton));
+  const bool prev = tiltPrev || (pageButtonTriggered(MappedInputManager::Button::PageBack) ||
+                                 pageButtonTriggered(frontButtons.previous));
   const bool powerTurn =
       SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PAGE_TURN && input.wasPowerSingleClick();
   const bool next = input.homeButtonAction() == HomeButtonAction::NextPage || tiltNext ||
                     pageButtonTriggered(MappedInputManager::Button::PageForward) || powerTurn ||
-                    pageButtonTriggered(nextButton);
+                    pageButtonTriggered(frontButtons.next);
   return {prev, next, tiltPrev || tiltNext};
 }
 

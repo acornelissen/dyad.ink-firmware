@@ -50,9 +50,9 @@ void LoupeActivity::loop() {
     close();
     return;
   }
-  const auto front = ReaderUtils::frontPageButtons(mappedInput);
+  const auto front = ReaderUtils::getFrontPageTurnButtons(mappedInput);
   const bool next = mappedInput.wasPressed(front.next);
-  const bool prev = mappedInput.wasPressed(front.prev);
+  const bool prev = mappedInput.wasPressed(front.previous);
   // SELECT, MENU and the page keys return to the page.
   if (mappedInput.wasReleased(Button::Confirm) || mappedInput.wasReleased(Button::Back) ||
       mappedInput.wasPressed(Button::PageForward) || mappedInput.wasPressed(Button::PageBack)) {

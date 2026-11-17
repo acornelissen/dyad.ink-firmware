@@ -117,9 +117,9 @@ void ContactSheetActivity::loop() {
     return;
   }
   // Both halves' page keys, as the reader reads them (either way up).
-  const auto front = ReaderUtils::frontPageButtons(mappedInput);
+  const auto front = ReaderUtils::getFrontPageTurnButtons(mappedInput);
   const bool next = mappedInput.wasPressed(Button::PageForward) || mappedInput.wasPressed(front.next);
-  const bool prev = mappedInput.wasPressed(Button::PageBack) || mappedInput.wasPressed(front.prev);
+  const bool prev = mappedInput.wasPressed(Button::PageBack) || mappedInput.wasPressed(front.previous);
   const int press = next == prev ? 0 : (next ? 1 : -1);
   const auto steps = repeat.update(press, ReaderUtils::heldPageTurn(mappedInput), mappedInput.getHeldTime());
   if (steps.cells != 0 || steps.sheets != 0) {

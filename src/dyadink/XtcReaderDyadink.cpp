@@ -289,9 +289,9 @@ bool XtcReaderActivity::handleLoupeInput() {
     return true;
   }
   // R-NEXT and R-PREV step through the regions; L-NEXT and L-PREV turn pages.
-  const auto front = ReaderUtils::frontPageButtons(mappedInput);
+  const auto front = ReaderUtils::getFrontPageTurnButtons(mappedInput);
   const bool regionNext = mappedInput.wasPressed(front.next);
-  const bool regionPrev = mappedInput.wasPressed(front.prev);
+  const bool regionPrev = mappedInput.wasPressed(front.previous);
   const bool pageNext = mappedInput.wasPressed(Button::PageForward);
   const bool pagePrev = mappedInput.wasPressed(Button::PageBack);
   if (!regionNext && !regionPrev && !pageNext && !pagePrev) return true;
