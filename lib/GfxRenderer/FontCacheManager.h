@@ -43,7 +43,6 @@ class FontCacheManager {
   // still empty them. Defaults to on when the board has PSRAM, decided on first use.
   void setPersistentCaches(bool on) { persistence_ = on ? Persistence::On : Persistence::Off; }
   bool persistentCaches() const;
-  void logStats(const char* label = "render");
   void resetStats();
 
   // Scan-mode API: called by GfxRenderer::drawText() during scan pass
