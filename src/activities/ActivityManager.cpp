@@ -162,7 +162,8 @@ void ActivityManager::loop() {
 
 #if FREEINK_DEVICE_DYADINK
   if (dual_panel::previewDue()) requestUpdate();
-  {
+  // Not while a deferred screen change waits: the activity has let go of its resources.
+  if (pendingAction == PendingAction::None) {
     // Spec 6.3: MENU + SELECT held 3 s opens the quick panel. While the chord
     // is down the screens get no input, so neither key's own hold acts.
     static ChordDetector quickPanelChord(3000);
@@ -195,7 +196,8 @@ void ActivityManager::loop() {
   }
 #endif
 
-  if (currentActivity) {
+  // Radio shutdown can defer a screen change after the outgoing activity has released its resources.
+  if (currentActivity && pendingAction == PendingAction::None) {
     if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
       if (currentActivity->handleHomeGesture()) {
         return;
