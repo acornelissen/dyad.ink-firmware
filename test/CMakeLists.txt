@@ -109,6 +109,7 @@ add_subdirectory(clipping_preview)
 add_subdirectory(sentence_span)
 add_subdirectory(selection_handles)
 add_subdirectory(glyph_bitmap)
+add_subdirectory(bmp_stream_writer)
 
 add_subdirectory(clipping_store)
 add_subdirectory(reader_session)
