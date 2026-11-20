@@ -15,6 +15,7 @@
 
 #include "Epub/BookMetadataCache.h"
 #include "ZipFile.h"
+#include "test/ScopedTempDir.h"
 
 // Counting allocator: heap bytes allocated while `counting` is set and not yet freed.
 namespace heap {
@@ -64,14 +65,8 @@ uint32_t chapterBytes(const int i) {
   return (i % 37 == 5 || (i >= 30 && i < 35)) ? 0 : 1500 + static_cast<uint32_t>(i) * 7919 % 30000;
 }
 
-std::string cacheDir() {
-  return testing::TempDir() + "book_metadata_cache_" + testing::UnitTest::GetInstance()->current_test_info()->name();
-}
-
 // Writes book.bin through the cache's own writer; returns every chapter's cumulative size.
 std::vector<uint32_t> buildBook(const std::string& dir, const int spineCount) {
-  std::filesystem::remove_all(dir);
-  std::filesystem::create_directories(dir);
   zipEntrySizes.clear();
   std::vector<uint32_t> cumulative;
   for (int i = 0; i < spineCount; i++) {
@@ -95,8 +90,10 @@ std::vector<uint32_t> buildBook(const std::string& dir, const int spineCount) {
 TEST(BookMetadataCacheHeap, ResidentHeapDoesNotGrowWithSpineCount) {
   size_t resident[2] = {};
   for (const int spineCount : {30, 5000}) {
-    const std::vector<uint32_t> cumulative = buildBook(cacheDir(), spineCount);
-    BookMetadataCache cache(cacheDir());
+    const ScopedTempDir tempDir;
+    const auto cacheDir = tempDir.path().string();
+    const std::vector<uint32_t> cumulative = buildBook(cacheDir, spineCount);
+    BookMetadataCache cache(cacheDir);
     heap::live = 0;
     heap::counting = true;
     EXPECT_TRUE(cache.load());
@@ -111,13 +108,15 @@ TEST(BookMetadataCacheHeap, ResidentHeapDoesNotGrowWithSpineCount) {
 
 // book.bin cut short inside a window: the window answers the total before it, never less.
 TEST(BookMetadataCacheSizes, TruncatedWindowFallsBackToTheTotalBeforeIt) {
-  const std::vector<uint32_t> cumulative = buildBook(cacheDir(), 100);
-  const std::string path = cacheDir() + "/book.bin";
+  const ScopedTempDir tempDir;
+  const auto cacheDir = tempDir.path().string();
+  const std::vector<uint32_t> cumulative = buildBook(cacheDir, 100);
+  const auto path = tempDir.path() / "book.bin";
   std::ifstream in(path, std::ios::binary);
   const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const size_t href = bytes.find(chapterHref(64));
   ASSERT_NE(href, std::string::npos);
-  BookMetadataCache cache(cacheDir());
+  BookMetadataCache cache(cacheDir);
   ASSERT_TRUE(cache.load());
   EXPECT_EQ(cache.getCumulativeSize(0), cumulative[0]);
   std::filesystem::resize_file(path, href + chapterHref(64).size());  // just before item 64's size
@@ -134,9 +133,11 @@ TEST(BookMetadataCacheSizes, TruncatedWindowFallsBackToTheTotalBeforeIt) {
 // The lookup answers what a scan of every item answers, for every boundary, and reads at most one window.
 TEST(BookMetadataCacheSizes, SpineIndexForSizeMatchesLinearScan) {
   for (const int spineCount : {100, 5000}) {
-    const std::vector<uint32_t> cumulative = buildBook(cacheDir(), spineCount);
-    BookMetadataCache scanned(cacheDir());
-    BookMetadataCache cache(cacheDir());
+    const ScopedTempDir tempDir;
+    const auto cacheDir = tempDir.path().string();
+    const std::vector<uint32_t> cumulative = buildBook(cacheDir, spineCount);
+    BookMetadataCache scanned(cacheDir);
+    BookMetadataCache cache(cacheDir);
     ASSERT_TRUE(scanned.load() && cache.load());
     std::vector<uint32_t> totals;
     for (int i = 0; i < spineCount; i++) totals.push_back(scanned.getCumulativeSize(i));
@@ -217,8 +218,10 @@ constexpr size_t EIGHT_MB = 8u << 20;
 // With PSRAM every spine and contents entry matches the card's copy, and later lookups no longer
 // read the card: overwriting book.bin changes nothing. Closing the book frees the table.
 TEST(BookMetadataCacheEntries, PsramTableServesTheSameEntriesAsTheCard) {
-  buildBookWithContents(cacheDir(), 450, 0);
-  BookMetadataCache fromCard(cacheDir());
+  const ScopedTempDir tempDir;
+  const auto cacheDir = tempDir.path().string();
+  buildBookWithContents(cacheDir, 450, 0);
+  BookMetadataCache fromCard(cacheDir);
   ASSERT_TRUE(fromCard.load());
   {
     PsramBoard board(0);
@@ -226,17 +229,17 @@ TEST(BookMetadataCacheEntries, PsramTableServesTheSameEntriesAsTheCard) {
   }
   PsramBoard board(EIGHT_MB);
   {
-    auto fromRam = std::make_unique<BookMetadataCache>(cacheDir());
+    auto fromRam = std::make_unique<BookMetadataCache>(cacheDir);
     ASSERT_TRUE(fromRam->load());
     expectSameEntries(fromCard, *fromRam);
     EXPECT_EQ(halMemoryTestPsramAllocations, 1);
     EXPECT_GT(halMemoryTestPsramLive, 0u);
-    EXPECT_LE(halMemoryTestPsramLive, std::filesystem::file_size(cacheDir() + "/book.bin"));
+    EXPECT_LE(halMemoryTestPsramLive, std::filesystem::file_size(cacheDir + "/book.bin"));
 
     // Snapshot what the card says, then wipe it; the RAM copy must still answer the same.
     std::vector<BookMetadataCache::TocEntry> toc;
     for (int i = 0; i < fromCard.getTocCount(); i++) toc.push_back(fromCard.getTocEntry(i));
-    const std::string path = cacheDir() + "/book.bin";
+    const std::string path = cacheDir + "/book.bin";
     const auto size = std::filesystem::file_size(path);
     {
       std::ofstream out(path, std::ios::binary | std::ios::in);
@@ -254,12 +257,14 @@ TEST(BookMetadataCacheEntries, PsramTableServesTheSameEntriesAsTheCard) {
 
 // Entries over the limit stay on the card, read exactly as without PSRAM.
 TEST(BookMetadataCacheEntries, OverTheLimitStaysOnTheCard) {
-  buildBookWithContents(cacheDir(), 2000, 200);
-  ASSERT_GT(std::filesystem::file_size(cacheDir() + "/book.bin"), BookMetadataCache::ENTRY_TABLE_MAX_BYTES + 1024);
-  BookMetadataCache fromCard(cacheDir());
+  const ScopedTempDir tempDir;
+  const auto cacheDir = tempDir.path().string();
+  buildBookWithContents(cacheDir, 2000, 200);
+  ASSERT_GT(std::filesystem::file_size(cacheDir + "/book.bin"), BookMetadataCache::ENTRY_TABLE_MAX_BYTES + 1024);
+  BookMetadataCache fromCard(cacheDir);
   ASSERT_TRUE(fromCard.load());
   PsramBoard board(EIGHT_MB);
-  BookMetadataCache large(cacheDir());
+  BookMetadataCache large(cacheDir);
   ASSERT_TRUE(large.load());
   expectSameEntries(fromCard, large);
   EXPECT_EQ(halMemoryTestPsramAllocations, 0);
@@ -268,9 +273,11 @@ TEST(BookMetadataCacheEntries, OverTheLimitStaysOnTheCard) {
 
 // A board without PSRAM never asks for the table and keeps reading the card.
 TEST(BookMetadataCacheEntries, WithoutPsramTheTableIsNeverAllocated) {
-  buildBookWithContents(cacheDir(), 120, 0);
+  const ScopedTempDir tempDir;
+  const auto cacheDir = tempDir.path().string();
+  buildBookWithContents(cacheDir, 120, 0);
   PsramBoard board(0);
-  BookMetadataCache cache(cacheDir());
+  BookMetadataCache cache(cacheDir);
   ASSERT_TRUE(cache.load());
   for (int i = 0; i < cache.getSpineCount(); i++) EXPECT_EQ(cache.getSpineEntry(i).href, chapterHref(i));
   for (int i = 0; i < cache.getTocCount(); i++) cache.getTocEntry(i);
@@ -280,9 +287,11 @@ TEST(BookMetadataCacheEntries, WithoutPsramTheTableIsNeverAllocated) {
 
 // A contents entry that points past the end of book.bin keeps the whole book on the card.
 TEST(BookMetadataCacheEntries, EntryOutsideTheFileStaysOnTheCard) {
-  buildBookWithContents(cacheDir(), 40, 0);
-  const std::string path = cacheDir() + "/book.bin";
-  BookMetadataCache probe(cacheDir());
+  const ScopedTempDir tempDir;
+  const auto cacheDir = tempDir.path().string();
+  buildBookWithContents(cacheDir, 40, 0);
+  const std::string path = cacheDir + "/book.bin";
+  BookMetadataCache probe(cacheDir);
   ASSERT_TRUE(probe.load());
   const int lastToc = probe.getSpineCount() + probe.getTocCount() - 1;
   const std::string firstTitle = probe.getTocEntry(0).title;
@@ -298,7 +307,7 @@ TEST(BookMetadataCacheEntries, EntryOutsideTheFileStaysOnTheCard) {
     out.write(reinterpret_cast<const char*>(&pastTheEnd), sizeof(pastTheEnd));
   }
   PsramBoard board(EIGHT_MB);
-  BookMetadataCache cache(cacheDir());
+  BookMetadataCache cache(cacheDir);
   ASSERT_TRUE(cache.load());
   EXPECT_EQ(cache.getSpineEntry(0).href, chapterHref(0));
   EXPECT_EQ(cache.getTocEntry(0).title, firstTitle);
