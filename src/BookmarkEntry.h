@@ -25,4 +25,6 @@ struct BookmarkEntry {
   // dip-q1f.18: kept when the lid closed, at this time (epoch seconds, UTC);
   // 0 for a bookmark the reader made.
   int64_t closedAt = 0;
+  // The sync server already holds this bookmark, so only its removal needs uploading.
+  bool synced = false;
 };
