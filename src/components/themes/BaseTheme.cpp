@@ -326,13 +326,12 @@ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* top
 }
 
 namespace {
-// headerBand preserves the bottom edge while moving the top by this amount.
-int headerBandTopShift(const GfxRenderer& renderer) {
+// headerBand moves the band's top edge by this amount so the status row starts
+// at HEADER_STATUS_TOP on every theme. Bezel clearance stays in headerOffsetY.
+int headerBandTopShift() {
   // A theme with the battery on the title's line has no status strip to clear.
   if (UITheme::getInstance().getMetrics().headerBatteryInline) return 0;
-  int top, right, bottom, left;
-  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  return std::max(BaseTheme::HEADER_STATUS_TOP, top) - UITheme::getInstance().getMetrics().topPadding;
+  return BaseTheme::HEADER_STATUS_TOP - UITheme::getInstance().getMetrics().topPadding;
 }
 }  // namespace
 
@@ -382,13 +381,17 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   props.leadingSize = headerButtonSize;
   props.trailingSize = headerButtonSize;
   props.leadingStyles = freeink::ui::plainStyles(freeink::ui::Paint::solid(freeink::ui::Color::Black));
-  props.actionOffsetY = static_cast<int16_t>(strip + (bandHeight - strip - headerButtonSize) / 2 - 4 + opticalDrop);
-  // The bottom edge stays fixed as headerBand lowers the top by the board
-  // offset plus the status clearance. Compensate half the total movement
-  // so the centered title stays aligned with top-relative action buttons.
-  // Divide once to round odd offsets consistently.
-  const int topOffset = BoardConfig::ACTIVE.headerOffsetY + headerBandTopShift(renderer);
-  props.titleOffsetY = static_cast<int16_t>(strip / 2 + topOffset / 2);
+  // Only the status row moves to the shared slot. The title and buttons keep
+  // the theme's own layout: they center below the theme's strip height, and
+  // the band-top shift is taken back out (in full for the top-relative
+  // buttons, half for the band-centered title).
+  const int16_t contentStrip = metrics.headerBatteryInline ? 0 : static_cast<int16_t>(metrics.batteryBarHeight);
+  const int shift = headerBandTopShift();
+  props.actionOffsetY =
+      static_cast<int16_t>(contentStrip + (bandHeight - contentStrip - headerButtonSize) / 2 - 4 + opticalDrop - shift);
+  // headerBand lowers only the band's top edge by headerOffsetY, which moves a
+  // centered title half as far as the buttons; the second half goes here.
+  props.titleOffsetY = static_cast<int16_t>(contentStrip / 2 + (BoardConfig::ACTIVE.headerOffsetY - shift) / 2);
   status.stripHeight = strip;
   status.clockCentered = false;
 
@@ -406,9 +409,9 @@ freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freei
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   const auto l = static_cast<int16_t>(left);
   const auto r = static_cast<int16_t>(right);
-  // Move the top edge to Lyra's status clearance without moving the header's
+  // Move the top edge to the shared status slot without moving the header's
   // bottom edge or changing the available content area below it.
-  const int16_t shift = static_cast<int16_t>(headerBandTopShift(renderer));
+  const int16_t shift = static_cast<int16_t>(headerBandTopShift());
   const int16_t offset = static_cast<int16_t>(BoardConfig::ACTIVE.headerOffsetY + shift);
   props.bleed = freeink::ui::Insets{0, r, 0, l};
   const int corner = BoardConfig::ACTIVE.cornerRadius;
