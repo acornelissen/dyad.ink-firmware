@@ -807,8 +807,7 @@ void setupDisplayAndFonts(bool seamless = false) {
   }
 #endif
 
-  // Discover and load SD card fonts
-  sdFontSystem.begin(renderer);
+  sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
 
   LOG_DBG("MAIN", "Fonts setup");
 #if FREEINK_DEVICE_DYADINK
