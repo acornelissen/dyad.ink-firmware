@@ -9,11 +9,14 @@
 #include <esp_attr.h>
 #include <esp_sleep.h>
 #include <esp_timer.h>
+#include <soc/gpio_periph.h>
+#include <soc/io_mux_reg.h>
 
 namespace idle_sleep {
 namespace {
-constexpr uint64_t MAX_SLEEP_US = 1000ULL * 1000;
-constexpr uint32_t STATS_MAGIC = 0x4C534C50;  // "LSLP"
+constexpr uint32_t STATS_MAGIC = 0x4C534C51;  // "LSLQ"
+// The RTC's INT pin, also named in cover_clock (CoverClock.cpp).
+constexpr gpio_num_t RTC_INT = GPIO_NUM_8;
 RTC_NOINIT_ATTR uint32_t statsMagic;
 RTC_NOINIT_ATTR Stats counters;
 uint32_t usbUntilMs = 0;  // bench: light sleep allowed on USB until then
@@ -42,6 +45,13 @@ bool panelBusy() {
   return false;
 }
 
+// Only a pin whose input is enabled reads its pad; otherwise it reads low, which
+// is not a pulse. Reads the level without configuring the pin.
+bool rtcPulseLow() {
+  if (!REG_GET_BIT(GPIO_PIN_MUX_REG[RTC_INT], FUN_IE)) return false;
+  return gpio_get_level(RTC_INT) == 0;
+}
+
 void arm(const int8_t pin, const gpio_int_type_t level) {
   if (pin >= 0) gpio_wakeup_enable(static_cast<gpio_num_t>(pin), level);
 }
@@ -65,19 +75,27 @@ bool sleep() {
   // charger that answers and reports no VIN counts as battery: a failed read
   // must not, as HalGPIO's charging fallback reads "no USB" once charged.
   static const BatteryMonitor battery;
-  bool known = false;
-  const bool vin = battery.isExternalPowerPresent(&known);
-  if ((vin || !known) && !allowedOnUsb()) {
-    counters.usbRefusals++;
-    return false;
-  }
-  if (anyKeyDown(keys)) {
-    counters.keyRefusals++;
-    return false;
-  }
-  if (panelBusy()) {
-    counters.busyRefusals++;
-    return false;
+  Gate gate{};
+  gate.usbPresent = battery.isExternalPowerPresent(&gate.usbKnown);
+  gate.usbAllowed = allowedOnUsb();
+  gate.keyDown = anyKeyDown(keys);
+  gate.panelBusy = panelBusy();
+  gate.rtcPulseLow = rtcPulseLow();
+  switch (refusal(gate)) {
+    case Refusal::None:
+      break;
+    case Refusal::Usb:
+      counters.usbRefusals++;
+      return false;
+    case Refusal::Key:
+      counters.keyRefusals++;
+      return false;
+    case Refusal::Busy:
+      counters.busyRefusals++;
+      return false;
+    case Refusal::RtcPulse:
+      counters.rtcRefusals++;
+      return false;
   }
 
   const int8_t lid = BoardConfig::ACTIVE.input.lidSensor;

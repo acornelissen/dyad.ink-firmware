@@ -4,10 +4,17 @@
 
 // dip-7cg.58: light sleep while awake and idle. Both panels and the cover keep
 // what they show; only the CPU stops, until a key, the lid, the RTC's minute
-// pulse (when the cover clock's ULP is running) or a one-second timer wakes it.
-// The timer keeps the loop's own checks (auto sleep, battery, the cover clock
-// without its ULP) at most a second late.
+// pulse (when armed) or a five-second timer wakes it. The loop's own checks
+// (battery 30 s, charge window 10 s, frontlight warmth 20 s, auto sleep in
+// minutes) all have longer periods, so the timer only has to bound their delay.
 namespace idle_sleep {
+
+// dip-7cg.75.3: power saving (and with it light sleep) starts this long after
+// the last key, not after the HAL's 3 s: a page turn is followed by a read.
+constexpr uint32_t POWER_SAVING_AFTER_MS = 400;
+
+// dip-7cg.75.7: the longest one light sleep lasts.
+constexpr uint64_t MAX_SLEEP_US = 5ULL * 1000 * 1000;
 
 // Counted since the last reset of the counters, kept through reboots (RTC
 // memory) so a run on battery can be read back over USB afterwards.
@@ -16,12 +23,36 @@ struct Stats {
   uint32_t sleptMs;
   uint32_t keyWakes;
   uint32_t lidWakes;
-  uint32_t timerWakes;
+  uint32_t timerWakes;    // the MAX_SLEEP_US timer ran out
   uint32_t otherWakes;    // the RTC's minute pulse, or a wake no pin explains
   uint32_t keyRefusals;   // tries a key down turned away
   uint32_t busyRefusals;  // tries a refreshing panel turned away
   uint32_t usbRefusals;   // tries the charger turned away: VIN present, or not read
+  uint32_t rtcRefusals;   // tries turned away while the RTC's minute pulse was low
 };
+
+// dip-7cg.75.11: why one light sleep is not entered, in the order checked.
+enum class Refusal : uint8_t { None, Usb, Key, Busy, RtcPulse };
+
+struct Gate {
+  bool usbPresent;  // VIN seen
+  bool usbKnown;    // the charger answered
+  bool usbAllowed;  // bench: light sleep on USB power allowed
+  bool keyDown;
+  bool panelBusy;
+  bool rtcPulseLow;  // RTC_INT is low: the 15.6 ms minute pulse is on
+};
+
+// USB-Serial-JTAG stops in light sleep, so only a charger that answers and
+// reports no VIN counts as battery. The RTC's pulse is a low-level wake source:
+// sleeping while it is low wakes again at once, so the sleep waits it out.
+inline Refusal refusal(const Gate& g) {
+  if ((g.usbPresent || !g.usbKnown) && !g.usbAllowed) return Refusal::Usb;
+  if (g.keyDown) return Refusal::Key;
+  if (g.panelBusy) return Refusal::Busy;
+  if (g.rtcPulseLow) return Refusal::RtcPulse;
+  return Refusal::None;
+}
 
 #if FREEINK_DEVICE_DYADINK
 // One light sleep, if nothing on the board needs the CPU: false on USB power,
