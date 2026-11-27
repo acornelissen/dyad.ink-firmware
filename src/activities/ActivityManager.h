@@ -94,7 +94,9 @@ class ActivityManager {
   void goToBrowser();
   void goToPlugins(bool showOpds);
   void goToReader(std::string path, bool allowFastInitialRefresh = false);
-  void goToSleep(bool fromTimeout = false);
+  // `keepFrame`: the caller has decided this sleep keeps the current frame
+  // (Quick Resume), whatever the sleep screen setting says.
+  void goToSleep(bool fromTimeout = false, bool keepFrame = false);
   void goToBoot();
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   void goToCrashReport();
