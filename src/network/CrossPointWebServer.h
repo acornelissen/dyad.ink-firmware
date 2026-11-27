@@ -65,6 +65,10 @@ class CrossPointWebServer {
   // Check if server is running
   bool isRunning() const { return running; }
 
+  // Milliseconds since a client was last heard from: an HTTP request, a chunk
+  // of an upload or a WebSocket message. Counted from begin() until the first.
+  uint32_t msSinceClientActivity() const;
+
   WsUploadStatus getWsUploadStatus() const;
 
   // An HTTP upload holds handleClient() until its body is read, so this is polled on each chunk.
@@ -87,6 +91,7 @@ class CrossPointWebServer {
   void answerDiscovery() const;
   std::function<bool()> uploadCancelCheck;
   bool dropUploadIfCancelled() const;
+  mutable uint32_t lastClientActivityAt = 0;  // millis(); mutable for the upload poll
 
   // WebSocket upload state
   void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);

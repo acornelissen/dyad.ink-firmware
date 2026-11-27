@@ -2,6 +2,7 @@
 #include <Logging.h>
 
 #include <cassert>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -45,6 +46,12 @@ class Activity {
 
   virtual bool skipLoopDelay() { return false; }
   virtual bool preventAutoSleep() { return false; }
+  // While preventAutoSleep() holds: how long the screen has only been waiting,
+  // in ms. 0 means work is in progress. A screen that waits on a client gives
+  // the time since it last heard from one; one that waits on keys alone gives
+  // AWAITS_KEYS. A product may end a hold that has waited too long.
+  static constexpr uint32_t AWAITS_KEYS = UINT32_MAX;
+  virtual uint32_t autoSleepHoldWaitingMs() { return 0; }
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }

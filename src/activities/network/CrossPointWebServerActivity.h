@@ -76,4 +76,5 @@ class CrossPointWebServerActivity final : public Activity {
   void render(RenderLock&&) override;
   bool skipLoopDelay() override { return webServer && webServer->isRunning(); }
   bool preventAutoSleep() override { return webServer && webServer->isRunning(); }
+  uint32_t autoSleepHoldWaitingMs() override { return webServer ? webServer->msSinceClientActivity() : 0; }
 };

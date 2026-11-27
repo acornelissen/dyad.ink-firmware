@@ -40,6 +40,16 @@ class FontDownloadActivity final : public UiListActivity {
            // during downloading.
            state_ == COMPLETE || state_ == ERROR;
   }
+  // The result screens only wait for a key. Timed from the first poll that
+  // sees one, so the synchronous download's own time does not count.
+  uint32_t autoSleepHoldWaitingMs() override {
+    if (state_ != COMPLETE && state_ != ERROR) {
+      resultSeenAt_ = 0;
+      return 0;
+    }
+    if (resultSeenAt_ == 0) resultSeenAt_ = millis() | 1;
+    return millis() - resultSeenAt_;
+  }
   bool skipLoopDelay() override { return true; }
 
  private:
@@ -77,6 +87,7 @@ class FontDownloadActivity final : public UiListActivity {
   static constexpr size_t MAX_SCRIPT_GROUPS = 32;
 
   State state_ = WIFI_SELECTION;
+  uint32_t resultSeenAt_ = 0;  // millis() when a result screen was first polled; 0 = none
   FontInstaller fontInstaller_;
 
   // Manifest data
