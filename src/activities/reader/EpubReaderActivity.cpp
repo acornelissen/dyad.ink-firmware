@@ -61,6 +61,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "components/themes/dyadell/DyadellTheme.h"
+#include "dyadink/BookSearchActivity.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
 #include "dyadink/CoverDisplay.h"
@@ -1385,6 +1386,22 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
         companionShown = !companionShown;
       }
       requestUpdate();
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::SEARCH: {
+      // dip-q1f.31: from the page being read; a hit comes back as a position.
+      uint32_t offset = 0;
+      {
+        RenderLock lock;
+        if (section) {
+          offset = section->getVisibleTextOffsetForPage(section->currentPage).value_or(0);
+        } else if (cachedSpineIndex == currentSpineIndex) {
+          offset = cachedVisibleTextOffset.value_or(0);  // the chapter list released the section
+        }
+      }
+      startActivityForResult(
+          std::make_unique<BookSearchActivity>(renderer, mappedInput, epub, currentSpineIndex, offset),
+          progressChangeResultHandler);
       break;
     }
 #endif

@@ -973,6 +973,64 @@ void showNote(const std::string& heading, const std::string& position, const std
   refreshPending = true;
 }
 
+void showPassage(const char* chapter, const char* position, const char* text, const size_t matchStart,
+                 const size_t matchLength) {
+  visitState.claimed = true;
+  if (!panelBPresent || !chapter || !position || !text) return;
+  const std::string body(text);
+  const std::string key = std::string("\x07") + chapter + '\x1f' + position + '\x1f' + body + '\x1f' +
+                          std::to_string(matchStart) + '\x1f' + std::to_string(matchLength);
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  // As a setting's context: flush left, level with panel A's list.
+  constexpr int LEFT = 28;
+  const int right = rendererB.getScreenWidth() - 48;
+  int y = 141;
+  for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, chapter, right - LEFT, 2, EpdFontFamily::BOLD)) {
+    rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += 34;
+  }
+  rendererB.drawText(UI_10_FONT_ID, LEFT, y + 2, position);
+  y += 52;
+  // The passage, word by word, so the phrase's words can be bold.
+  constexpr int LINE = 36;
+  const int bottom = rendererB.getScreenHeight() - 70;
+  const int space = rendererB.getSpaceWidth(UI_12_FONT_ID);
+  const size_t matchEnd = matchStart + matchLength;
+  int x = LEFT;
+  for (size_t pos = 0; pos < body.size() && y + LINE <= bottom;) {
+    size_t end = body.find(' ', pos);
+    if (end == std::string::npos) end = body.size();
+    // A word wider than the column (text with no spaces: Chinese, Japanese,
+    // Thai) is cut to what fits, at a codepoint.
+    while (pos < end && y + LINE <= bottom) {
+      const auto style = pos < matchEnd && end > matchStart ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+      size_t take = end;
+      int width = rendererB.getTextWidth(UI_12_FONT_ID, body.substr(pos, take - pos).c_str(), style);
+      if (x > LEFT && x + width > right) {
+        x = LEFT;
+        y += LINE;
+        continue;
+      }
+      while (width > right - LEFT && take > pos + 1) {
+        do {
+          take--;
+        } while (take > pos + 1 && (static_cast<unsigned char>(body[take]) & 0xC0) == 0x80);
+        width = rendererB.getTextWidth(UI_12_FONT_ID, body.substr(pos, take - pos).c_str(), style);
+      }
+      rendererB.drawText(UI_12_FONT_ID, x, y, body.substr(pos, take - pos).c_str(), true, style);
+      x += width + space;
+      pos = take;
+    }
+    pos = end + 1;
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
 void showSleepScreen(const std::string& bookPath) {
   visitState.claimed = true;
   if (!panelBPresent) return;

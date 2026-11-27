@@ -32,6 +32,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
     DELETE_CACHE,
     DICTIONARY,
     COMPANION,  // dip-q1f.5, dyad.ink spreads
+    SEARCH,     // dip-q1f.31, dyad.ink: search inside the book
     MORE        // dip-7cg.52: dyad.ink, the rarely used actions in one list
   };
 
@@ -66,7 +67,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
 #if FREEINK_DEVICE_DYADINK
-  static constexpr size_t MAX_MENU_ITEMS = 20;  // with Companion panel (dip-q1f.5)
+  static constexpr size_t MAX_MENU_ITEMS = 21;  // with Companion panel (dip-q1f.5) and Search (dip-q1f.31)
 #else
   static constexpr size_t MAX_MENU_ITEMS = 19;
 #endif

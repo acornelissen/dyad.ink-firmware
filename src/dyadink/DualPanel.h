@@ -154,6 +154,12 @@ void showNote(const std::string& heading, const std::string& position, const std
 // deepSleep() settles it.
 void showSleepScreen(const std::string& bookPath);
 
+// dip-q1f.31: a search hit on panel B while the hits list is on panel A: the
+// chapter, which hit it is, and the text around the phrase, the phrase's words
+// in bold (`matchStart` and `matchLength` in bytes of `text`). Redrawn only
+// when it changes, refreshed in the background.
+void showPassage(const char* chapter, const char* position, const char* text, size_t matchStart, size_t matchLength);
+
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).
 void deepSleep();

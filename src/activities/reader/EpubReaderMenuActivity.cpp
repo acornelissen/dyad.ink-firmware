@@ -47,11 +47,12 @@ void EpubReaderMenuActivity::arrangeForDyadink() {
   // Go home third, not first: the menu opens on the first row, and a stray
   // SELECT should not leave the book.
   static constexpr MenuAction ORDER[] = {
-      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,        MenuAction::BOOKMARKS,
-      MenuAction::FOOTNOTES,      MenuAction::SAVE_CLIPPING,   MenuAction::VIEW_CLIPPINGS, MenuAction::COMPANION,
-      MenuAction::TEXT_SETTINGS,  MenuAction::NIGHT_MODE,      MenuAction::FRONTLIGHT,     MenuAction::ROTATE_SCREEN,
-      MenuAction::AUTO_PAGE_TURN, MenuAction::GO_TO_PERCENT,   MenuAction::DICTIONARY,     MenuAction::BLUETOOTH,
-      MenuAction::SYNC,
+      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,
+      MenuAction::SEARCH,         MenuAction::BOOKMARKS,       MenuAction::FOOTNOTES,
+      MenuAction::SAVE_CLIPPING,  MenuAction::VIEW_CLIPPINGS,  MenuAction::COMPANION,
+      MenuAction::TEXT_SETTINGS,  MenuAction::NIGHT_MODE,      MenuAction::FRONTLIGHT,
+      MenuAction::ROTATE_SCREEN,  MenuAction::AUTO_PAGE_TURN,  MenuAction::GO_TO_PERCENT,
+      MenuAction::DICTIONARY,     MenuAction::BLUETOOTH,       MenuAction::SYNC,
   };
   static constexpr MenuAction RARE[] = {MenuAction::SCREENSHOT, MenuAction::DISPLAY_QR, MenuAction::DELETE_CACHE};
   std::vector<MenuItem> arranged;
@@ -131,6 +132,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (dual_panel::present() && spread::isPortrait(static_cast<spread::Orientation>(SETTINGS.orientation))) {
     items.push_back({MenuAction::COMPANION, StrId::STR_COMPANION_PANEL});
   }
+  items.push_back({MenuAction::SEARCH, StrId::STR_SEARCH});  // dip-q1f.31
 #endif
   if (!slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE)) {
     items.push_back({MenuAction::NIGHT_MODE, StrId::STR_NIGHT_MODE});
