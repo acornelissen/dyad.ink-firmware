@@ -1,0 +1,4 @@
+add_executable(BookProgressPlaceTest BookProgressPlaceTest.cpp)
+target_include_directories(BookProgressPlaceTest PRIVATE ../../src)
+target_link_libraries(BookProgressPlaceTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(BookProgressPlaceTest)

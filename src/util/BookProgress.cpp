@@ -15,7 +15,7 @@ uint32_t readLe32(const uint8_t* p) {
 }
 }  // namespace
 
-int loadBookProgress(const std::string& path) {
+int loadBookProgress(const std::string& path, BookProgressPlace* place) {
   uint8_t data[10]{};
   if (FsHelpers::hasReflowableBookExtension(path)) {
     // Metadata objects exceed the stack budget; only the featured book is loaded, once per entry.
@@ -36,6 +36,13 @@ int loadBookProgress(const std::string& path) {
     if (spine == epub->getSpineItemsCount()) return 100;
     if (spine > epub->getSpineItemsCount()) return -1;
     const float fraction = total > 0 && page != UINT16_MAX ? std::clamp(float(page) / total, 0.0f, 1.0f) : 0;
+    if (place) {
+      const auto before = static_cast<uint32_t>(spine >= 1 ? epub->getCumulativeSpineItemSize(spine - 1) : 0);
+      const auto through = static_cast<uint32_t>(epub->getCumulativeSpineItemSize(spine));
+      const auto known =
+          book_progress::placeOf(before, through, static_cast<uint32_t>(epub->getBookSize()), page, total);
+      if (known) *place = *known;
+    }
     return std::clamp(static_cast<int>(epub->calculateProgress(spine, fraction) * 100 + 0.5f), 0, 100);
   }
   if (FsHelpers::hasXtcExtension(path)) {
