@@ -79,6 +79,19 @@ void shutdown(const bool panelsAwake) {
   powerManager.startDeepSleep(gpio);
 }
 
+void sleepWithoutCard() {
+  LOG_INF("PWR", "No card: sleeping");
+  bench::noteSleep("no card");
+  HalPowerManager::Lock powerLock;  // full speed for the sleep's own work
+  RenderLock lock;                  // held to the sleep, as in shutdown()
+  display.deepSleep();
+  dual_panel::deepSleep();
+  Storage.prepareForDeepSleep();
+  // The settings never loaded, so the cover clock was not begun: setup()'s
+  // handBack hands the cover display back to the ULP as an early wake does.
+  powerManager.startDeepSleep(gpio);
+}
+
 void loop() {
   const unsigned long now = millis();
   if (lastCheckMs != 0 && now - lastCheckMs < CHECK_MS) return;

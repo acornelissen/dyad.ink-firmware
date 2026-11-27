@@ -20,6 +20,10 @@ void checkAtWake();
 // the charger's shutdown mode, which drops SYS until a charger is plugged in.
 void shutdown(bool panelsAwake);
 
+// dip-7cg.75.1: deep sleep from a boot that found no SD card. Nothing is saved
+// and no sleep screen is drawn: the panels keep the "no card" message.
+void sleepWithoutCard();
+
 // Spec 6.3: the quick panel's Sleep. Activities cannot sleep the board
 // themselves; the main loop takes the request and sleeps as on a timeout.
 void requestSleep();

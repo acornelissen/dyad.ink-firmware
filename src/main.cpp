@@ -69,6 +69,7 @@
 #endif
 #include "dyadink/FrontlightWarmth.h"
 #include "dyadink/IdleSleep.h"
+#include "dyadink/NoCard.h"
 #include "dyadink/PowerOff.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -642,9 +643,14 @@ void setupDisplayAndFonts(bool seamless = false) {
   // MENU (Back) joining first makes it the quick panel chord.
   mappedInputManager.setEarlyPressMs(120);
   coverDisplay.begin(halClock.oneHzClockOut());
-  if (cover_clock::begin()) LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
-  cover_display::restoreLastBook();
-  powerManager.setBeforeDeepSleep(cover_clock::releaseBus);
+  // Without a card the settings never loaded: the cover clock stays as the
+  // last full boot left it, and setup()'s handBack stays the sleep hook.
+  if (Storage.ready()) {
+    if (cover_clock::begin())
+      LOG_INF("CLK", "ULP minute ticks so far: %u", static_cast<unsigned>(cover_clock::ticks()));
+    cover_display::restoreLastBook();
+    powerManager.setBeforeDeepSleep(cover_clock::releaseBus);
+  }
   if (!seamless) dual_panel::showSplash();
 #endif
   activityManager.begin();
@@ -1058,18 +1064,9 @@ void loop() {
     bench::markBoot("loop");
   }
 #if FREEINK_DEVICE_DYADINK
-  // Booted without a card: look for one every two seconds and start afresh
-  // when it is in.
+  // Booted without a card: wait for one, sleeping and switching off as usual.
   if (waitingForCard) {
-    static unsigned long lastTry = 0;
-    if (millis() - lastTry >= 2000) {
-      lastTry = millis();
-      if (Storage.begin()) {
-        LOG_INF("MAIN", "SD card in, restarting");
-        ESP.restart();
-      }
-    }
-    delay(50);
+    no_card::loop();
     return;
   }
 #endif
