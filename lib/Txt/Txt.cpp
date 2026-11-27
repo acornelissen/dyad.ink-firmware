@@ -97,7 +97,7 @@ bool Txt::convertCoverImageToBmp(const std::string& imagePath, const std::string
   return success;
 }
 
-bool Txt::streamTxtToHtml(const std::string& filepath, Print& out) {
+bool Txt::streamTxtToHtml(const std::string& filepath, Print& out, const bool allowEarlyStop) {
   const uint32_t t0 = millis();
   HalFile src;
   if (!Storage.openFileForRead("TXT", filepath, src)) {
@@ -110,7 +110,7 @@ bool Txt::streamTxtToHtml(const std::string& filepath, Print& out) {
 
   const bool ok = TxtToHtml::stream(
       filepath, &src, [](void* ctx, uint8_t* buf, size_t size) { return static_cast<HalFile*>(ctx)->read(buf, size); },
-      out);
+      out, allowEarlyStop);
 
   LOG_DBG("TXT", "Converted TXT/MD to HTML in %lu ms (%zu bytes in)", millis() - t0, srcSize);
   return ok;

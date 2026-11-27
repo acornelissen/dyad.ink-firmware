@@ -31,7 +31,10 @@ class TxtToHtml {
   static const char* cacheVersionTag(std::string_view filename);
   static size_t escapedHtmlSize(std::string_view text);
   static void appendEscapedHtml(std::string& out, std::string_view text);
+  // Conversion stops at the first short write from `out`. With allowEarlyStop
+  // that means the sink has what it needs and returns true (as
+  // ZipFile::readFileToStream); otherwise it is a write failure.
   static bool stream(std::string_view filename, void* readerCtx, int (*readFn)(void* ctx, uint8_t* buf, size_t size),
-                     Print& out);
+                     Print& out, bool allowEarlyStop = false);
   static bool stream(std::string_view filename, std::string_view content, Print& out);
 };

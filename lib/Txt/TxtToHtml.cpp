@@ -24,7 +24,7 @@ void TxtToHtml::appendEscapedHtml(std::string& out, const std::string_view text)
 }
 
 bool TxtToHtml::stream(std::string_view filename, void* readerCtx, int (*readFn)(void* ctx, uint8_t* buf, size_t size),
-                       Print& out) {
+                       Print& out, const bool allowEarlyStop) {
   constexpr size_t IN_BUF_SIZE = 8192;
   constexpr size_t OUT_BUF_SIZE = 8192;
 
@@ -36,16 +36,18 @@ bool TxtToHtml::stream(std::string_view filename, void* readerCtx, int (*readFn)
   }
 
   size_t outPos = 0;
-  bool outputOk = true;
+  // Set on the first short write: nothing more is read, converted or written.
+  bool sinkStopped = false;
   auto flushOut = [&]() {
-    if (outPos > 0) {
+    if (outPos > 0 && !sinkStopped) {
       const size_t written = out.write(outBuf.get(), outPos);
-      outputOk = outputOk && (written == outPos);
-      outPos = 0;
+      sinkStopped = written != outPos;
     }
+    outPos = 0;
   };
 
   auto writeByte = [&](uint8_t b) {
+    if (sinkStopped) return;
     outBuf[outPos++] = b;
     if (outPos == OUT_BUF_SIZE) flushOut();
   };
@@ -69,7 +71,7 @@ bool TxtToHtml::stream(std::string_view filename, void* readerCtx, int (*readFn)
   size_t pendingSpaces = 0;
   int bytesRead = 0;
 
-  while ((bytesRead = readFn(readerCtx, inBuf.get(), IN_BUF_SIZE)) > 0) {
+  while (!sinkStopped && (bytesRead = readFn(readerCtx, inBuf.get(), IN_BUF_SIZE)) > 0) {
     int startIdx = 0;
     if (isStart) {
       isStart = false;
@@ -78,7 +80,7 @@ bool TxtToHtml::stream(std::string_view filename, void* readerCtx, int (*readFn)
       }
     }
 
-    for (int i = startIdx; i < bytesRead; i++) {
+    for (int i = startIdx; i < bytesRead && !sinkStopped; i++) {
       uint8_t b = inBuf[i];
       if (b == '\r') continue;
 
@@ -125,7 +127,7 @@ bool TxtToHtml::stream(std::string_view filename, void* readerCtx, int (*readFn)
 
   writeStr("\n</body>\n</html>\n");
   flushOut();
-  if (!outputOk) {
+  if (sinkStopped && !allowEarlyStop) {
     LOG_ERR("TXT", "Failed to stream complete HTML (write error or disk full)");
     return false;
   }
