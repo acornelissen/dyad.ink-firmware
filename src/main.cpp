@@ -70,6 +70,7 @@
 #endif
 #include "dyadink/FrontlightWarmth.h"
 #include "dyadink/IdleSleep.h"
+#include "dyadink/LidSleep.h"
 #include "dyadink/NoCard.h"
 #include "dyadink/PowerOff.h"
 #include "fontIds.h"
@@ -545,10 +546,12 @@ void enterDeepSleep(bool fromTimeout = false) {
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
   deliverSleepPluginEvents(bluetoothStopped);
 
-  const bool isQuickResumeSleep =
-      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-      (fromTimeout &&
-       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+  // dip-7cg.75.8: on dyad.ink a closed lid hides the panels, so that sleep
+  // keeps the pages too (lid_sleep); no other board reports a closed lid here.
+  const bool isQuickResumeSleep = lid_sleep::isQuickResume(
+      {SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME, fromTimeout,
+       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT,
+       FREEINK_DEVICE_DYADINK && halLid.isClosed()});
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
   // it visible until the first useful reader or home paint replaces it.
   APP_STATE.showBootScreen = false;
@@ -565,7 +568,7 @@ void enterDeepSleep(bool fromTimeout = false) {
         SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK ? std::string() : APP_STATE.openEpubPath);
   }
 #endif
-  activityManager.goToSleep(fromTimeout);
+  activityManager.goToSleep(fromTimeout, isQuickResumeSleep);
 #if FREEINK_DEVICE_DYADINK
   cover_display::beforeSleep();  // after the reader has saved its progress
 #endif
