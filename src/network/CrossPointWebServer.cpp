@@ -483,8 +483,12 @@ void CrossPointWebServer::begin() {
 
   // After the captive-portal redirect, so an operating system's own probes do
   // not count as a client being heard from.
-  server->addMiddleware([this](WebServer&, Middleware::Callback next) {
+  server->addMiddleware([this](WebServer& s, Middleware::Callback next) {
+    const HTTPMethod method = s.method();
+    const bool poll = method == HTTP_PROPFIND || method == HTTP_OPTIONS || method == HTTP_HEAD ||
+                      (method == HTTP_GET && s.uri() == "/api/plugin-jobs/claim");
     lastClientActivityAt = millis();
+    if (!poll) lastClientRequestAt = lastClientActivityAt;
     return next();
   });
 
@@ -523,7 +527,7 @@ void CrossPointWebServer::begin() {
   // catches hard CPU lockups, matching the rest of the application lifecycle.
 
   running = true;
-  lastClientActivityAt = millis();
+  lastClientActivityAt = lastClientRequestAt = millis();
 
   LOG_DBG("WEB", "Web server started on port %d", port);
   // Show the correct IP based on network mode
@@ -563,10 +567,12 @@ void CrossPointWebServer::resumeTransferServices() {
           (unsigned)ESP.getMaxAllocHeap());
 }
 
-uint32_t CrossPointWebServer::msSinceClientActivity() const { return millis() - lastClientActivityAt; }
+uint32_t CrossPointWebServer::msSinceClientActivity(const bool countPolls) const {
+  return millis() - (countPolls ? lastClientActivityAt : lastClientRequestAt);
+}
 
 bool CrossPointWebServer::dropUploadIfCancelled() const {
-  lastClientActivityAt = millis();  // polled on each chunk of an upload
+  lastClientActivityAt = lastClientRequestAt = millis();  // polled on each chunk of an upload
   if (!uploadCancelCheck || !uploadCancelCheck()) return false;
   // WebServer's next read of the body then fails and it raises UPLOAD_FILE_ABORTED.
   server->client().stop();
@@ -3113,7 +3119,7 @@ void CrossPointWebServer::wsEventCallback(uint8_t num, WStype_t type, uint8_t* p
 //   4. Server sends TEXT "DONE" or "ERROR:<message>" when complete
 void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
   if (num < WEBSOCKETS_SERVER_CLIENT_MAX) wsLastActivity[num] = type == WStype_DISCONNECTED ? 0 : millis();
-  if (type != WStype_DISCONNECTED) lastClientActivityAt = millis();
+  if (type != WStype_DISCONNECTED) lastClientActivityAt = lastClientRequestAt = millis();
   switch (type) {
     case WStype_DISCONNECTED:
       LOG_DBG("WS", "Client %u disconnected", num);

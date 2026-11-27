@@ -67,7 +67,9 @@ class CrossPointWebServer {
 
   // Milliseconds since a client was last heard from: an HTTP request, a chunk
   // of an upload or a WebSocket message. Counted from begin() until the first.
-  uint32_t msSinceClientActivity() const;
+  // Without `countPolls`, requests a client repeats by itself are left out:
+  // the plugin job poll, and a WebDAV mount's PROPFIND, OPTIONS and HEAD.
+  uint32_t msSinceClientActivity(bool countPolls = true) const;
 
   WsUploadStatus getWsUploadStatus() const;
 
@@ -92,6 +94,7 @@ class CrossPointWebServer {
   std::function<bool()> uploadCancelCheck;
   bool dropUploadIfCancelled() const;
   mutable uint32_t lastClientActivityAt = 0;  // millis(); mutable for the upload poll
+  mutable uint32_t lastClientRequestAt = 0;   // as above, automatic polls left out
 
   // WebSocket upload state
   void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length);

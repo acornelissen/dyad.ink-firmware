@@ -50,8 +50,10 @@ class Activity {
   // in ms. 0 means work is in progress. A screen that waits on a client gives
   // the time since it last heard from one; one that waits on keys alone gives
   // AWAITS_KEYS. A product may end a hold that has waited too long.
+  // `unattended` is true when nobody can be at the device (a closed lid): a
+  // client's automatic polling then does not count as hearing from it.
   static constexpr uint32_t AWAITS_KEYS = UINT32_MAX;
-  virtual uint32_t autoSleepHoldWaitingMs() { return 0; }
+  virtual uint32_t autoSleepHoldWaitingMs(bool /*unattended*/) { return 0; }
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }

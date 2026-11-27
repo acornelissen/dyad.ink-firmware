@@ -488,8 +488,8 @@ void ActivityManager::popActivity() {
 
 bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
 
-uint32_t ActivityManager::autoSleepHoldWaitingMs() const {
-  return currentActivity ? currentActivity->autoSleepHoldWaitingMs() : 0;
+uint32_t ActivityManager::autoSleepHoldWaitingMs(const bool unattended) const {
+  return currentActivity ? currentActivity->autoSleepHoldWaitingMs(unattended) : 0;
 }
 
 bool ActivityManager::requiresExclusiveStorageLoop() const {

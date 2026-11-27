@@ -147,5 +147,5 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }
-  uint32_t autoSleepHoldWaitingMs() override { return AWAITS_KEYS; }
+  uint32_t autoSleepHoldWaitingMs(bool) override { return AWAITS_KEYS; }
 };

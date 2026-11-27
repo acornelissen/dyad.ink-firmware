@@ -42,7 +42,7 @@ class FontDownloadActivity final : public UiListActivity {
   }
   // The result screens only wait for a key. Timed from the first poll that
   // sees one, so the synchronous download's own time does not count.
-  uint32_t autoSleepHoldWaitingMs() override {
+  uint32_t autoSleepHoldWaitingMs(bool) override {
     if (state_ != COMPLETE && state_ != ERROR) {
       resultSeenAt_ = 0;
       return 0;
