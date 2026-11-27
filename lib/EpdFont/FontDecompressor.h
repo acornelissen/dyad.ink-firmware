@@ -8,6 +8,8 @@ class FontDecompressor {
  public:
   static constexpr uint16_t MAX_PAGE_GLYPHS = 512;
   static constexpr uint8_t MAX_PAGE_SLOTS = 8;  // One per font/style pair: body R/B/I/BI plus heading sizes
+  // A merged slot grows to at most MAX_PAGE_GLYPHS glyphs and this many bitmap bytes.
+  static constexpr uint32_t MAX_MERGED_SLOT_BYTES = 64 * 1024;
 
   FontDecompressor() = default;
   ~FontDecompressor();
@@ -24,8 +26,12 @@ class FontDecompressor {
 
   // Pre-scan UTF-8 text and extract needed glyph bitmaps into a flat page buffer.
   // Each group is decompressed once into a temp buffer; only needed glyphs are kept.
+  // merge=false adds a slot per call until clearCache(). merge=true keeps one slot
+  // per font and adds only the glyphs it lacks, so repeated text inflates nothing.
+  // A merge past either slot cap rebuilds the slot for this text alone; a new font
+  // with every slot in use evicts the least recently prewarmed one.
   // Returns the number of glyphs that couldn't be loaded (0 on full success).
-  int prewarmCache(const EpdFontData* fontData, const char* utf8Text);
+  int prewarmCache(const EpdFontData* fontData, const char* utf8Text, bool merge = false);
 
   struct Stats {
     uint32_t cacheHits = 0;
@@ -38,6 +44,7 @@ class FontDecompressor {
     uint32_t peakTempBytes = 0;    // largest temp buffer in prewarm
     uint32_t getBitmapTimeUs = 0;  // cumulative getBitmap time (micros)
     uint32_t getBitmapCalls = 0;   // number of getBitmap calls
+    uint32_t groupInflates = 0;    // groups decompressed, by prewarm or the hot group
   };
   void logStats(const char* label = "FDC");
   void resetStats();
@@ -59,9 +66,12 @@ class FontDecompressor {
     const EpdFontData* fontData = nullptr;
     PageGlyphEntry* glyphs = nullptr;
     uint16_t glyphCount = 0;
+    uint32_t bufferBytes = 0;  // bytes of buffer holding extracted glyphs
+    uint32_t lastUse = 0;      // prewarmClock at the slot's last prewarm, for eviction
   };
   PageSlot pageSlots[MAX_PAGE_SLOTS] = {};
   uint8_t pageSlotCount = 0;
+  uint32_t prewarmClock = 0;
 
   // Hot group: last decompressed group (byte-aligned) for non-prewarmed fallback path.
   // Kept in byte-aligned format; individual glyphs are compacted on demand into hotGlyphBuf.
@@ -84,6 +94,16 @@ class FontDecompressor {
 
   void freePageBuffer();
   void freeHotGroup();
+  // Frees one slot and moves the last slot into its place.
+  void freeSlot(uint8_t index);
+  uint16_t collectGlyphs(const EpdFontData* fontData, const char* utf8Text, uint32_t* neededGlyphs);
+  int buildSlot(const EpdFontData* fontData, const uint32_t* neededGlyphs, uint16_t glyphCount, PageSlot& slot);
+  int mergeIntoSlot(const EpdFontData* fontData, uint32_t* neededGlyphs, uint16_t glyphCount);
+  // Decompresses the groups holding `glyphs` and copies each of those glyphs that
+  // `slot` lists as not yet extracted into slot.buffer from slot.bufferBytes on.
+  int extractGlyphs(const EpdFontData* fontData, PageSlot& slot, const uint32_t* glyphs, uint16_t glyphCount);
+  static int32_t findEntry(const PageSlot& slot, uint32_t glyphIndex);
+  static void sortEntries(PageSlot& slot);
   uint16_t getGroupIndex(const EpdFontData* fontData, uint32_t glyphIndex);
   uint32_t getAlignedOffset(const EpdFontData* fontData, uint16_t groupIndex, uint32_t glyphIndex);
   bool decompressGroup(const EpdFontData* fontData, uint16_t groupIndex, uint8_t* outBuf, uint32_t outSize);
