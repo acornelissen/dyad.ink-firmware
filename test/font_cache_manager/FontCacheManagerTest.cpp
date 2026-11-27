@@ -6,7 +6,9 @@
 
 #include "FontCacheManager.h"
 #include "FontDecompressor.h"
+#include "HalMemory.h"
 #include "SdCardFont.h"
+#include "TtfEpdFont.h"
 
 namespace {
 
@@ -144,6 +146,111 @@ TEST(FontCacheManagerTest, IncrementalPrewarmRequestsAccumulation) {
   manager.prewarmCache(7, "title", 1);
   ASSERT_EQ(1, font.prewarmCallCount);
   EXPECT_TRUE(font.prewarmCalls[0].accumulate);
+}
+
+namespace {
+
+// One font of each backend, for the persistence tests.
+struct AllBackends {
+  SdCardFont sdFont;
+  TtfEpdFont ttfFont;
+  EpdFontData builtinData{reinterpret_cast<const void*>(1)};
+  FontDecompressor decompressor;
+  std::map<int, EpdFontFamily> builtinFonts{{5, EpdFontFamily(&builtinData, nullptr, nullptr, nullptr)}};
+  std::map<int, SdCardFont*> sdFonts{{7, &sdFont}};
+  std::map<int, TtfEpdFont*> ttfFonts{{9, &ttfFont}};
+  FontCacheManager manager{builtinFonts, sdFonts, ttfFonts};
+
+  explicit AllBackends(const bool persistent) {
+    manager.setFontDecompressor(&decompressor);
+    manager.setPersistentCaches(persistent);
+  }
+
+  int clears() const { return sdFont.clearCacheCount + ttfFont.clearCacheCount + decompressor.clearCacheCount; }
+
+  void renderPage(const char* text) {
+    auto scope = manager.createPrewarmScope();
+    manager.recordText(text, 5, EpdFontFamily::REGULAR);
+    manager.recordText(text, 7, EpdFontFamily::REGULAR);
+    manager.recordText(text, 9, EpdFontFamily::REGULAR);
+    scope.endScanAndPrewarm();
+  }
+};
+
+struct PsramGuard {
+  explicit PsramGuard(const size_t bytes) { halMemoryTestPsramBytes = bytes; }
+  ~PsramGuard() { halMemoryTestPsramBytes = 0; }
+};
+
+}  // namespace
+
+TEST(FontCacheManagerTest, CachesPersistWhenTheBoardHasPsram) {
+  const std::map<int, EpdFontFamily> noBuiltinFonts;
+  const std::map<int, SdCardFont*> noSdFonts;
+  {
+    FontCacheManager manager(noBuiltinFonts, noSdFonts, kNoTtfFonts);
+    EXPECT_FALSE(manager.persistentCaches());
+  }
+  PsramGuard psram(8 * 1024 * 1024);
+  FontCacheManager manager(noBuiltinFonts, noSdFonts, kNoTtfFonts);
+  EXPECT_TRUE(manager.persistentCaches());
+}
+
+TEST(FontCacheManagerTest, WithoutPersistenceEachScopeClearsOnEntryAndExitAndReplaces) {
+  AllBackends fonts(false);
+  {
+    auto scope = fonts.manager.createPrewarmScope();
+    EXPECT_EQ(3, fonts.clears());
+    fonts.manager.recordText("ab", 5, EpdFontFamily::REGULAR);
+    fonts.manager.recordText("ab", 7, EpdFontFamily::REGULAR);
+    fonts.manager.recordText("ab", 9, EpdFontFamily::REGULAR);
+    scope.endScanAndPrewarm();
+    EXPECT_EQ(3, fonts.clears());
+  }
+  EXPECT_EQ(6, fonts.clears());
+  ASSERT_EQ(1, fonts.decompressor.prewarmCallCount);
+  EXPECT_FALSE(fonts.decompressor.prewarmCalls[0].merge);
+  ASSERT_EQ(1, fonts.sdFont.prewarmCallCount);
+  EXPECT_FALSE(fonts.sdFont.prewarmCalls[0].accumulate);
+  ASSERT_EQ(1, fonts.ttfFont.prewarmCallCount);
+  EXPECT_TRUE(fonts.ttfFont.prewarmCalls[0].build);
+}
+
+TEST(FontCacheManagerTest, PersistentScopesNeverClearAndOnlyAdd) {
+  AllBackends fonts(true);
+  fonts.renderPage("ab");
+  fonts.renderPage("abc");  // a later page: each backend adds what it lacks
+  EXPECT_EQ(0, fonts.clears());
+  ASSERT_EQ(2, fonts.decompressor.prewarmCallCount);
+  ASSERT_EQ(2, fonts.sdFont.prewarmCallCount);
+  ASSERT_EQ(2, fonts.ttfFont.prewarmCallCount);
+  for (int i = 0; i < 2; i++) {
+    EXPECT_TRUE(fonts.decompressor.prewarmCalls[i].merge);
+    EXPECT_TRUE(fonts.sdFont.prewarmCalls[i].accumulate);
+    EXPECT_FALSE(fonts.ttfFont.prewarmCalls[i].build);
+  }
+  EXPECT_STREQ("abc", fonts.sdFont.prewarmCalls[1].text);
+}
+
+TEST(FontCacheManagerTest, PersistentWholeSetPrewarmsAddInstead) {
+  AllBackends fonts(true);
+  fonts.manager.prewarmCache(7, "ab", 0x01, /*accumulate=*/false);
+  fonts.manager.prewarmCache(9, "ab", 0x01, /*accumulate=*/false);
+  ASSERT_EQ(1, fonts.sdFont.prewarmCallCount);
+  EXPECT_TRUE(fonts.sdFont.prewarmCalls[0].accumulate);
+  ASSERT_EQ(1, fonts.ttfFont.prewarmCallCount);
+  EXPECT_FALSE(fonts.ttfFont.prewarmCalls[0].build);
+}
+
+TEST(FontCacheManagerTest, PersistentCachesStillEmptyOnRequest) {
+  AllBackends fonts(true);
+  fonts.renderPage("ab");
+  fonts.manager.clearCache();  // the memory manager's eviction sink
+  EXPECT_EQ(3, fonts.clears());
+  fonts.manager.releaseSdFontCaches();  // heap-critical transitions
+  EXPECT_EQ(4, fonts.clears());         // the decompressor's cache is cleared again
+  EXPECT_EQ(1, fonts.sdFont.releaseCount);
+  EXPECT_EQ(1, fonts.ttfFont.releaseCount);
 }
 
 TEST(FontCacheManagerTest, ReleaseCallbackFiresOnReleaseSdFontCaches) {

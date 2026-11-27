@@ -402,7 +402,10 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp) {
     bytes = 0;
     px = 0;
   }
-  if (f.glyphs.size() >= f.maxGlyphs || f.used + bytes > f.cap) flushFace(f);
+  if (f.glyphs.size() >= f.maxGlyphs || f.used + bytes > f.cap) {
+    flushFace(f);
+    f.capFlushes++;
+  }
 
   // All growth below is exact and heap-checked (see reserveChecked). On a
   // failed grow, ask the memory manager to evict rebuildable caches (render
@@ -552,8 +555,18 @@ bool TtfEpdFont::build(const char* utf8, const uint8_t style) {
 }
 bool TtfEpdFont::addCoverage(const char* utf8, const uint8_t style) {
   if (!loaded_ || utf8 == nullptr || style >= 4) return false;
-  const auto* p = reinterpret_cast<const unsigned char*>(utf8);
-  while (*p != '\0') faultGlyph(faces_[style], utf8NextCodepoint(&p));
+  Face& f = faces_[style];
+  const bool hadGlyphs = !f.glyphs.empty();
+  const uint32_t flushesBefore = f.capFlushes;
+  const auto faultAll = [&]() {
+    const auto* p = reinterpret_cast<const unsigned char*>(utf8);
+    while (*p != '\0') faultGlyph(f, utf8NextCodepoint(&p));
+  };
+  faultAll();
+  // Filling up flushed the earlier glyphs, this text's first ones among them:
+  // one more pass faults those back in. A face that started empty would only
+  // overflow again.
+  if (hadGlyphs && f.capFlushes != flushesBefore) faultAll();
   return true;
 }
 

@@ -1,6 +1,7 @@
 #include "FontCacheManager.h"
 
 #include <FontDecompressor.h>
+#include <HalMemory.h>
 #include <Logging.h>
 #include <SdCardFont.h>
 #include <TtfEpdFont.h>
@@ -41,11 +42,20 @@ void FontCacheManager::releaseSdFontCaches() {
 #endif
 }
 
+bool FontCacheManager::persistentCaches() const {
+  if (persistence_ == Persistence::Unset) {
+    persistence_ = HalMemory::getPsramHeap().totalBytes > 0 ? Persistence::On : Persistence::Off;
+  }
+  return persistence_ == Persistence::On;
+}
+
 void FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask, bool accumulate) {
   // TTF (vector) font prewarm path. This is the single dispatch every draw path
   // funnels through (reader endScanAndPrewarm, the settings preview, UI text),
   // so building here covers them all. accumulate=false means "this is the whole
   // glyph set for this render" → replace; accumulate=true → add incrementally.
+  const bool persistent = persistentCaches();
+  if (persistent) accumulate = true;
 #if CROSSPOINT_VECTOR_FONTS
   auto tit = ttfFonts_.find(fontId);
   if (tit != ttfFonts_.end() && tit->second) {
@@ -80,7 +90,7 @@ void FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t st
     auto style = static_cast<EpdFontFamily::Style>(i);
     const EpdFontData* data = fontMap_.at(fontId).getData(style);
     if (!data || !data->groups) continue;
-    int missed = fontDecompressor_->prewarmCache(data, utf8Text);
+    int missed = fontDecompressor_->prewarmCache(data, utf8Text, /*merge=*/persistent);
     if (missed > 0) {
       LOG_DBG("FCM", "prewarmCache: %d glyph(s) not cached for style %d", missed, i);
     }
@@ -172,7 +182,7 @@ void FontCacheManager::recordText(const char* text, int fontId, EpdFontFamily::S
 
 FontCacheManager::PrewarmScope::PrewarmScope(FontCacheManager& manager) : manager_(&manager) {
   manager_->scanMode_ = ScanMode::Scanning;
-  manager_->clearCache();
+  if (!manager_->persistentCaches()) manager_->clearCache();
   manager_->resetStats();
   manager_->scanCodepointCount_ = 0;
   manager_->scanFontCount_ = 0;
@@ -221,7 +231,7 @@ void FontCacheManager::PrewarmScope::endScanAndPrewarm() {
 FontCacheManager::PrewarmScope::~PrewarmScope() {
   if (active_) {
     endScanAndPrewarm();  // no-op if already called
-    manager_->clearCache();
+    if (!manager_->persistentCaches()) manager_->clearCache();
   }
 }
 

@@ -222,6 +222,34 @@ TEST(SdCardFontTest, IncrementalUiStringsStillAccumulate) {
   expectPageBitmaps(font, FIRST, 10);
 }
 
+// Persistent font caches prewarm whole pages with accumulate=true and no clearCache() between them.
+TEST(SdCardFontTest, AccumulatedPagesServeEarlierPagesWithoutReads) {
+  makeFont();
+  SdCardFont font;
+  ASSERT_TRUE(font.load("fixture"));
+  const auto left = page(FIRST, 100);
+  const auto right = page(FIRST + 100, 100);
+  ASSERT_EQ(0, font.prewarm(left.c_str(), 1, false, false, true));
+  ASSERT_EQ(0, font.prewarm(right.c_str(), 1, false, false, true));
+  EXPECT_EQ(201U, residentCount(font));
+  for (const auto* text : {&left, &right}) {
+    sdFontTestReads = 0;
+    ASSERT_EQ(0, font.prewarm(text->c_str(), 1, false, false, true));
+    EXPECT_EQ(0U, sdFontTestReads);
+  }
+  expectPageBitmaps(font, FIRST, 200);
+}
+
+TEST(SdCardFontTest, AccumulatingPastTheGlyphCapKeepsTheWholeNewPage) {
+  makeFont();
+  SdCardFont font;
+  ASSERT_TRUE(font.load("fixture"));
+  ASSERT_EQ(0, font.prewarm(page(FIRST, 300).c_str(), 1, false, false, true));
+  ASSERT_EQ(0, font.prewarm(page(FIRST + 300, 212).c_str(), 1, false, false, true));
+  EXPECT_EQ(213U, residentCount(font));  // the 513-glyph union would pass MAX_PAGE_GLYPHS
+  expectPageBitmaps(font, FIRST + 300, 212);
+}
+
 TEST(SdCardFontTest, UnderusedBuffersKeepTheFreshlyPrewarmedPageUntilItIsDrawn) {
   makeFont();
   SdCardFont font;

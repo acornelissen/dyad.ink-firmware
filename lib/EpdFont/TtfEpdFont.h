@@ -78,8 +78,8 @@ class TtfEpdFont {
   // Per-scope reset (mirrors SdCardFont::clearCache): drop every face's cached
   // page glyphs but KEEP the allocations (byte arena + vector capacity), so a
   // page turn re-faults into buffers already sized to the book and stops touching
-  // the allocator once converged. Driven by FontCacheManager::clearCache() /
-  // PrewarmScope, symmetrically with the SD fonts.
+  // the allocator once converged. Driven by FontCacheManager::clearCache(), and
+  // by each PrewarmScope unless the manager keeps caches persistent.
   void clearCache();
 
   // Heap-critical teardown (mirrors SdCardFont::releaseResidentCaches): free
@@ -91,6 +91,8 @@ class TtfEpdFont {
   void releaseResidentCaches();
 
   // Optional batch pre-warm of a face (defaults to regular; styles fault lazily).
+  // build() replaces the face's cache; addCoverage() adds to it, and when the
+  // cache fills part way it still ends with every glyph of `utf8` that fits.
   bool build(const char* utf8, uint8_t style = 0);
   bool addCoverage(const char* utf8, uint8_t style = 0);
 
@@ -113,6 +115,7 @@ class TtfEpdFont {
     freeink::font::PsramVector<uint8_t> bmp;
     size_t used = 0;
     size_t cap = 0;
+    uint32_t capFlushes = 0;  // times faultGlyph flushed the face for room
     uint16_t maxGlyphs = 0;
     bool twoBit = true;
     uint16_t sizePx = 0;

@@ -30,7 +30,15 @@ class FontCacheManager {
     releaseCtx_ = ctx;
   }
   void releaseSdFontCaches();
+  // With persistent caches every prewarm adds to what each backend holds.
   void prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
+
+  // Persistent caches: a PrewarmScope neither clears the caches nor replaces
+  // their glyphs, so each render loads only glyphs the caches lack. Each backend
+  // bounds its own cache; clearCache() and releaseSdFontCaches() still empty
+  // them. Defaults to on when the board has PSRAM, decided on first use.
+  void setPersistentCaches(bool on) { persistence_ = on ? Persistence::On : Persistence::Off; }
+  bool persistentCaches() const;
   void logStats(const char* label = "render");
   void resetStats();
 
@@ -66,6 +74,9 @@ class FontCacheManager {
   // Read only when CROSSPOINT_VECTOR_FONTS is on (PSRAM boards).
   [[maybe_unused]] const std::map<int, TtfEpdFont*>& ttfFonts_;
   FontDecompressor* fontDecompressor_ = nullptr;
+
+  enum class Persistence : uint8_t { Unset, Off, On };
+  mutable Persistence persistence_ = Persistence::Unset;
 
   enum class ScanMode : uint8_t { None, Scanning };
   ScanMode scanMode_ = ScanMode::None;
