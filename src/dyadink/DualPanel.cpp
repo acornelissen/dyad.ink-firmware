@@ -52,6 +52,9 @@ std::string shownKey = "\x01";
 panel_b_visit::State visitState;
 uint32_t renderVisit = 0;
 const char* const BLANK = "\x03";
+// dip-7cg.77: night mode changed on this render, and panel B's refresh count then.
+bool polarityChanged = false;
+uint32_t polarityChangedAt = 0;
 
 void settle() {
   if (!refreshPending) return;
@@ -974,6 +977,7 @@ void showSleepScreen(const std::string& bookPath) {
   visitState.claimed = true;
   if (!panelBPresent) return;
   settle();
+  displayB.setInverted(false);  // sleep screens are in normal polarity, as panel A's (SleepActivity)
   shownKey = "\x01";
   shownHints = NO_HINTS;
   rendererB.clearScreen();
@@ -1011,7 +1015,19 @@ void showSplash() {
   LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
 }
 
-void beginRender(const uint32_t visit) { renderVisit = visit; }
+void beginRender(const uint32_t visit) {
+  renderVisit = visit;
+  // dip-7cg.77: night mode is both panels'. ActivityManager has just set panel
+  // A's polarity for this render; panel B follows, and redraws what it shows.
+  if (panelBPresent && displayB.isInverted() != display.isInverted()) {
+    settle();
+    displayB.setInverted(display.isInverted());
+    shownKey = "\x01";
+    shownHints = NO_HINTS;
+    polarityChangedAt = displayB.refreshCount();
+    polarityChanged = true;
+  }
+}
 
 // Counts what drew on panel B since the previous render ended, so a context
 // drawn just before a screen opens (the reader's, for its menu) is kept.
@@ -1027,6 +1043,15 @@ void showBlank() {
 
 void endRender() {
   if (panel_b_visit::endRender(visitState, renderVisit, displayB.refreshCount())) showBlank();
+  // dip-7cg.77: a render that left panel B alone (a staggered turn, the
+  // reader's toolbar) still has to show its page in the new polarity.
+  if (polarityChanged) {
+    polarityChanged = false;
+    if (displayB.refreshCount() == polarityChangedAt) {
+      settle();
+      rendererB.displayBuffer(HalDisplay::HALF_REFRESH);
+    }
+  }
   panel_b_visit::settled(visitState, displayB.refreshCount());
 }
 
