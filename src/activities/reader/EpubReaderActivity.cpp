@@ -842,16 +842,22 @@ void EpubReaderActivity::loop() {
         (idlePrewarmSpine != currentSpineIndex || idlePrewarmPage != section->currentPage)) {
       idlePrewarmSpine = currentSpineIndex;
       idlePrewarmPage = section->currentPage;
-      const int nextPage = section->currentPage + 1;
-      if (nextPage < static_cast<int>(section->pageCount)) {
-        if (const auto p = section->loadPage(nextPage)) {
-          if (auto* fcm = renderer.getFontCacheManager()) {
-            const auto t0 = millis();
-            auto scope = fcm->createPrewarmScope();
-            p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
-            scope.endScanAndPrewarm();
-            LOG_DBG("ERS", "Idle prewarm: page %d in %lums", nextPage, millis() - t0);
-          }
+      int pages[2] = {};
+      const int count = nextTurnPages(pages);
+      if (auto* fcm = renderer.getFontCacheManager()) {
+        const auto t0 = millis();
+        // One scope scans every page, so a single prewarm loads their glyphs.
+        std::optional<FontCacheManager::PrewarmScope> scope;
+        for (int i = 0; i < count; i++) {
+          if (pages[i] < 0 || pages[i] >= static_cast<int>(section->pageCount)) continue;
+          const auto p = section->loadPage(pages[i]);
+          if (!p) continue;
+          if (!scope) scope.emplace(*fcm);
+          p->render(renderer, SETTINGS.getReaderFontId(), 0, 0);
+        }
+        if (scope) {
+          scope->endScanAndPrewarm();
+          LOG_DBG("ERS", "Idle prewarm: %d page(s) from %d in %lums", count, pages[0], millis() - t0);
         }
       }
     }
@@ -2362,6 +2368,14 @@ void EpubReaderActivity::rememberCurrentContentOffset() {
   if (section && section->currentPage >= 0 && section->currentPage < section->pageCount) {
     cachedVisibleTextOffset = section->getVisibleTextOffsetForPage(static_cast<uint16_t>(section->currentPage));
   }
+}
+
+int EpubReaderActivity::nextTurnPages(int (&pages)[2]) const {
+#if FREEINK_DEVICE_DYADINK
+  if (dual_panel::spreadActive(renderer)) return nextSpreadPages(pages);
+#endif
+  pages[0] = section->currentPage + 1;
+  return 1;
 }
 
 void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int orientedMarginTop,

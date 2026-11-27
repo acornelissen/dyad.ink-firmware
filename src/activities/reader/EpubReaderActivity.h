@@ -232,7 +232,12 @@ class EpubReaderActivity final : public ReaderActivity {
   void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
   // `spreadRight`: the bar is for panel B's page of a spread (dip-7cg.30).
   void renderStatusBar(bool spreadRight = false) const;
+  // The pages the next forward turn brings on screen, for the idle glyph
+  // prewarm: writes up to two page indices and returns how many.
+  int nextTurnPages(int (&pages)[2]) const;
 #if FREEINK_DEVICE_DYADINK
+  // nextTurnPages() in a spread: the pages its next turn adds to the panels.
+  int nextSpreadPages(int (&pages)[2]) const;
   // Draws panel B's page of the spread (spreadPages.b) with this renderer and
   // copies it to panel B (FW-02); a blank panel B for spread::NONE.
   void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);

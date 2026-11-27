@@ -371,6 +371,26 @@ uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool 
       sameImage(dual_panel::PANEL_A, spreadShown.imageA), sameImage(dual_panel::PANEL_B, spreadShown.imageB));
 }
 
+int EpubReaderActivity::nextSpreadPages(int (&pages)[2]) const {
+  // The forward turn spreadPageTurn() would take: the companion keeps panel B,
+  // staggered turns move one page, whole spreads two.
+  const auto page = static_cast<uint16_t>(std::max(0, section->currentPage));
+  if (companionActive()) {
+    pages[0] = page + 1;
+    return 1;
+  }
+  const bool staggered = spreadOnePage();
+  const auto count = static_cast<uint16_t>(section->pageCount);
+  const spread::Shown now = spread::shownPages(page, count, staggered);
+  const spread::Shown next =
+      spread::shownPages(static_cast<uint16_t>(staggered ? page + 1 : spread::leftPageOf(page) + 2), count, staggered);
+  int n = 0;
+  for (const int shown : {next.a, next.b}) {
+    if (shown >= 0 && shown != now.a && shown != now.b) pages[n++] = shown;
+  }
+  return n;
+}
+
 bool EpubReaderActivity::spreadOnePage() const {
   return spread::onePageAtATime(spread::isPortrait(dual_panel::orientationOf(renderer)),
                                 SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionActive());
