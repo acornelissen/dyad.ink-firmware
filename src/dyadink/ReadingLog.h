@@ -29,6 +29,24 @@ constexpr int32_t dayNumber(int year, const int month, const int day) {
   return era * 146097 + doe - 719468;
 }
 
+// The date of a day number: dayNumber the other way.
+struct Date {
+  int year;
+  int month;  // 1 to 12
+  int day;    // 1 to 31
+};
+constexpr Date dateOf(const int32_t dayNumber) {
+  const int32_t z = dayNumber + 719468;
+  const int32_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const int32_t doe = z - era * 146097;
+  const int32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const int32_t mp = (5 * doy + 2) / 153;
+  const int day = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+  const int month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+  return Date{static_cast<int>(yoe + era * 400 + (month <= 2 ? 1 : 0)), month, day};
+}
+
 // `ms` more read on `day`. A day before the log's (the clock set back) is
 // ignored.
 constexpr void add(Log& log, const int32_t day, const uint32_t ms, const uint32_t goalMs) {

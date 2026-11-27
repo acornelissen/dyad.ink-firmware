@@ -19,6 +19,35 @@ TEST(ReadingLog, DayNumbersCountFromTheEpoch) {
   EXPECT_EQ(reading_log::dayNumber(2024, 3, 1) - reading_log::dayNumber(2024, 2, 28), 2);  // a leap year
 }
 
+TEST(ReadingLog, DateOfIsDayNumberTheOtherWay) {
+  const reading_log::Date epoch = reading_log::dateOf(0);
+  EXPECT_EQ(epoch.year, 1970);
+  EXPECT_EQ(epoch.month, 1);
+  EXPECT_EQ(epoch.day, 1);
+  const reading_log::Date before = reading_log::dateOf(-1);
+  EXPECT_EQ(before.year, 1969);
+  EXPECT_EQ(before.month, 12);
+  EXPECT_EQ(before.day, 31);
+  const reading_log::Date leap = reading_log::dateOf(reading_log::dayNumber(2028, 2, 29));
+  EXPECT_EQ(leap.month, 2);
+  EXPECT_EQ(leap.day, 29);
+  // 2100 is not a leap year: 28 February is followed by 1 March.
+  const reading_log::Date march = reading_log::dateOf(reading_log::dayNumber(2100, 2, 28) + 1);
+  EXPECT_EQ(march.month, 3);
+  EXPECT_EQ(march.day, 1);
+  // Every day of three centuries: consecutive dates, each back to its number.
+  reading_log::Date last = reading_log::dateOf(reading_log::dayNumber(1900, 1, 1) - 1);
+  for (int32_t day = reading_log::dayNumber(1900, 1, 1); day < reading_log::dayNumber(2200, 1, 1); ++day) {
+    const reading_log::Date d = reading_log::dateOf(day);
+    ASSERT_EQ(reading_log::dayNumber(d.year, d.month, d.day), day);
+    const bool nextDay = d.year == last.year && d.month == last.month && d.day == last.day + 1;
+    const bool nextMonth = d.year == last.year && d.month == last.month + 1 && d.day == 1 && last.day >= 28;
+    const bool nextYear = d.year == last.year + 1 && d.month == 1 && d.day == 1 && last.month == 12 && last.day == 31;
+    ASSERT_TRUE(nextDay || nextMonth || nextYear) << d.year << "-" << d.month << "-" << d.day;
+    last = d;
+  }
+}
+
 TEST(ReadingLog, TodaysMinutesFillTheGoal) {
   Log log;
   reading_log::add(log, 100, 5 * MIN, GOAL);
