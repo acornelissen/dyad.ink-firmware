@@ -1165,8 +1165,8 @@ void loop() {
   // dip-7cg.75.2: a screen that only waits on a key or a client holds the
   // board awake from when it last heard from one, not until the battery is flat.
   const awake_hold::Decision hold =
-      awake_hold::decide(activityManager.preventAutoSleep(), activityManager.autoSleepHoldWaitingMs(), millis(),
-                         lastActivityTime, SETTINGS.getSleepTimeoutMs());
+      awake_hold::decide(activityManager.preventAutoSleep(), activityManager.autoSleepHoldWaitingMs(halLid.isClosed()),
+                         millis(), lastActivityTime, SETTINGS.getSleepTimeoutMs());
 #else
   const awake_hold::Decision hold =
       awake_hold::unlimited(activityManager.preventAutoSleep(), lastActivityTime, SETTINGS.getSleepTimeoutMs());
