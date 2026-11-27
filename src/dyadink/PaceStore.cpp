@@ -102,6 +102,47 @@ void saveLog(const reading_log::Log& log) {
 }
 
 namespace {
+constexpr char WEEK_PATH[] = "/.crosspoint/reading_week.bin";
+constexpr uint32_t WEEK_MAGIC = 0x52574b31;  // "RWK1": a new layout takes a new magic
+
+struct WeekRecord {
+  uint32_t magic;
+  int32_t firstDay;
+  int32_t day;
+  uint32_t ms[reading_week::SLOTS];
+};
+}  // namespace
+
+reading_week::Week loadWeek(bool* unreadable) {
+  if (unreadable) *unreadable = false;
+  HalFile in;
+  if (!Storage.openFileForRead("PACE", WEEK_PATH, in)) return {};
+  WeekRecord record{};
+  // As the log: a short record is torn and saved over; a whole one that does
+  // not check out may be another build's, and is kept.
+  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record))) return {};
+  if (unreadable) *unreadable = true;  // until it checks out
+  if (record.magic != WEEK_MAGIC) return {};
+  reading_week::Week week;
+  week.firstDay = record.firstDay;
+  week.day = record.day;
+  memcpy(week.ms, record.ms, sizeof(week.ms));
+  if (!reading_week::valid(week)) return {};
+  if (unreadable) *unreadable = false;
+  return reading_week::loaded(week, today());
+}
+
+void saveWeek(const reading_week::Week& week) {
+  if (!reading_week::valid(week)) return;
+  WeekRecord record{};
+  record.magic = WEEK_MAGIC;
+  record.firstDay = week.firstDay;
+  record.day = week.day;
+  memcpy(record.ms, week.ms, sizeof(record.ms));
+  if (!writeRecord(WEEK_PATH, &record, sizeof(record))) LOG_ERR("PACE", "Reading week write failed");
+}
+
+namespace {
 constexpr char PET_PATH[] = "/.crosspoint/pet_stats.bin";
 constexpr uint32_t PET_MAGIC = 0x50455431;  // "PET1": a new layout takes a new magic
 struct PetRecord {

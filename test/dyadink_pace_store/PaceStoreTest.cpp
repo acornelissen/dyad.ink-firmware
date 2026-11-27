@@ -126,6 +126,15 @@ TEST_F(PaceStore, PetStatsThatDoNotReadAreKept) {
 }
 
 namespace {
+constexpr char WEEK_PATH[] = "/.crosspoint/reading_week.bin";
+
+reading_week::Week aWeek() {
+  reading_week::Week week;
+  const int32_t today = pace_store::today();
+  for (int32_t day = today - 5; day <= today; ++day) reading_week::add(week, day, 30 * 60000);
+  return week;
+}
+
 constexpr char BOOK_CACHE[] = "/.crosspoint/epub_123";
 constexpr char COLOPHON_PATH[] = "/.crosspoint/epub_123/colophon.bin";
 
@@ -137,6 +146,66 @@ colophon::Record aFinishedBook() {
   return r;
 }
 }  // namespace
+
+// dip-q1f.37: the reading of the last days, for the cover's finish forecast.
+TEST_F(PaceStore, TheWeekRoundTrips) {
+  pace_store::saveWeek(aWeek());
+  bool unreadable = true;
+  const auto week = pace_store::loadWeek(&unreadable);
+  EXPECT_FALSE(unreadable);
+  EXPECT_EQ(week.firstDay, pace_store::today() - 5);
+  EXPECT_EQ(reading_week::msOn(week, pace_store::today() - 3), 30u * 60000);
+  EXPECT_EQ(reading_week::msPerDay(week, pace_store::today()), 30u * 60000);
+}
+
+// An older build never wrote one: no history, and saved over.
+TEST_F(PaceStore, NoWeekYetIsNoHistory) {
+  bool unreadable = true;
+  const auto week = pace_store::loadWeek(&unreadable);
+  EXPECT_FALSE(unreadable);
+  EXPECT_EQ(week.day, reading_log::NO_DAY);
+  EXPECT_EQ(reading_week::msPerDay(week, pace_store::today()), 0u);
+}
+
+TEST_F(PaceStore, ATornWeekIsReplaced) {
+  pace_store::saveWeek(aWeek());
+  card.files[WEEK_PATH].resize(10);
+  bool unreadable = true;
+  EXPECT_EQ(pace_store::loadWeek(&unreadable).day, reading_log::NO_DAY);
+  EXPECT_FALSE(unreadable);
+}
+
+TEST_F(PaceStore, AWeekThatDoesNotCheckOutIsKept) {
+  pace_store::saveWeek(aWeek());
+  const std::string whole = card.files[WEEK_PATH];
+
+  card.files[WEEK_PATH][0] ^= 0xFF;  // another build's record
+  bool unreadable = false;
+  EXPECT_EQ(pace_store::loadWeek(&unreadable).day, reading_log::NO_DAY);
+  EXPECT_TRUE(unreadable);
+
+  // Reading counted before the record began.
+  card.files[WEEK_PATH] = whole;
+  card.files[WEEK_PATH][card.files[WEEK_PATH].size() - 1] = 0x01;
+  unreadable = false;
+  EXPECT_EQ(pace_store::loadWeek(&unreadable).day, reading_log::NO_DAY);
+  EXPECT_TRUE(unreadable);
+}
+
+TEST_F(PaceStore, AWeekIsNotSavedInvalid) {
+  reading_week::Week bad = aWeek();
+  bad.ms[7] = 60000;  // before the record began
+  pace_store::saveWeek(bad);
+  EXPECT_EQ(card.files.count(WEEK_PATH), 0u);
+}
+
+TEST_F(PaceStore, AWeekFromAheadOfTheClockStartsAgain) {
+  pace_store::saveWeek(aWeek());
+  halClock.now.tm_mday = 1;  // the clock moved back two days
+  bool unreadable = true;
+  EXPECT_EQ(pace_store::loadWeek(&unreadable).day, reading_log::NO_DAY);
+  EXPECT_FALSE(unreadable);
+}
 
 // dip-q1f.33: a book's colophon record, in its cache directory.
 TEST_F(PaceStore, AColophonRecordRoundTrips) {

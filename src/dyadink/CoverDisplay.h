@@ -25,8 +25,9 @@ class HalCoverDisplay {
   void clear();
   // Rows [firstRow, firstRow + lines), sharp_lcd::ROW_BYTES each.
   bool writeRows(int firstRow, int lines, const uint8_t* rows);
-  // A cover_frame file (cover_art::ensureFrame), streamed a few lines at a time.
-  bool writeFrameFile(const std::string& path);
+  // A cover_frame file (cover_art::ensureFrame), streamed a few lines at a
+  // time, with rows [whiteFrom, whiteFrom + whiteRows) left white.
+  bool writeFrameFile(const std::string& path, int whiteFrom = 0, int whiteRows = 0);
 
   // Power-off (LD-29205C figure 6-2): clears the pixel memory, then drives
   // every input it owns low. The caller stops EXTCOMIN and waits >= 30 us

@@ -834,23 +834,12 @@ void setup() {
   // temp file; finish that rename before anything reads the stores. Nothing
   // writes them yet.
   static const char* const STORES[] = {
-      "/.crosspoint/settings.json",
-      "/.crosspoint/state.json",
-      "/.crosspoint/recent.json",
-      "/.crosspoint/wifi.json",
-      "/.crosspoint/opds.json",
-      "/.crosspoint/opds_tokens.json",
-      "/.crosspoint/koreader.json",
-      "/.crosspoint/lcp_device.json",
-      "/.crosspoint/lcp_passphrases.json",
-      "/.crosspoint/pace.bin",
-      "/.crosspoint/reading_log.bin",
-      "/.crosspoint/home_place.txt",
-      "/.crosspoint/cover_info.bin",
-      "/.crosspoint/cover_logo.bin",
-      "/.crosspoint/cover_charging.bin",
-      "/.crosspoint/cover_highlight.txt",
-      "/.crosspoint/last_line.txt",
+      "/.crosspoint/settings.json",      "/.crosspoint/state.json",          "/.crosspoint/recent.json",
+      "/.crosspoint/wifi.json",          "/.crosspoint/opds.json",           "/.crosspoint/opds_tokens.json",
+      "/.crosspoint/koreader.json",      "/.crosspoint/lcp_device.json",     "/.crosspoint/lcp_passphrases.json",
+      "/.crosspoint/pace.bin",           "/.crosspoint/reading_log.bin",     "/.crosspoint/reading_week.bin",
+      "/.crosspoint/home_place.txt",     "/.crosspoint/cover_info.bin",      "/.crosspoint/cover_logo.bin",
+      "/.crosspoint/cover_charging.bin", "/.crosspoint/cover_highlight.txt", "/.crosspoint/last_line.txt",
       "/.crosspoint/sleep_frame.bin",
   };
   for (const char* store : STORES) safe_write::recoverInterrupted(store);

@@ -4,10 +4,12 @@
 
 #if FREEINK_DEVICE_DYADINK
 
+#include <cstdint>
 #include <string>
 
 // FW-04 Book info: the open book's title, author and progress as the cover
-// display's frame, on white, with the clock band over its bottom rows.
+// display's frame, on white, with the clock band over its bottom rows. In the
+// Book info layout, the day it will be finished too (dip-q1f.37).
 namespace cover_info {
 
 // Draws the page for APP_STATE.openEpubPath into a frame file and names it in
@@ -24,6 +26,12 @@ struct Bar {
   int reached;  // the column its fill reaches
 };
 bool progressBar(Bar& out);
+
+// dip-q1f.37: the page rows of the finish forecast on the Book info page at
+// `framePath`, when its words no longer hold on `today` ("Done tomorrow" a day
+// later), for a rewrite of the frame to leave white. False when there are
+// none to hide.
+bool staleForecastRows(const std::string& framePath, int32_t today, int& firstRow, int& rows);
 
 // dip-q1f.11 Highlight: one of the open book's highlights, under its title, as
 // the cover display's frame. Falls back to Book info when none is saved for

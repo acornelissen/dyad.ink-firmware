@@ -706,9 +706,18 @@ void EpubReaderActivity::onEnter() {
   pagesUntilFullRefreshB = pagesUntilFullRefresh;
   // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
   // shown; a pace saved earlier stays on the card until it is shown again.
-  // The chapter-end card (dip-q1f.22) gives the next chapter's time at it too.
-  if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) paceTracker = reading_pace::Tracker(pace_store::load());
-  if (home_place::readingLogKept()) readingLog = pace_store::loadLog(&readingLogUnreadable);
+  // What is loaded here is what onExit saves, whatever the settings by then.
+  const bool paceKept = home_place::readingPaceKept();
+  const bool logKept = home_place::readingLogKept();
+  bool logUnreadable = false;
+  bool weekUnreadable = false;
+  if (paceKept) paceTracker = reading_pace::Tracker(pace_store::load());
+  if (logKept) {
+    readingLog = pace_store::loadLog(&logUnreadable);
+    readingWeek = pace_store::loadWeek(&weekUnreadable);  // dip-q1f.37
+    readingWeekAtOpen = readingWeek;
+  }
+  readingRecords = reading_records::opened(paceKept, logKept, logUnreadable, weekUnreadable);
   // dip-q1f.23: the pet's card counts the reading done while it is chosen.
   // A file there that does not check out is left alone (the pets' history
   // would be lost), and nothing is counted this session.
@@ -723,10 +732,11 @@ void EpubReaderActivity::onEnter() {
 void EpubReaderActivity::onExit() {
 #if FREEINK_DEVICE_DYADINK
   if (SETTINGS.lidBookmarks && halLid.isClosed()) saveClosingBookmark();
-  if (SETTINGS.statusBarTimeLeft || SETTINGS.chapterEndCard) pace_store::save(paceTracker.pace());
+  if (readingRecords.pace) pace_store::save(paceTracker.pace());
   // A log on the card that would not load is left for the next try, not
   // replaced by this session's alone (the streak would be lost).
-  if (home_place::readingLogKept() && !readingLogUnreadable) pace_store::saveLog(readingLog);
+  if (readingRecords.saveLog) pace_store::saveLog(readingLog);
+  if (reading_records::weekToSave(readingRecords, readingWeekAtOpen, readingWeek)) pace_store::saveWeek(readingWeek);
   if (petStatsLoaded) {
     // The cover may have adopted the pet since this copy was read.
     pet_stats::adopt(petStats, SETTINGS.coverPet, pace_store::today());

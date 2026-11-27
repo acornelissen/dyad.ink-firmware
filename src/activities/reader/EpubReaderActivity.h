@@ -25,6 +25,8 @@
 #include "dyadink/PetStats.h"
 #include "dyadink/ReadingLog.h"
 #include "dyadink/ReadingPace.h"
+#include "dyadink/ReadingRecords.h"
+#include "dyadink/ReadingWeek.h"
 #include "dyadink/SpreadLayout.h"
 
 class EpubReaderActivity final : public ReaderActivity {
@@ -331,10 +333,13 @@ class EpubReaderActivity final : public ReaderActivity {
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
   // this render (empty when not shown).
   reading_pace::Tracker paceTracker;
-  reading_log::Log readingLog;        // dip-q1f.12: today's reading towards the goal
-  bool readingLogUnreadable = false;  // a file there that did not check out
-  pet_stats::Stats petStats;          // dip-q1f.23: the cover pet's card figures
+  reading_log::Log readingLog;  // dip-q1f.12: today's reading towards the goal
+  pet_stats::Stats petStats;    // dip-q1f.23: the cover pet's card figures
   bool petStatsLoaded = false;
+  // dip-q1f.37: the last days' reading, kept with the log, and as loaded.
+  reading_week::Week readingWeek;
+  reading_week::Week readingWeekAtOpen;
+  reading_records::Opened readingRecords;  // what onEnter loaded, so fed and saved
   // dip-q1f.33: the book's colophon record, and as it is on the card; not
   // kept (false) with the setting off or a record there that does not check out.
   colophon::Record colophonRecord;

@@ -127,8 +127,9 @@ void markBoot(const char* what) {
 // cache directory, are not covered.
 namespace {
 constexpr const char* STATE_DIR = "/.crosspoint/bench-state";
-constexpr const char* STATE_FILES[] = {"settings.json", "state.json",      "recent.json",   "home_place.txt",
-                                       "pace.bin",      "reading_log.bin", "last_line.txt", "cover_highlight.txt"};
+constexpr const char* STATE_FILES[] = {"settings.json",   "state.json",      "recent.json",   "home_place.txt",
+                                       "pace.bin",        "reading_log.bin", "last_line.txt", "cover_highlight.txt",
+                                       "reading_week.bin"};
 
 bool copyFile(const std::string& from, const std::string& to) {
   HalFile in, out;

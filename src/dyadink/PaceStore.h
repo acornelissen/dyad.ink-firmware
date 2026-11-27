@@ -10,6 +10,7 @@
 #include "PetStats.h"
 #include "ReadingLog.h"
 #include "ReadingPace.h"
+#include "ReadingWeek.h"
 
 // dip-q1f.10: the reading pace kept on the SD card between sessions.
 namespace pace_store {
@@ -24,6 +25,11 @@ void save(const reading_pace::Pace& pace);
 // perhaps), so it is not overwritten. A short one is torn, and saved over.
 reading_log::Log loadLog(bool* unreadable = nullptr);
 void saveLog(const reading_log::Log& log);
+
+// dip-q1f.37: the reading time of each of the last days, or an empty week
+// when there is none or it does not check out; `unreadable` as for loadLog.
+reading_week::Week loadWeek(bool* unreadable = nullptr);
+void saveWeek(const reading_week::Week& week);
 
 // dip-q1f.23: the cover pet's card figures, or none when there are none or
 // they do not check out; `unreadable`, as for loadLog, is set when a whole

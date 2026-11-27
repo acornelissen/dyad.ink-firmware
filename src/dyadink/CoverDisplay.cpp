@@ -28,6 +28,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "LabelSheet.h"
+#include "PaceStore.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
 #include "util/Timezones.h"
@@ -334,7 +335,7 @@ bool HalCoverDisplay::writeRows(const int firstRow, const int lines, const uint8
   return true;
 }
 
-bool HalCoverDisplay::writeFrameFile(const std::string& path) {
+bool HalCoverDisplay::writeFrameFile(const std::string& path, const int whiteFrom, const int whiteRows) {
   if (!ready_) return false;
   HalFile file;
   if (!Storage.openFileForRead("LCD", path, file)) return false;
@@ -342,6 +343,11 @@ bool HalCoverDisplay::writeFrameFile(const std::string& path) {
     const int n = std::min(LINES_PER_BURST, sharp_lcd::HEIGHT - row);
     const size_t bytes = static_cast<size_t>(n) * sharp_lcd::ROW_BYTES;
     if (file.read(burstRows, bytes) != static_cast<int>(bytes)) return false;
+    for (int i = 0; i < n; ++i) {
+      if (row + i >= whiteFrom && row + i < whiteFrom + whiteRows) {
+        memset(burstRows + i * sharp_lcd::ROW_BYTES, 0xFF, sharp_lcd::ROW_BYTES);  // 1 = white
+      }
+    }
     sharp_lcd::encodeBurst(row, n, burstRows, burstOut);
     burst(burstOut, sharp_lcd::burstBytes(n));
   }
@@ -508,11 +514,24 @@ bool bringUpForRewrite() {
   return coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin();
 }
 
+// The last frame written again, after the clock is up: Book info's finish
+// forecast left white once its words no longer hold (dip-q1f.37), as the
+// page is not drawn again before the reader is opened. The forecast's rows
+// reach the display only through writeFrameFile: the pet's kept page
+// (cover_pet::keepFrameFile) holds rows above the bar, never the forecast
+// under it. A pet floor below the bar would break that.
+bool writeStoredFrame(const std::string& path) {
+  int firstRow = 0;
+  int rows = 0;
+  cover_info::staleForecastRows(path, pace_store::today(), firstRow, rows);
+  return coverDisplay.writeFrameFile(path, firstRow, rows);
+}
+
 // The last frame again (FW-19), or the large clock's page, which
 // cover_clock::begin() drew. False when there is no frame to write.
 bool rewriteLast() {
   const std::string path = storedPath(lastFramePath, sizeof(lastFramePath));
-  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC || !coverDisplay.writeFrameFile(path))) return false;
+  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC || !writeStoredFrame(path))) return false;
   lastRewriteTick = cover_clock::ticks();
   if (clockPage()) {
     cover_pet::keepWhite(petFloor());
@@ -580,7 +599,7 @@ void timerWakeMaintenance() {
     // begin() draws the large clock's whole page, or the band before the frame.
     const std::string path = storedPath(lastFramePath, sizeof(lastFramePath));
     if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-        (clockPage() || coverDisplay.writeFrameFile(path))) {
+        (clockPage() || writeStoredFrame(path))) {
       lastRewriteTick = cover_clock::ticks();
       if (!clockPage()) cover_clock::drawNow();  // with the pet, over the page it kept
       LOG_INF("LCD", "Hourly cover rewrite");

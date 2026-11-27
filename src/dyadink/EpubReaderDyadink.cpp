@@ -825,16 +825,21 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
       // two; anything else restarts the timing. Auto turns keep their own rate.
       if (isForwardTurn && !automaticPageTurnActive &&
           (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet ||
-           SETTINGS.coverColophon)) {
+           home_place::finishForecastShown() || SETTINGS.coverColophon)) {
         const uint32_t pages = staggered ? 1 : 2;
         const uint32_t readMs = paceTracker.turned(millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
         // dip-q1f.33: and towards the book's own time, for its colophon.
         if (colophonKept) colophon::add(colophonRecord, readMs);
-        // dip-q1f.12: the reading counted towards today's goal.
+        // dip-q1f.12: the reading counted towards today's goal, into the
+        // records onEnter loaded (the pet's streak reads the log, even one that
+        // will not be saved).
         const uint32_t goalMs = static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u;
-        const int32_t day = home_place::readingLogKept() && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
-        if (day != reading_log::NO_DAY) reading_log::add(readingLog, day, readMs, goalMs);
+        const int32_t day = readingRecords.log && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
+        if (day != reading_log::NO_DAY) {
+          reading_log::add(readingLog, day, readMs, goalMs);
+          if (readingRecords.saveWeek) reading_week::add(readingWeek, day, readMs);  // dip-q1f.37
+        }
         // dip-q1f.23: and towards the cover pet's card.
         if (petStatsLoaded && readMs > 0) {
           pet_stats::add(petStats, SETTINGS.coverPet, day, pace_store::localHour(), readMs, pages,

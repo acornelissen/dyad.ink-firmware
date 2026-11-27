@@ -13,6 +13,8 @@
 #include <esp_system.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <new>
@@ -25,10 +27,12 @@
 #include "CoverPage.h"
 #include "CrossPointState.h"
 #include "DyadLogo.h"
+#include "FinishForecast.h"
 #include "IfFound.h"
 #include "JacketType.h"
 #include "LastLine.h"
 #include "PaceStore.h"
+#include "ReadingLogKept.h"
 #include "RecentBooksStore.h"
 #include "activities/RenderLock.h"
 #include "clock_band.h"
@@ -68,14 +72,39 @@ bool barWrittenThisBoot = false;
 bool barDrawn = false;
 Bar drawnBar{};
 
-void drawPage(const std::string& title, const std::string& author, const int percent) {
+// dip-q1f.37: the finish forecast's rows on the last Book info page, and the
+// days its words hold, kept through deep sleep as the bar is.
+constexpr uint32_t FORECAST_MAGIC = 0x46435354;  // "FCST"
+constexpr int FORECAST_GAP = 4;                  // between the percentage and the forecast
+struct ForecastRows {
+  int32_t drawnDay;
+  int32_t holdsUntil;
+  int16_t firstRow;
+  int16_t rows;
+};
+RTC_NOINIT_ATTR uint32_t forecastMagic;
+RTC_NOINIT_ATTR ForecastRows lastForecast;
+bool forecastWrittenThisBoot = false;
+bool forecastDrawn = false;
+ForecastRows drawnForecast{};
+
+// `forecast`, when not empty, goes under the percentage, with the bar and the
+// percentage moved up a line for it: only when the title and author leave the
+// room above the bar that the cover pet stands in.
+void drawPage(const std::string& title, const std::string& author, const int percent, const char* forecast) {
   barDrawn = false;
+  forecastDrawn = false;
   renderer.clearScreen();  // the strip only
   int y = drawLines(NOTOSANS_18_FONT_ID, title, 5, EpdFontFamily::BOLD, 48);
-  if (!author.empty()) drawLines(NOTOSANS_14_FONT_ID, author, 2, EpdFontFamily::REGULAR, y + 16);
+  if (!author.empty()) y = drawLines(NOTOSANS_14_FONT_ID, author, 2, EpdFontFamily::REGULAR, y + 16);
   if (percent < 0) return;
   const int percentHeight = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
-  const int barY = TEXT_BOTTOM - 32 - percentHeight - 10 - BAR_HEIGHT;
+  // The smaller face: "Done by 30 September" is wider than the page in the percentage's.
+  const int forecastLine = renderer.getLineHeight(NOTOSANS_12_FONT_ID);
+  const int barWithForecast = TEXT_BOTTOM - 32 - percentHeight - 10 - BAR_HEIGHT - FORECAST_GAP - forecastLine;
+  const bool forecastFits = forecast[0] != '\0' && y + PET_HEIGHT + FORECAST_GAP <= barWithForecast;
+  const int forecastHeight = forecastFits ? FORECAST_GAP + forecastLine : 0;
+  const int barY = TEXT_BOTTOM - 32 - percentHeight - 10 - BAR_HEIGHT - forecastHeight;
   renderer.drawRect(MARGIN, barY, TEXT_WIDTH, BAR_HEIGHT, 2, true);
   const int fill = (TEXT_WIDTH - 8) * std::min(percent, 100) / 100;
   if (fill > 0) renderer.fillRect(MARGIN + 4, barY + 4, fill, BAR_HEIGHT - 8, true);
@@ -83,7 +112,59 @@ void drawPage(const std::string& title, const std::string& author, const int per
   barDrawn = true;
   const std::string label = std::to_string(std::min(percent, 100)) + "%";
   const int width = renderer.getTextWidth(NOTOSANS_14_FONT_ID, label.c_str());
-  renderer.drawText(NOTOSANS_14_FONT_ID, (cover_frame::WIDTH - width) / 2, barY + BAR_HEIGHT + 10, label.c_str());
+  const int labelY = barY + BAR_HEIGHT + 10;
+  renderer.drawText(NOTOSANS_14_FONT_ID, (cover_frame::WIDTH - width) / 2, labelY, label.c_str());
+  if (forecastHeight == 0) return;
+  const int forecastY = labelY + percentHeight + FORECAST_GAP;
+  drawLines(NOTOSANS_12_FONT_ID, forecast, 1, EpdFontFamily::REGULAR, forecastY);
+  // Its rows and two either side, short of the percentage above and the band below.
+  drawnForecast.firstRow = static_cast<int16_t>(forecastY - FORECAST_GAP / 2);
+  drawnForecast.rows = static_cast<int16_t>(forecastLine + FORECAST_GAP);
+  forecastDrawn = true;
+}
+
+// The words for `line`, into `out`; empty for none. Each a whole sentence, so
+// a language can word and order it as it needs.
+void forecastText(const finish_forecast::Line& line, char* out, const size_t size) {
+  static constexpr StrId BY_WEEKDAY[7] = {StrId::STR_FORECAST_BY_SUNDAY,   StrId::STR_FORECAST_BY_MONDAY,
+                                          StrId::STR_FORECAST_BY_TUESDAY,  StrId::STR_FORECAST_BY_WEDNESDAY,
+                                          StrId::STR_FORECAST_BY_THURSDAY, StrId::STR_FORECAST_BY_FRIDAY,
+                                          StrId::STR_FORECAST_BY_SATURDAY};
+  static constexpr StrId BY_MONTH[12] = {
+      StrId::STR_FORECAST_BY_JANUARY, StrId::STR_FORECAST_BY_FEBRUARY, StrId::STR_FORECAST_BY_MARCH,
+      StrId::STR_FORECAST_BY_APRIL,   StrId::STR_FORECAST_BY_MAY,      StrId::STR_FORECAST_BY_JUNE,
+      StrId::STR_FORECAST_BY_JULY,    StrId::STR_FORECAST_BY_AUGUST,   StrId::STR_FORECAST_BY_SEPTEMBER,
+      StrId::STR_FORECAST_BY_OCTOBER, StrId::STR_FORECAST_BY_NOVEMBER, StrId::STR_FORECAST_BY_DECEMBER};
+  out[0] = '\0';
+  using finish_forecast::Wording;
+  switch (line.wording) {
+    case Wording::NONE:
+      return;
+    case Wording::TODAY:
+      snprintf(out, size, "%s", tr(STR_FORECAST_TODAY));
+      return;
+    case Wording::TOMORROW:
+      snprintf(out, size, "%s", tr(STR_FORECAST_TOMORROW));
+      return;
+    case Wording::WEEKDAY:
+      if (line.weekday < 0 || line.weekday > 6) return;
+      snprintf(out, size, "%s", I18N.get(BY_WEEKDAY[line.weekday]));
+      return;
+    case Wording::DATE:
+      if (line.month < 1 || line.month > 12) return;
+      snprintf(out, size, I18N.get(BY_MONTH[line.month - 1]), line.day);
+      return;
+  }
+}
+
+// The forecast for the open book, from its saved place, the saved pace and
+// the reading week; none with no clock or no estimate of the pages left.
+finish_forecast::Line forecastFor(const BookProgressPlace& place, const int32_t today) {
+  if (today == reading_log::NO_DAY) return {};
+  const int64_t pages =
+      finish_forecast::pagesLeft(place.page, place.chapterPages, place.chapterBytes, place.bytesAfterChapter);
+  if (pages < 0) return {};
+  return finish_forecast::forecast(pages, pace_store::load(), pace_store::loadWeek(), today);
 }
 }  // namespace
 
@@ -105,6 +186,13 @@ struct NoOwnRows {
 };
 template <typename Draw, typename OwnRow = NoOwnRows>
 bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH, OwnRow ownRow = OwnRow{}) {
+  // dip-q1f.37: any page in this file, not only Book info's: a highlight or
+  // last line written here must never have the old forecast's rows hidden,
+  // even with the settings changed off the device since (the card in a PC).
+  if (strcmp(path, FRAME_PATH) == 0) {
+    forecastMagic = 0;  // until a Book info page with a forecast is written
+    forecastWrittenThisBoot = true;
+  }
   const int rowBytes = renderer.getDisplayWidthBytes();
   if (renderer.getDisplayHeight() < cover_page::STRIP_ROWS || renderer.getDisplayWidth() < cover_frame::HEIGHT) {
     return false;
@@ -418,11 +506,24 @@ bool buildFrame(std::string& outPath) {
   barWrittenThisBoot = true;
   const RecentBook* book = openBook();
   if (!book) return false;
-  const int percent = loadBookProgress(book->path);
-  if (!writeFrame([&] { drawPage(book->title, book->author, percent); }, outPath)) return false;
+  BookProgressPlace place;
+  const int percent = loadBookProgress(book->path, &place);
+  // dip-q1f.37: in the Book info layout itself, not where another falls back on it.
+  const int32_t today = pace_store::today();
+  const finish_forecast::Line forecast =
+      home_place::finishForecastShown() ? forecastFor(place, today) : finish_forecast::Line{};
+  char forecastWords[64];
+  forecastText(forecast, forecastWords, sizeof(forecastWords));
+  if (!writeFrame([&] { drawPage(book->title, book->author, percent, forecastWords); }, outPath)) return false;
   if (barDrawn) {
     lastBar = drawnBar;
     barMagic = BAR_MAGIC;
+  }
+  if (forecastDrawn) {
+    lastForecast = drawnForecast;
+    lastForecast.drawnDay = today;
+    lastForecast.holdsUntil = forecast.holdsUntil;
+    forecastMagic = FORECAST_MAGIC;
   }
   return true;
 }
@@ -598,6 +699,27 @@ void bookMoved(const std::string& from, const std::string& to) {
 bool progressBar(Bar& out) {
   if (barMagic != BAR_MAGIC || (esp_reset_reason() == ESP_RST_POWERON && !barWrittenThisBoot)) return false;
   out = lastBar;
+  return true;
+}
+
+bool staleForecastRows(const std::string& framePath, const int32_t today, int& firstRow, int& rows) {
+  if (framePath != FRAME_PATH || !home_place::finishForecastShown() || forecastMagic != FORECAST_MAGIC ||
+      (esp_reset_reason() == ESP_RST_POWERON && !forecastWrittenThisBoot)) {
+    return false;
+  }
+  // The hold rule. Without a midnight wake (no clock in the band), the next
+  // hourly rewrite hides the line: up to an hour of "Done tomorrow" after
+  // midnight.
+  if (finish_forecast::holds(lastForecast.drawnDay, lastForecast.holdsUntil, today)) return false;
+  // RTC memory: only rows under the bar the forecast was drawn with, which
+  // is always kept with it.
+  Bar bar{};
+  if (!progressBar(bar) ||
+      !finish_forecast::rowsHidable(lastForecast.firstRow, lastForecast.rows, bar.top + BAR_HEIGHT, TEXT_BOTTOM)) {
+    return false;
+  }
+  firstRow = lastForecast.firstRow;
+  rows = lastForecast.rows;
   return true;
 }
 
