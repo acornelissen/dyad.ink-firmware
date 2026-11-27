@@ -203,6 +203,65 @@ void EpubReaderActivity::saveLastLineForCover() const {
   }
 }
 
+void EpubReaderActivity::loadColophon() {
+  colophonKept = false;
+  if (!epub) return;
+  colophon::Record found;
+  const auto stored = pace_store::loadColophon(epub->getCachePath(), found, true);
+  if (!SETTINGS.coverColophon) {
+    // dip-q1f.33: read with the setting off, the time is no longer the whole
+    // book's, and the reader may leave the book away from its end. Nothing
+    // else is counted or saved.
+    if (stored == colophon::Stored::FOUND && colophon::valid(found) && colophon::unwatched(found)) {
+      pace_store::saveColophon(epub->getCachePath(), found);
+    }
+    return;
+  }
+  // No saved place yet: the book is opening for the first time. The first
+  // page's render saves one, and the render task starts after onEnter.
+  const bool firstOpen = !Storage.exists((epub->getCachePath() + "/progress.bin").c_str());
+  const auto opened = colophon::opened(stored, found, firstOpen, pace_store::today());
+  if (!opened.kept) LOG_ERR("ERS", "Colophon record did not load; left alone");
+  colophonRecord = opened.record;
+  colophonOnCard = found;
+  colophonStored = stored == colophon::Stored::FOUND;
+  colophonKept = opened.kept;
+}
+
+void EpubReaderActivity::noteColophonPlace() {
+  // Upstream's end-of-book screen is the finish, however it was reached.
+  if (colophonKept && isAtEndOfBook() && !(colophonRecord.flags & colophon::FINISHED)) {
+    colophon::finish(colophonRecord, pace_store::today());
+  }
+}
+
+colophon::Place EpubReaderActivity::colophonPlace() const {
+  // pageTurn()'s own test of whether a forward turn leaves the section.
+  bool nextTurnEnds = false;
+  if (section) {
+    const bool morePagesFollow = section->isBuilding() || section->isPartial();
+    const int page = std::max(0, static_cast<int>(section->currentPage));
+    nextTurnEnds = dual_panel::spreadActive(renderer)
+                       ? !spread::forwardStaysInSection(static_cast<uint16_t>(page), section->pageCount,
+                                                        morePagesFollow, spreadOnePage())
+                       : !page_turn::forwardStaysInSection(page, section->pageCount, morePagesFollow);
+  }
+  return colophon::place(isAtEndOfBook(), currentSpineIndex + 1 >= epub->getSpineItemsCount(), section != nullptr,
+                         nextTurnEnds);
+}
+
+void EpubReaderActivity::saveColophon() {
+  // ActivityManager holds the render lock around onExit. Where the reader
+  // leaves the book decides the card, which the cover reads from the record.
+  if (!epub || !colophonKept) return;
+  noteColophonPlace();  // a turn onto the end just before the lid closed
+  colophon::leftAt(colophonRecord, colophonPlace());
+  if (colophonStored && colophonRecord == colophonOnCard) return;
+  pace_store::saveColophon(epub->getCachePath(), colophonRecord);
+  colophonOnCard = colophonRecord;
+  colophonStored = true;
+}
+
 void EpubReaderActivity::openNotesPanel() {
   // The notes cited on both visible pages, taken under the render lock: a
   // render in flight rewrites both lists. They open from loop() once panel A
@@ -765,10 +824,13 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
       // dip-q1f.10: a forward turn read one page (staggered) or the spread's
       // two; anything else restarts the timing. Auto turns keep their own rate.
       if (isForwardTurn && !automaticPageTurnActive &&
-          (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet)) {
+          (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet ||
+           SETTINGS.coverColophon)) {
         const uint32_t pages = staggered ? 1 : 2;
         const uint32_t readMs = paceTracker.turned(millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
+        // dip-q1f.33: and towards the book's own time, for its colophon.
+        if (colophonKept) colophon::add(colophonRecord, readMs);
         // dip-q1f.12: the reading counted towards today's goal.
         const uint32_t goalMs = static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u;
         const int32_t day = home_place::readingLogKept() && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;

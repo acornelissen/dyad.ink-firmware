@@ -2,10 +2,13 @@
 
 #if FREEINK_DEVICE_DYADINK
 
+#include <Epub.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <esp_attr.h>
 #include <esp_system.h>
 
@@ -16,6 +19,7 @@
 #include <vector>
 
 #include "ChargingPage.h"
+#include "Colophon.h"
 #include "CoverClock.h"
 #include "CoverHighlight.h"
 #include "CoverPage.h"
@@ -24,10 +28,12 @@
 #include "IfFound.h"
 #include "JacketType.h"
 #include "LastLine.h"
+#include "PaceStore.h"
 #include "RecentBooksStore.h"
 #include "activities/RenderLock.h"
 #include "clock_band.h"
 #include "fontIds.h"
+#include "pet.h"
 #include "util/BookProgress.h"
 
 extern GfxRenderer renderer;
@@ -484,6 +490,100 @@ void saveLastLine(const std::string& bookPath, const std::string& line) {
     Storage.remove(partPath.c_str());
     LOG_ERR("COV", "Last line write failed");
   }
+}
+
+namespace {
+static_assert(colophon::PET_STRIP == PET_HEIGHT, "the card leaves the pet's rows free");
+
+// The card's faces, as colophon::fit measures them.
+int colophonFont(const colophon::Face face) {
+  switch (face) {
+    case colophon::Face::TITLE:
+      return NOTOSANS_18_FONT_ID;
+    case colophon::Face::TITLE_SMALL:
+    case colophon::Face::TEXT:
+      return NOTOSANS_14_FONT_ID;
+    case colophon::Face::TEXT_SMALL:
+      break;
+  }
+  return NOTOSANS_12_FONT_ID;
+}
+
+EpdFontFamily::Style colophonStyle(const colophon::Face face) {
+  return face == colophon::Face::TITLE || face == colophon::Face::TITLE_SMALL ? EpdFontFamily::BOLD
+                                                                              : EpdFontFamily::REGULAR;
+}
+
+struct ColophonMeasure {
+  int lineHeight(const colophon::Face face) const { return renderer.getLineHeight(colophonFont(face)); }
+  int width(const colophon::Face face, const std::string& text) const {
+    return renderer.getTextWidth(colophonFont(face), text.c_str(), colophonStyle(face));
+  }
+  int lines(const colophon::Face face, const std::string& text, const int maxLines) const {
+    return static_cast<int>(
+        renderer.wrappedText(colophonFont(face), text.c_str(), TEXT_WIDTH, maxLines, colophonStyle(face)).size());
+  }
+};
+
+// The title, the author, a short rule, then the label, the date and what the
+// reading came to, centred in the room above the pet's rows (colophon::fit).
+void drawColophon(const colophon::Card& card) {
+  renderer.clearScreen();  // the strip only
+  const int floor = cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : cover_frame::HEIGHT;
+  const int room = colophon::room(floor);
+  const colophon::Layout layout = colophon::fit(card, room, TEXT_WIDTH, ColophonMeasure{});
+  if (!layout.fits) LOG_ERR("COV", "Colophon is %d rows, room for %d", layout.height, room);
+  const auto line = [](const colophon::Face face, const std::string& text, const int maxLines, const int y) {
+    return text.empty() ? y : drawLines(colophonFont(face), text, maxLines, colophonStyle(face), y);
+  };
+  int y = colophon::TOP + std::max(0, (room - layout.height) / 2);
+  y = line(layout.title, card.title, layout.titleLines, y);
+  if (layout.authorLines > 0) y = line(colophon::Face::TEXT, card.author, layout.authorLines, y + colophon::AUTHOR_GAP);
+  y += colophon::RULE_GAP;
+  constexpr int RULE_WIDTH = 64;
+  renderer.fillRect((cover_frame::WIDTH - RULE_WIDTH) / 2, y, RULE_WIDTH, colophon::RULE_HEIGHT, true);
+  y += colophon::RULE_HEIGHT + colophon::RULE_GAP;
+  y = line(colophon::Face::TEXT_SMALL, card.label, 1, y);
+  y = line(layout.date, card.date, 1, y);
+  line(layout.figures, layout.timeOnly ? card.time : card.figures, 1, y);
+}
+}  // namespace
+
+bool buildColophonFrame(std::string& outPath) {
+  // The book left open, and its record in the cache directory, which follows
+  // the book to the Read folder. Read only: recovering a write is the reader's.
+  const std::string& bookPath = APP_STATE.openEpubPath;
+  if (bookPath.empty() || !FsHelpers::hasReflowableBookExtension(bookPath)) return false;
+  // Off the stack, as loadBookProgress loads one; nothing is read until the
+  // card is due. Freed when this returns.
+  auto epub = makeUniqueNoThrow<Epub>(bookPath, "/.crosspoint");
+  if (!epub) {
+    LOG_ERR("COV", "OOM: colophon book (%u bytes)", static_cast<unsigned>(sizeof(Epub)));
+    return false;
+  }
+  colophon::Record record;
+  if (pace_store::loadColophon(epub->getCachePath(), record, false) != colophon::Stored::FOUND ||
+      !colophon::valid(record) || !colophon::cardDue(record)) {
+    return false;
+  }
+  // The title and author as Book info has them; for a finished book the
+  // recent books no longer list (Remove read books from recents), the book's
+  // own, from its cached metadata. No title: no card.
+  std::string title;
+  std::string author;
+  if (const RecentBook* book = openBook()) {
+    title = book->title;
+    author = book->author;
+  } else if (!epub->loadMetadata(title, author)) {
+    return false;
+  }
+  const colophon::Words words{tr(STR_COLOPHON_FINISHED), tr(STR_COLOPHON_HOURS), tr(STR_COLOPHON_MINUTES),
+                              tr(STR_COLOPHON_ONE_DAY), tr(STR_COLOPHON_DAYS)};
+  const colophon::Card card = colophon::card(record, title, author, words);
+  if (card.title.empty()) return false;
+  if (!writeFrame([&] { drawColophon(card); }, outPath, COLOPHON_PATH)) return false;
+  barMagic = 0;  // no progress bar: in Book info too, the pet stands on the band
+  return true;
 }
 
 void bookMoved(const std::string& from, const std::string& to) {

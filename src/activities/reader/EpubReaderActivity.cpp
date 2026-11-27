@@ -715,6 +715,7 @@ void EpubReaderActivity::onEnter() {
   bool petStatsUnreadable = false;
   if (SETTINGS.coverPet != 0) petStats = pace_store::loadPetStats(&petStatsUnreadable);
   petStatsLoaded = SETTINGS.coverPet != 0 && !petStatsUnreadable;
+  loadColophon();  // dip-q1f.33
   paceTracker.restart(millis());
 #endif
 }
@@ -731,6 +732,7 @@ void EpubReaderActivity::onExit() {
     pet_stats::adopt(petStats, SETTINGS.coverPet, pace_store::today());
     pace_store::savePetStats(petStats);
   }
+  saveColophon();  // dip-q1f.33
   saveCoverHighlight();
   saveLastLineForCover();
   saveHomePlace();
@@ -779,6 +781,7 @@ void EpubReaderActivity::loop() {
   rememberBookOnceRendered();
 
 #if FREEINK_DEVICE_DYADINK
+  noteColophonPlace();  // dip-q1f.33: the end of the book reached
   // dip-q1f.10: time on another screen (a menu, the chapter list) or under the
   // toolbar is not reading: the next turn is timed from when the page is back.
   {

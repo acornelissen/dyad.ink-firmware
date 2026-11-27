@@ -418,6 +418,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_CHARGING_SCREEN, &CrossPointSettings::coverChargingScreen,
                            "coverChargingScreen", StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_COLOPHON, &CrossPointSettings::coverColophon, "coverColophon",
+                           StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_GOAL, &CrossPointSettings::coverShowGoal, "coverShowGoal",
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Value(StrId::STR_READING_GOAL, &CrossPointSettings::readingGoalMinutes, {5, 120, 5},

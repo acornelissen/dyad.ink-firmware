@@ -53,6 +53,14 @@ bool buildJacketFrame(const std::string& title, const std::string& author, const
 constexpr char CHARGING_LABELS_PATH[] = "/.crosspoint/cover_charging.bin";
 bool buildChargingLabels();
 
+// dip-q1f.33: the open book's colophon, when its record (in the book's cache
+// directory) says the reader left it finished at its end, as the cover
+// display's frame at COLOPHON_PATH, above the pet's rows and the band. False
+// when none is due. Leaves no progress bar, so in Book info too the pet
+// stands on the band.
+constexpr char COLOPHON_PATH[] = "/.crosspoint/cover_colophon.bin";
+bool buildColophonFrame(std::string& outPath);
+
 // A book moved from `from` to `to` (Move finished books to Read folder): its
 // saved highlight and last line follow it.
 void bookMoved(const std::string& from, const std::string& to);

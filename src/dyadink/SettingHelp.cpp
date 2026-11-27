@@ -73,6 +73,7 @@ constexpr KeyHelp ROWS[] = {
     {"coverShowCharging", StrId::STR_HELP_COVER_SHOW_CHARGING},
     {"coverBatteryDays", StrId::STR_HELP_COVER_BATTERY_DAYS},
     {"coverChargingScreen", StrId::STR_HELP_COVER_CHARGING_SCREEN},
+    {"coverColophon", StrId::STR_HELP_COVER_COLOPHON},
     {"coverShowGoal", StrId::STR_HELP_COVER_SHOW_GOAL},
     {"readingGoalMinutes", StrId::STR_HELP_READING_GOAL},
     {"coverPet", StrId::STR_HELP_COVER_PET},

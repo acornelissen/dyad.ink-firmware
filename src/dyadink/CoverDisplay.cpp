@@ -107,10 +107,10 @@ void rememberFrame(const std::string& path) {
   lastRewriteTick = cover_clock::ticks();
 }
 
-// The frame the layout asks for: the book info page, /cover.bmp for the
+// The frame the chosen layout asks for: the book info page, /cover.bmp for the
 // custom layout (falling back to the book), the book's cover otherwise. Empty
 // when there is none.
-std::string layoutFrame() {
+std::string chosenFrame() {
   std::string frame;
   if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
     return cover_info::buildFrame(frame) ? frame : std::string();
@@ -131,6 +131,25 @@ std::string layoutFrame() {
 }
 
 bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+
+// dip-q1f.33: the open book's colophon, kept when the reader closed on its end,
+// in place of any layout but Clock (large), whose page the ULP redraws, and
+// If found, whose contact details must stay on show.
+bool colophonFrame(std::string& frame) {
+  return SETTINGS.coverColophon && !clockPage() && SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_IF_FOUND &&
+         cover_info::buildColophonFrame(frame);
+}
+
+// Whether the colophon is the frame on the display, or under the charging screen.
+bool colophonShown() {
+  return lastFrameMagic == FRAME_MAGIC && storedPath(lastFramePath, sizeof(lastFramePath)) == cover_info::COLOPHON_PATH;
+}
+
+// The frame to show: the colophon when one is due, else the chosen layout's.
+std::string layoutFrame() {
+  std::string frame;
+  return colophonFrame(frame) ? frame : chosenFrame();
+}
 
 // dip-q1f.23: what the cover pet stands on. The clock band is its floor and
 // the page its background; with no band, the display's bottom edge.
@@ -356,8 +375,9 @@ void showBook(const Epub& epub) {
   std::string frame;
   const bool haveCover = bookFrame(epub, frame) && store(bookFramePath, sizeof(bookFramePath), frame);
   bookFrameMagic = haveCover ? FRAME_MAGIC : 0;
-  // A book with neither cover nor jacket leaves the cover layouts as they were.
-  if (!haveCover && !textPage() && !clockPage()) return;
+  // A book with neither cover nor jacket leaves the cover layouts as they
+  // were, but for another book's colophon (dip-q1f.33).
+  if (!haveCover && !textPage() && !clockPage() && !colophonShown()) return;
   showLayout();
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
 }
@@ -386,12 +406,14 @@ void loop() {
   }
   // The layout and the band's items: a change can start the ULP clock, or add
   // or remove the band (the clock, progress and reading-goal items are its
-  // only content besides the battery). A change to the moon setting redraws the date.
+  // only content besides the battery). A change to the moon setting redraws
+  // the date. dip-q1f.33: the colophon setting puts the card up or takes it
+  // down; its bit is clear of the pet's room to grow.
   static int applied = -1;
-  const int wanted = SETTINGS.coverPet << 10 | SETTINGS.coverLayout << 6 | (SETTINGS.coverShowMoon ? 32 : 0) |
-                     (SETTINGS.coverBatteryDays ? 16 : 0) | (SETTINGS.coverShowGoal ? 8 : 0) |
-                     (SETTINGS.coverShowClock ? 4 : 0) | (SETTINGS.coverShowProgress ? 2 : 0) |
-                     (SETTINGS.coverShowBattery ? 1 : 0);
+  const int wanted = (SETTINGS.coverColophon ? 1 << 16 : 0) | SETTINGS.coverPet << 10 | SETTINGS.coverLayout << 6 |
+                     (SETTINGS.coverShowMoon ? 32 : 0) | (SETTINGS.coverBatteryDays ? 16 : 0) |
+                     (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
+                     (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
   // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
   // A wake on USB power: the next rise only marks a step (the reader's own
   // load, and a sample inside a step at sleep). Off, nothing is kept, so
@@ -448,18 +470,22 @@ void beforeSleep() {
       labelsMagic = LABELS_MAGIC;
     }
   }
-  // A text layout's frame is drawn afresh: shown, or kept under the charging
-  // screen for when the reader is unplugged.
-  const std::string frame = textPage() ? layoutFrame() : std::string();
+  // A text layout's frame is drawn afresh, as is a finished book's colophon
+  // (dip-q1f.33) and the layout that takes its place once it goes: shown, or
+  // kept under the charging screen for when the reader is unplugged.
+  std::string frame;
+  const bool colophon = colophonFrame(frame);
+  const bool redraw = colophon || textPage() || (colophonShown() && !clockPage());
+  if (redraw && !colophon) frame = chosenFrame();
   if (showCharging()) {
-    // Under the screen, the frame unplugging brings back: none for a text
-    // layout with no frame, so it comes back white, not an older picture.
+    // Under the screen, the frame unplugging brings back: none for a layout
+    // drawn afresh with no frame, so it comes back white, not an older picture.
     if (!frame.empty()) {
       rememberFrame(frame);
-    } else if (textPage()) {
+    } else if (redraw) {
       lastFrameMagic = 0;
     }
-  } else if (textPage()) {
+  } else if (redraw) {
     showLayoutFrame(frame);
   }
 }

@@ -5,6 +5,7 @@
 #include <HalClock.h>
 #include <HalStorage.h>
 #include <Logging.h>
+#include <SafeWrite.h>
 
 #include <cstring>
 #include <ctime>
@@ -133,6 +134,44 @@ void savePetStats(const pet_stats::Stats& stats) {
   record.magic = PET_MAGIC;
   record.stats = stats;
   if (!writeRecord(PET_PATH, &record, sizeof(record))) LOG_ERR("PACE", "Pet stats write failed");
+}
+
+namespace {
+constexpr char COLOPHON_FILE[] = "/colophon.bin";
+constexpr uint32_t COLOPHON_MAGIC = 0x434f4c31;  // "COL1": a new layout takes a new magic
+struct ColophonRecord {
+  uint32_t magic;
+  colophon::Record record;
+};
+}  // namespace
+
+colophon::Stored loadColophon(const std::string& cachePath, colophon::Record& out, const bool recover) {
+  const std::string path = cachePath + COLOPHON_FILE;
+  // A reset between writeRecord's remove and rename leaves only the whole
+  // ".part": finish that rename. The reader writes the record only as it
+  // closes, so nothing is writing it as it opens.
+  if (recover) safe_write::recoverInterrupted(path);
+  HalFile in;
+  if (!Storage.openFileForRead("PACE", path, in)) {
+    return Storage.exists(path.c_str()) ? colophon::Stored::UNREADABLE : colophon::Stored::NONE;
+  }
+  // Shorter than a record: a first write cut short, then recovered. A whole
+  // file that reads short or has another magic is a card error or another
+  // build's: left alone.
+  if (in.size() < sizeof(ColophonRecord)) return colophon::Stored::TORN;
+  ColophonRecord record{};
+  if (in.read(&record, sizeof(record)) != static_cast<int>(sizeof(record)) || record.magic != COLOPHON_MAGIC) {
+    return colophon::Stored::UNREADABLE;
+  }
+  out = record.record;
+  return colophon::Stored::FOUND;
+}
+
+void saveColophon(const std::string& cachePath, const colophon::Record& record) {
+  const ColophonRecord stored{COLOPHON_MAGIC, record};
+  if (!writeRecord((cachePath + COLOPHON_FILE).c_str(), &stored, sizeof(stored))) {
+    LOG_ERR("PACE", "Colophon record write failed");
+  }
 }
 
 int32_t today() {

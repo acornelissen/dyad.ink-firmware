@@ -40,6 +40,7 @@ class HalFile {
     card.files[path_].append(reinterpret_cast<const char*>(buffer), count);
     return count;
   }
+  size_t size() { return card.files[path_].size(); }
   bool close() { return true; }
 
  private:

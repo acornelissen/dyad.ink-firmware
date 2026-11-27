@@ -4,6 +4,9 @@
 
 #if FREEINK_DEVICE_DYADINK
 
+#include <string>
+
+#include "ColophonRecord.h"
 #include "PetStats.h"
 #include "ReadingLog.h"
 #include "ReadingPace.h"
@@ -27,6 +30,14 @@ void saveLog(const reading_log::Log& log);
 // record is there but does not check out, so it is not saved over.
 pet_stats::Stats loadPetStats(bool* unreadable = nullptr);
 void savePetStats(const pet_stats::Stats& stats);
+
+// dip-q1f.33: a book's colophon record, in its cache directory `cachePath`.
+// `recover`: first finish a rename a reset interrupted (safe_write), for the
+// reader, its one writer; the cover only reads. NONE when there is none; TORN
+// when shorter than a record; UNREADABLE, as for loadPetStats, when a whole
+// one will not open, reads short or has another magic.
+colophon::Stored loadColophon(const std::string& cachePath, colophon::Record& out, bool recover);
+void saveColophon(const std::string& cachePath, const colophon::Record& record);
 
 // Today's day number (reading_log::dayNumber) from the RTC's local date, or
 // reading_log::NO_DAY when the clock is not set.

@@ -20,6 +20,7 @@
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
 #include "dyadink/ChapterCard.h"
+#include "dyadink/ColophonRecord.h"
 #include "dyadink/JumpBack.h"
 #include "dyadink/PetStats.h"
 #include "dyadink/ReadingLog.h"
@@ -334,6 +335,16 @@ class EpubReaderActivity final : public ReaderActivity {
   bool readingLogUnreadable = false;  // a file there that did not check out
   pet_stats::Stats petStats;          // dip-q1f.23: the cover pet's card figures
   bool petStatsLoaded = false;
+  // dip-q1f.33: the book's colophon record, and as it is on the card; not
+  // kept (false) with the setting off or a record there that does not check out.
+  colophon::Record colophonRecord;
+  colophon::Record colophonOnCard;
+  bool colophonStored = false;  // colophonOnCard is what the card holds
+  bool colophonKept = false;
+  void loadColophon();
+  void noteColophonPlace();
+  colophon::Place colophonPlace() const;
+  void saveColophon();
   std::string spreadTimeLeft;
   uint32_t lastReaderLoopMs = 0;
   std::atomic<bool> paceRestartPending{false};  // set by the render task

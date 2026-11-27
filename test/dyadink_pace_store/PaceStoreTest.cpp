@@ -124,3 +124,89 @@ TEST_F(PaceStore, PetStatsThatDoNotReadAreKept) {
   pace_store::loadPetStats(&unreadable);
   EXPECT_TRUE(unreadable);
 }
+
+namespace {
+constexpr char BOOK_CACHE[] = "/.crosspoint/epub_123";
+constexpr char COLOPHON_PATH[] = "/.crosspoint/epub_123/colophon.bin";
+
+colophon::Record aFinishedBook() {
+  colophon::Record r = colophon::begun(true, pace_store::today() - 8);
+  colophon::add(r, 6 * 60 * 60 * 1000);
+  colophon::finish(r, pace_store::today());
+  colophon::leftAt(r, colophon::Place::END);
+  return r;
+}
+}  // namespace
+
+// dip-q1f.33: a book's colophon record, in its cache directory.
+TEST_F(PaceStore, AColophonRecordRoundTrips) {
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+}
+
+TEST_F(PaceStore, NoColophonRecordYetIsNone) {
+  colophon::Record back;
+  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::NONE);
+}
+
+TEST_F(PaceStore, AColophonRecordOfAnotherBuildIsReportedSoItIsKept) {
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  const std::string whole = card.files[COLOPHON_PATH];
+  colophon::Record back;
+
+  card.files[COLOPHON_PATH] = whole;
+  card.files[COLOPHON_PATH][0] ^= 0xFF;  // another build's record
+  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::UNREADABLE);
+  // The reader then leaves it alone (colophon::opened), so it is still there.
+  const auto o = colophon::opened(colophon::Stored::UNREADABLE, back, true, pace_store::today());
+  EXPECT_FALSE(o.kept);
+}
+
+TEST_F(PaceStore, APowerLossMidWriteKeepsTheLastColophonRecord) {
+  pace_store::saveColophon(BOOK_CACHE, colophon::begun(true, pace_store::today()));
+  card.writeBudget = 6;
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  card.writeBudget = -1;
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, colophon::begun(true, pace_store::today()));
+}
+
+TEST_F(PaceStore, AColophonRecordCutShortIsTorn) {
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  card.files[COLOPHON_PATH].resize(card.files[COLOPHON_PATH].size() - 1);
+  colophon::Record back;
+  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::TORN);
+}
+
+TEST_F(PaceStore, AResetBetweenTheRemoveAndTheRenameIsRecovered) {
+  // writeRecord had written the whole ".part" and removed the record.
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  card.files[std::string(COLOPHON_PATH) + ".part"] = card.files[COLOPHON_PATH];
+  card.files.erase(COLOPHON_PATH);
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+  EXPECT_EQ(card.files.count(std::string(COLOPHON_PATH) + ".part"), 0u);
+}
+
+TEST_F(PaceStore, TheCoverOnlyReadsTheColophonRecord) {
+  // Recovery is the reader's: a frame build renames nothing.
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  card.files[std::string(COLOPHON_PATH) + ".part"] = card.files[COLOPHON_PATH];
+  card.files.erase(COLOPHON_PATH);
+  colophon::Record back;
+  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, false), colophon::Stored::NONE);
+  EXPECT_EQ(card.files.count(std::string(COLOPHON_PATH) + ".part"), 1u);
+}
+
+TEST_F(PaceStore, APartLeftBesideAWholeRecordIsDropped) {
+  // The power went while the next record was written: the last one stands.
+  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  card.files[std::string(COLOPHON_PATH) + ".part"] = "COL";
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+}
