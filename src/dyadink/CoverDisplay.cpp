@@ -26,6 +26,7 @@
 #include "CoverPet.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "LabelSheet.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
 #include "util/Timezones.h"
@@ -57,6 +58,10 @@ constexpr uint32_t CHARGING_MAGIC = 0x43484752;  // 'CHGR'
 RTC_NOINIT_ATTR uint32_t chargingShownMagic;     // the screen is on the display
 RTC_NOINIT_ATTR uint32_t chargingArmedMagic;     // asleep with the setting on
 RTC_NOINIT_ATTR uint32_t estimateMagic;
+// dip-7cg.75.12: what the label sheet on the card was last built for.
+constexpr uint32_t LABELS_MAGIC = 0x4C424C53;  // 'LBLS'
+RTC_NOINIT_ATTR uint32_t labelsMagic;
+RTC_NOINIT_ATTR uint32_t labelsBuiltFor;
 RTC_NOINIT_ATTR charge_estimate::State estimate;
 constexpr unsigned long POWER_CHECK_MS = 10000;  // awake, for an unplugging
 
@@ -421,7 +426,15 @@ void beforeSleep() {
   if (!coverDisplay.ready()) return;
   // dip-q1f.15: the charging screen's words, in case USB power comes while asleep.
   chargingArmedMagic = SETTINGS.coverChargingScreen && !clockPage() ? CHARGING_MAGIC : 0;
-  if (chargingArmedMagic == CHARGING_MAGIC) cover_info::buildChargingLabels();
+  if (chargingArmedMagic == CHARGING_MAGIC) {
+    const uint32_t wanted = label_sheet::signature(SETTINGS.language, CROSSPOINT_VERSION);
+    if (label_sheet::needsBuild(Storage.exists(cover_info::CHARGING_LABELS_PATH), labelsMagic == LABELS_MAGIC,
+                                labelsBuiltFor, wanted) &&
+        cover_info::buildChargingLabels()) {
+      labelsBuiltFor = wanted;
+      labelsMagic = LABELS_MAGIC;
+    }
+  }
   // A text layout's frame is drawn afresh: shown, or kept under the charging
   // screen for when the reader is unplugged.
   const std::string frame = textPage() ? layoutFrame() : std::string();

@@ -54,6 +54,7 @@
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/JoinBackoff.h"
 #include "dyadink/UpdateRollback.h"
 #if FREEINK_DEVICE_DYADINK
 #include <builtinFonts/archivo_10_bold.h>
@@ -472,6 +473,7 @@ static void deliverSleepPluginEvents(const bool allowNetwork) {
   WIFI_STORE.loadFromFile();
   const auto cred = WIFI_STORE.findCredential(WIFI_STORE.getLastConnectedSsid());
   if (!cred) return;
+  if (!join_backoff::shouldTry()) return;  // dip-7cg.75.9: a recent join failed
 
   GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
   WiFi.mode(WIFI_STA);
@@ -480,6 +482,7 @@ static void deliverSleepPluginEvents(const bool allowNetwork) {
   while (WiFi.status() != WL_CONNECTED && millis() < joinDeadline) {
     delay(100);
   }
+  join_backoff::noteResult(WiFi.status() == WL_CONNECTED);
   if (WiFi.status() == WL_CONNECTED) {
     trustedtime::startSync();  // snap the clock floor while the network is up
     pluginevents::drain(&renderer);
