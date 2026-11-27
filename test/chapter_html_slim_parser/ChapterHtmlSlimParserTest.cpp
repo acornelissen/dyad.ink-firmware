@@ -22,6 +22,7 @@
 
 #define class struct
 #define private public
+#include "Epub/VisibleTextScanner.h"
 #include "Epub/parsers/ChapterHtmlSlimParser.h"
 #undef private
 #undef class
@@ -2304,4 +2305,89 @@ TEST(TextDecorationPosition, UnderlineStaysBelowBaseline) {
     line->render(renderer, 0, 0, 20);
     EXPECT_EQ(renderer.lastLineY, 34);
   });
+}
+
+// In-book search finds a phrase with VisibleTextScanner and jumps to it through the pages'
+// visible-text offsets, so the scanner must count exactly as this parser does. Every word the
+// parser lays out carries the offsets of its source text; the scanner must hold the same
+// text at the same offsets.
+TEST_F(ChapterHtmlSlimParserTest, VisibleTextScannerCountsOffsetsAsTheLayoutDoes) {
+  const std::string html =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n"
+      "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">\r\n"
+      "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Hidden title</title>"
+      "<style>p { margin: 0 }</style></head>\r\n"
+      "<BODY>\r\n"
+      "<h1>Chapter one</h1>\r\n"
+      "<p>Plain words, <i>italic <b>bold</b> ones</i> and un<i>split</i>table.</p>\r\n"
+      "<p>Entities: fish &amp; chips, caf\xC3\xA9, &lt;tag&gt;, &bogus; kept.</p>\r\n"
+      "<p>Before<!-- a comment -->after, <![CDATA[cdata text]]> and <?pi data?>more.</p>\r\n"
+      "<p>Hidden: <script>var x = 1;</script><style>q{}</style>shown.</p>\r\n"
+      "<p>Ruby <ruby>base<rp>(</rp><rt>reading</rt><rp>)</rp></ruby> done.</p>\r\n"
+      "<ul><li>First item</li><li>Second item</li></ul>\r\n"
+      "<table><tr><td>Cell one</td><td>Cell two</td></tr></table>\r\n"
+      "<div>Line one<br/>line two</div>\r\n"
+      "<p>\xE6\xBC\xA2\xE5\xAD\x97 and \xF0\x9F\x98\x80 end.</p>\r\n"
+      "</BODY></html>\r\n";
+  filepath = (std::filesystem::temp_directory_path() / "crosspoint-scanner-parity.xhtml").string();
+  {
+    HalFile file;
+    ASSERT_TRUE(file.open(filepath.c_str(), "wb"));
+    ASSERT_EQ(file.write(html.data(), html.size()), html.size());
+  }
+
+  struct Word {
+    std::string text;
+    uint32_t start;
+    uint32_t end;
+  };
+  std::vector<Word> words;
+  parser.completePageFn = [&](std::unique_ptr<Page> page, auto, auto, auto) {
+    for (const auto& element : page->elements) {
+      if (element->getTag() != TAG_PageLine) continue;
+      const auto& block = *static_cast<const PageLine&>(*element).getBlock();
+      for (uint16_t i = 0; i < block.wordCount(); ++i) {
+        const auto range = block.wordSourceRange(i);
+        if (range.start == UINT32_MAX || range.end <= range.start) continue;  // a marker, not source text
+        words.push_back({block.wordText(i), range.start, range.end});
+      }
+    }
+  };
+  parser.paragraphIndentSpaces = 0;
+  ASSERT_TRUE(parser.parseAndBuildPages());
+  std::filesystem::remove(filepath);
+
+  // The scanner's view of the same bytes: one entry per visible-text offset.
+  struct Codepoints final : VisibleTextSink {
+    std::vector<std::string> at;
+    void onVisibleText(const char* utf8, size_t len, uint32_t firstOffset) override {
+      EXPECT_EQ(firstOffset, at.size());
+      for (size_t i = 0; i < len;) {
+        size_t n = 1;
+        while (i + n < len && (static_cast<unsigned char>(utf8[i + n]) & 0xC0) == 0x80) n++;
+        at.emplace_back(utf8 + i, n);
+        i += n;
+      }
+    }
+  } scanned;
+  VisibleTextScanner scanner(scanned);
+  for (size_t at = 0; at < html.size(); at += 37) {  // an odd chunk, so tags and characters straddle chunks
+    scanner.write(reinterpret_cast<const uint8_t*>(html.data()) + at, std::min<size_t>(37, html.size() - at));
+  }
+  ASSERT_TRUE(scanner.finish());
+
+  ASSERT_GT(words.size(), 40u);
+  size_t checked = 0;
+  for (size_t i = 0; i < words.size(); ++i) {
+    const Word& word = words[i];
+    if (!clippingText::hasVisibleText(word.text.c_str())) continue;
+    // A list item's bullet is the layout's own word, placed at the offset of the item's first.
+    if (i + 1 < words.size() && words[i + 1].start == word.start) continue;
+    ASSERT_LE(word.end, scanned.at.size()) << word.text;
+    std::string source;
+    for (uint32_t offset = word.start; offset < word.end; ++offset) source += scanned.at[offset];
+    EXPECT_EQ(source, word.text) << "at offsets " << word.start << "-" << word.end;
+    checked++;
+  }
+  EXPECT_GT(checked, 40u);
 }
