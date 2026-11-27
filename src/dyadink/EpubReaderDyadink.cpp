@@ -235,6 +235,7 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   renderer.clearScreen();
   spreadRightHasImages = false;
   spreadRightVisibleOffset.reset();
+  spreadRightPage.reset();
   spreadRightFootnotes.clear();  // dip-q1f.3: none unless panel B shows a page
   if (companionActive()) {
     // A turn leaves the companion as it is on panel B when nothing else has
@@ -268,6 +269,9 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
       renderStatusBar(true);
       renderer.setDitherImagesInBw(false);
       section->currentPage = left;
+      // dip-7cg.76.7: kept for the grey pass, which would load it again.
+      spreadRightPage = std::move(page);
+      spreadRightPageIndex = right;
     } else {
       LOG_ERR("ERS", "Spread: could not load page %d for panel B", right);
       spreadPages.b = spread::NONE;  // panel B shows blank, not that page
@@ -589,7 +593,6 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
   const bool panelB = panels & dual_panel::PANEL_B;
   // A panel whose page has no grey to show skips its grey waveform.
   const auto needsGrey = [&](const Page& page) { return textAntiAliasing || (imagesInGrey && page.hasImages()); };
-  constexpr int STRIP_ROWS = 80;
   const int gh = renderer.getDisplayHeight();
   const int gwBytes = renderer.getDisplayWidthBytes();
   const size_t planeBytes = static_cast<size_t>(gwBytes) * gh;
@@ -606,18 +609,17 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
     for (const bool lsbPlane : {true, false}) {
       uint8_t* const buf = lsbPlane ? lsb.get() : msb.get();
       renderer.setRenderMode(lsbPlane ? GfxRenderer::GRAYSCALE_LSB : GfxRenderer::GRAYSCALE_MSB);
-      for (int y = 0; y < gh; y += STRIP_ROWS) {
-        const int rows = std::min(STRIP_ROWS, gh - y);
-        renderer.beginStripTarget(buf + static_cast<size_t>(y) * gwBytes, y, rows);
-        renderer.clearScreen(0x00);
-        // Without text anti-aliasing only the images carry grey, as on a single page.
-        if (textAntiAliasing) {
-          page.render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
-        } else {
-          page.renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
-        }
-        renderer.endStripTarget();
+      // dip-7cg.76.6: the whole plane in one pass. The buffer holds all of it,
+      // so strips only walked the page once for each.
+      renderer.beginStripTarget(buf, 0, gh);
+      renderer.clearScreen(0x00);
+      // Without text anti-aliasing only the images carry grey, as on a single page.
+      if (textAntiAliasing) {
+        page.render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+      } else {
+        page.renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
       }
+      renderer.endStripTarget();
     }
     renderer.setRenderMode(GfxRenderer::BW);
   };
@@ -639,7 +641,11 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
 
   // Panel B's page again, in its own glyph prewarm: panel A's has served.
   std::unique_ptr<Page> right;
-  if (spreadPages.b >= 0) right = section->loadPage(spreadPages.b);
+  if (spreadPages.b >= 0) {
+    right = spreadRightPage && spreadRightPageIndex == spreadPages.b ? std::move(spreadRightPage)
+                                                                     : section->loadPage(spreadPages.b);
+  }
+  spreadRightPage.reset();
   if (!right || !needsGrey(*right)) {
     dual_panel::finishPanelB();
     return;

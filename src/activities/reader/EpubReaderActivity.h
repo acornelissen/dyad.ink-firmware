@@ -259,7 +259,9 @@ class EpubReaderActivity final : public ReaderActivity {
   uint8_t spreadPanelsToRefresh(bool forced, bool imagesDrawn) const;
   // Notes what a staggered spread render left on the panels it refreshed.
   void recordSpreadShown(uint8_t panels);
-  bool spreadRightHasImages = false;  // the last renderSpreadRightPage() page
+  bool spreadRightHasImages = false;      // the last renderSpreadRightPage() page
+  std::unique_ptr<Page> spreadRightPage;  // that page, kept for the grey pass of the same render
+  int spreadRightPageIndex = -1;
   // dip-q1f.9: keeps the last sentence before the reading place for the cover.
   void saveLastLineForCover() const;
   void saveHomePlace() const;
