@@ -67,6 +67,7 @@ constexpr KeyHelp ROWS[] = {
     {"clockFormat", StrId::STR_HELP_CLOCK_FORMAT},
     {"coverLayout", StrId::STR_HELP_COVER_LAYOUT},
     {"coverShowClock", StrId::STR_HELP_COVER_SHOW_CLOCK},
+    {"coverShowMoon", StrId::STR_HELP_COVER_SHOW_MOON},
     {"coverShowProgress", StrId::STR_HELP_COVER_SHOW_PROGRESS},
     {"coverShowBattery", StrId::STR_HELP_COVER_SHOW_BATTERY},
     {"coverShowCharging", StrId::STR_HELP_COVER_SHOW_CHARGING},

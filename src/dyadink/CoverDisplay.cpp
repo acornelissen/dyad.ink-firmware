@@ -374,11 +374,12 @@ void loop() {
   }
   // The layout and the band's items: a change can start the ULP clock, or add
   // or remove the band (the clock, progress and reading-goal items are its
-  // only content besides the battery).
+  // only content besides the battery). A change to the moon setting redraws the date.
   static int applied = -1;
-  const int wanted = SETTINGS.coverPet << 9 | SETTINGS.coverLayout << 5 | (SETTINGS.coverBatteryDays ? 16 : 0) |
-                     (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
-                     (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
+  const int wanted = SETTINGS.coverPet << 10 | SETTINGS.coverLayout << 6 | (SETTINGS.coverShowMoon ? 32 : 0) |
+                     (SETTINGS.coverBatteryDays ? 16 : 0) | (SETTINGS.coverShowGoal ? 8 : 0) |
+                     (SETTINGS.coverShowClock ? 4 : 0) | (SETTINGS.coverShowProgress ? 2 : 0) |
+                     (SETTINGS.coverShowBattery ? 1 : 0);
   // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
   // A wake on USB power: the next rise only marks a step (the reader's own
   // load, and a sample inside a step at sleep). Off, nothing is kept, so

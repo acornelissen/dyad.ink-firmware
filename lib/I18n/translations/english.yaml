@@ -439,6 +439,8 @@ STR_IF_FOUND_MISSING: "Put your contact details in a file named if_found.txt at 
 STR_COVER_LAYOUT_LAST_LINE: "Last line read"
 STR_COVER_SHOW_CLOCK: "Cover: clock"
 STR_HELP_COVER_SHOW_CLOCK: "Show the time in the cover display's band. The large clock layout always shows it."
+STR_COVER_SHOW_MOON: "Cover: moon phase"
+STR_HELP_COVER_SHOW_MOON: "Show the moon's phase beside the date under the cover display's clock, as seen from the northern hemisphere. It changes with the date, once a day. In the cover display's band it needs Cover: clock on. The date and the moon show only once the clock is set."
 STR_COVER_SHOW_PROGRESS: "Cover: book progress"
 STR_COVER_SHOW_BATTERY: "Cover: battery"
 STR_COVER_SHOW_CHARGING: "Cover: charging sign"

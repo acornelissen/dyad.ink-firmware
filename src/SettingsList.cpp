@@ -406,6 +406,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       "coverLayout", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CLOCK, &CrossPointSettings::coverShowClock, "coverShowClock",
                            StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_MOON, &CrossPointSettings::coverShowMoon, "coverShowMoon",
+                           StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_PROGRESS, &CrossPointSettings::coverShowProgress, "coverShowProgress",
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_BATTERY, &CrossPointSettings::coverShowBattery, "coverShowBattery",

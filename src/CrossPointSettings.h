@@ -306,6 +306,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t coverShowGoal = 1;
   // dip-q1f.13: the band's battery item shows days left rather than percent.
   uint8_t coverBatteryDays = 1;
+  // dip-q1f.38: the moon's phase beside the date in the clock layouts (1 = shown).
+  uint8_t coverShowMoon = 0;
   uint8_t readingGoalMinutes = 20;
   // dip-q1f.23: the cover pet, PET_* in ulp/pet.h; 0 for none (the default).
   uint8_t coverPet = 0;

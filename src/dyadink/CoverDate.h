@@ -3,6 +3,7 @@
 // The cover's date under the clock ("6 November 2026"), in both clock layouts:
 // white on the band's black, black on the large clock's white page. The main
 // core draws it; the ULP never touches its rows.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -42,13 +43,15 @@ inline int width(const char* s) {
   return w;
 }
 
+// The line's first column: centred across the display.
+inline int left(const char* s) { return std::max(0, (WIDTH - width(s)) / 2); }
+
 // Display line `y` (0..CLOCK_DATE_TEXT_ROWS-1) of `s`, centred across the
 // display. `onBand`: white ink on black; otherwise black ink on white.
 inline void line(const char* s, const int y, const bool onBand, uint8_t out[CLOCK_LCD_ROW_BYTES]) {
   memset(out, onBand ? 0x00 : 0xFF, CLOCK_LCD_ROW_BYTES);
   if (y < 0 || y >= CLOCK_DATE_TEXT_ROWS) return;
-  int x = (WIDTH - width(s)) / 2;
-  if (x < 0) x = 0;
+  int x = left(s);
   for (; *s; ++s) {
     if (*s == ' ') {
       x += cover_date_font::SPACE;
