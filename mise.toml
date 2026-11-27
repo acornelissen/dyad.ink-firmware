@@ -34,6 +34,15 @@ description = "Regenerate src/dyadink/PetSprites.h, the cover pets' poses, from 
 run = "uv run --no-project --with fonttools --with brotli --with pillow scripts/gen_logo.py"
 description = "Regenerate src/dyadink/LogoWordmark.h, the dyad.ink wordmark"
 
+[tasks.jacket-preview]
+run = [
+  "cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release",
+  "cmake --build build/test --target DyadinkJacketPreview",
+  "mkdir -p .pio/jacket-preview",
+  "build/test/dyadink_jacket/DyadinkJacketPreview .pio/jacket-preview",
+]
+description = "Write preview PNGs of the cover display's typographic jacket to .pio/jacket-preview (needs zlib)"
+
 [tasks."fonts:dyadell"]
 run = "uv run --no-project --with-requirements lib/EpdFont/scripts/requirements.txt python lib/EpdFont/scripts/convert-dyadell-fonts.py"
 description = "Regenerate Dyadell's Archivo UI faces in lib/EpdFont/builtinFonts (dip-7cg.55)"

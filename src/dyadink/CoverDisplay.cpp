@@ -3,6 +3,7 @@
 #if FREEINK_DEVICE_DYADINK
 
 #include <Arduino.h>
+#include <Epub.h>
 #include <HalClock.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
@@ -245,6 +246,18 @@ bool showCharging() {
 uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
 uint8_t burstOut[sharp_lcd::burstBytes(LINES_PER_BURST)];
 
+// The book's own cover, or its jacket (dip-q1f.34) when it has no cover that
+// decodes, both cached in its .crosspoint directory.
+bool bookFrame(const Epub& epub, std::string& path) {
+  if (cover_art::ensureFrame(epub, cover_frame::Fit::Fill)) {
+    path = cover_art::framePath(epub, cover_frame::Fit::Fill);
+    return true;
+  }
+  path = cover_art::jacketPath(epub);
+  return cover_art::frameCached(path) ||
+         cover_info::buildJacketFrame(epub.getTitle(), epub.getAuthor(), epub.getPath(), path);
+}
+
 void setDisp(const bool on) {
   // Level first, then release any deep-sleep hold, so DISP never glitches low.
   gpio_set_direction(DISP, GPIO_MODE_OUTPUT);
@@ -340,11 +353,10 @@ void showBook(const Epub& epub) {
   if (!coverDisplay.ready()) return;
   const unsigned long start = millis();
   // The cover is kept for the cover layouts even while another is chosen.
-  const bool haveCover =
-      cover_art::ensureFrame(epub, cover_frame::Fit::Fill) &&
-      store(bookFramePath, sizeof(bookFramePath), cover_art::framePath(epub, cover_frame::Fit::Fill));
+  std::string frame;
+  const bool haveCover = bookFrame(epub, frame) && store(bookFramePath, sizeof(bookFramePath), frame);
   bookFrameMagic = haveCover ? FRAME_MAGIC : 0;
-  // A book without a cover leaves the cover layouts as they were.
+  // A book with neither cover nor jacket leaves the cover layouts as they were.
   if (!haveCover && !textPage() && !clockPage()) return;
   showLayout();
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);

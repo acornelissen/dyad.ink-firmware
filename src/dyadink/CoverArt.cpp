@@ -8,18 +8,25 @@
 #include <memory>
 #include <new>
 
+#include "JacketPattern.h"
+
 namespace cover_art {
 namespace {
 constexpr char CUSTOM_BMP[] = "/cover.bmp";
+}  // namespace
 
 bool frameCached(const std::string& path) {
   HalFile existing;
   return Storage.openFileForRead("COV", path, existing) && existing.fileSize() == cover_frame::FRAME_BYTES;
 }
-}  // namespace
 
 std::string framePath(const Epub& epub, const cover_frame::Fit fit) {
   return epub.getCachePath() + (fit == cover_frame::Fit::Fill ? "/cover_lcd_fill.bin" : "/cover_lcd_fit.bin");
+}
+
+std::string jacketPath(const Epub& epub) {
+  // A new jacket design is a new name, so every book's jacket is made again.
+  return epub.getCachePath() + "/cover_lcd_jacket" + std::to_string(jacket::DESIGN) + ".bin";
 }
 
 bool buildFrame(const std::string& bmpPath, const std::string& outPath, const cover_frame::Fit fit) {
@@ -66,8 +73,11 @@ bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
 
 std::string cachedFrame(const std::string& bookPath, const cover_frame::Fit fit) {
   // Constructing an Epub only derives its cache path; nothing is read.
-  const std::string path = framePath(Epub(bookPath, "/.crosspoint"), fit);
-  return frameCached(path) ? path : std::string();
+  const Epub epub(bookPath, "/.crosspoint");
+  const std::string path = framePath(epub, fit);
+  if (frameCached(path)) return path;
+  const std::string jacket = jacketPath(epub);
+  return frameCached(jacket) ? jacket : std::string();
 }
 
 bool ensureCustomFrame(std::string& outPath) {

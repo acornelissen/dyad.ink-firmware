@@ -13,13 +13,21 @@ namespace cover_art {
 
 std::string framePath(const Epub& epub, cover_frame::Fit fit);
 
+// dip-q1f.34: the book's typographic jacket (cover_info::buildJacketFrame),
+// its frame when it has no cover that decodes. Cached beside the cover's
+// frame, so clearing the book's cache or a new jacket design remakes it.
+std::string jacketPath(const Epub& epub);
+
+// Whether `path` holds a whole frame.
+bool frameCached(const std::string& path);
+
 // Makes sure the frame file exists, building it from the book's full-size cover
 // BMP (Epub::generateCoverBmp, so the epub must be loaded). False when the book
 // has no usable cover or the build fails; a failed build leaves no file.
 bool ensureFrame(const Epub& epub, cover_frame::Fit fit);
 
-// The frame already cached for the book at bookPath, without loading the book.
-// Empty when it was never built.
+// The frame already cached for the book at bookPath, without loading the book:
+// its cover's, else its jacket's. Empty when neither was built.
 std::string cachedFrame(const std::string& bookPath, cover_frame::Fit fit);
 
 // Any BMP as a frame file, written beside outPath and renamed over it.

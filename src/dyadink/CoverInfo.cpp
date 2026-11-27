@@ -10,6 +10,7 @@
 #include <esp_system.h>
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <new>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "CrossPointState.h"
 #include "DyadLogo.h"
 #include "IfFound.h"
+#include "JacketType.h"
 #include "LastLine.h"
 #include "RecentBooksStore.h"
 #include "activities/RenderLock.h"
@@ -89,9 +91,14 @@ const RecentBook* openBook() {
   return nullptr;
 }
 
-// Draws a page with `draw` into the frame file at `path`.
-template <typename Draw>
-bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH) {
+// Draws a page with `draw` into the frame file at `path`. `draw` runs once,
+// before any row is taken. `ownRow(y, row)` fills the rows it returns true for
+// itself, in place of the drawn page's.
+struct NoOwnRows {
+  bool operator()(int, uint8_t*) const { return false; }
+};
+template <typename Draw, typename OwnRow = NoOwnRows>
+bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH, OwnRow ownRow = OwnRow{}) {
   const int rowBytes = renderer.getDisplayWidthBytes();
   if (renderer.getDisplayHeight() < cover_page::STRIP_ROWS || renderer.getDisplayWidth() < cover_frame::HEIGHT) {
     return false;
@@ -126,7 +133,7 @@ bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH) 
     uint8_t row[cover_frame::ROW_BYTES];
     ok = true;
     for (int y = 0; y < cover_frame::HEIGHT && ok; ++y) {
-      cover_page::rowFromStrip(strip.get(), rowBytes, y, row);
+      if (!ownRow(y, row)) cover_page::rowFromStrip(strip.get(), rowBytes, y, row);
       ok = out.write(row, sizeof(row)) == sizeof(row);
     }
     ok = out.close() && ok;  // dip-7cg.61: a failed close must not replace the frame
@@ -266,6 +273,71 @@ bool buildLogoFrame(std::string& outPath) {
         dyad_logo::drawLockup(renderer, cover_frame::WIDTH / 2, (area - dyad_logo::lockupHeight(MARK)) / 2, MARK);
       },
       outPath, LOGO_PATH);
+}
+
+namespace {
+// dip-q1f.34: the jacket's faces, largest first. Their host copy, which the
+// tests measure and the preview draws with, is test/dyadink_jacket/JacketFaces.h:
+// change both together.
+constexpr int JACKET_TITLE_FONTS[] = {NOTOSANS_18_FONT_ID, NOTOSANS_16_FONT_ID, NOTOSANS_14_FONT_ID};
+constexpr int JACKET_AUTHOR_FONTS[] = {NOTOSANS_14_FONT_ID, NOTOSANS_12_FONT_ID};
+constexpr auto JACKET_TITLE_STYLE = EpdFontFamily::BOLD;
+constexpr auto JACKET_AUTHOR_STYLE = EpdFontFamily::REGULAR;
+constexpr int JACKET_TITLE_SIZES = sizeof(JACKET_TITLE_FONTS) / sizeof(JACKET_TITLE_FONTS[0]);
+constexpr int JACKET_AUTHOR_SIZES = sizeof(JACKET_AUTHOR_FONTS) / sizeof(JACKET_AUTHOR_FONTS[0]);
+
+// The renderer's faces, as jacket::plan() asks for them.
+struct JacketFaces {
+  // Whether every face in `ids` draws `cp`: one that cannot would draw a box.
+  static bool covers(const int* ids, const int count, const EpdFontFamily::Style style, const uint32_t cp) {
+    const auto& fonts = renderer.getFontMap();
+    for (int i = 0; i < count; ++i) {
+      const auto it = fonts.find(ids[i]);
+      if (it == fonts.end() || !it->second.hasCodepoint(cp, style)) return false;
+    }
+    return true;
+  }
+  int titleSizes() const { return JACKET_TITLE_SIZES; }
+  int authorSizes() const { return JACKET_AUTHOR_SIZES; }
+  bool canDrawTitle(const uint32_t cp) const {
+    return covers(JACKET_TITLE_FONTS, JACKET_TITLE_SIZES, JACKET_TITLE_STYLE, cp);
+  }
+  bool canDrawAuthor(const uint32_t cp) const {
+    return covers(JACKET_AUTHOR_FONTS, JACKET_AUTHOR_SIZES, JACKET_AUTHOR_STYLE, cp);
+  }
+  int titleWidth(const int size, const std::string& text) const {
+    return renderer.getTextWidth(JACKET_TITLE_FONTS[size], text.c_str(), JACKET_TITLE_STYLE);
+  }
+  int authorWidth(const int size, const std::string& text) const {
+    return renderer.getTextWidth(JACKET_AUTHOR_FONTS[size], text.c_str(), JACKET_AUTHOR_STYLE);
+  }
+  int titleLineHeight(const int size) const { return renderer.getLineHeight(JACKET_TITLE_FONTS[size]); }
+  int authorLineHeight(const int size) const { return renderer.getLineHeight(JACKET_AUTHOR_FONTS[size]); }
+};
+}  // namespace
+
+bool buildJacketFrame(const std::string& title, const std::string& author, const std::string& bookPath,
+                      const std::string& outPath) {
+  // The type is drawn into the strip; the pattern and the rule are made a row
+  // at a time as the frame is written.
+  jacket::Plan plan;
+  std::string written;
+  return writeFrame(
+      [&] {
+        plan = jacket::plan(title, author, bookPath, JacketFaces{});
+        renderer.clearScreen();  // the strip only
+        for (size_t i = 0; i < plan.titleLines.size(); ++i) {
+          renderer.drawText(JACKET_TITLE_FONTS[plan.titleSize], jacket::MARGIN,
+                            plan.layout.titleTop + static_cast<int>(i) * plan.titleLeading, plan.titleLines[i].c_str(),
+                            true, JACKET_TITLE_STYLE);
+        }
+        if (!plan.author.empty()) {
+          renderer.drawText(JACKET_AUTHOR_FONTS[plan.authorSize], jacket::MARGIN, plan.layout.authorTop,
+                            plan.author.c_str(), true, JACKET_AUTHOR_STYLE);
+        }
+      },
+      written, outPath.c_str(),
+      [&plan](const int y, uint8_t* row) { return jacket::artRow(plan.pattern, plan.layout.fieldRows, y, row); });
 }
 
 bool buildChargingLabels() {

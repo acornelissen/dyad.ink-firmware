@@ -39,7 +39,8 @@ and open source, and private until they are ready for public use.
 - A clock kept by the RISC-V ULP through deep sleep, woken each minute by the
   RV-3032's pulse, with the date beneath (`ulp/`, `src/dyadink/CoverClock.cpp`).
 - The open book's cover, its details, a random highlight or the last sentence
-  you read.
+  you read. A book with no cover image gets a jacket made from its title and
+  author.
 - Battery and progress beside the clock, the time to full while charging, and
   an "If found" card read from the SD card.
 - An optional cover pet (Howard the duck, Bernard the cat or Maude the donkey)

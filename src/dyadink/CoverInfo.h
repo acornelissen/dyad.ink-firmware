@@ -40,6 +40,13 @@ bool buildIfFoundFrame(std::string& outPath);
 // to show. Needs no open book.
 bool buildLogoFrame(std::string& outPath);
 
+// dip-q1f.34: the typographic jacket (JacketPattern.h, JacketType.h) for a
+// book with no cover that decodes, written to outPath as a cover frame.
+// bookPath names it when it has no title. Needs no open book; takes the
+// render lock.
+bool buildJacketFrame(const std::string& title, const std::string& author, const std::string& bookPath,
+                      const std::string& outPath);
+
 // dip-q1f.15: the charging screen's words, drawn in the reader's language
 // into a sheet at CHARGING_LABELS_PATH (charging_page's label bands), for the
 // charger's wakes to draw the screen from without the renderer.
