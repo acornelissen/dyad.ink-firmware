@@ -235,8 +235,7 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
   }
 }
 
-// A button contact is closed right now. Reads the Xteink ADC ladder, power pin, and T5S3 expander
-// key only; on other boards a press stops the build once the loop has debounced it.
+// A button contact is closed right now, read straight from the hardware (HalGPIO::rawInputActive).
 bool buttonContactClosed() { return gpio.rawInputActive(); }
 
 // Only single-page selections can be restored: the reader moves to the end page

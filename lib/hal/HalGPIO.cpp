@@ -125,10 +125,21 @@ void HalGPIO::update() {
   const uint8_t pageButtons = inputMgr.capacitivePageButtonMask();
   capacitivePagePressed = (pageButtons & ~previousCapacitivePageButtons) != 0;
   previousCapacitivePageButtons = pageButtons;
-  const bool connected = isUsbConnected();
-  usbStateChanged = (connected != lastUsbConnected);
-  lastUsbConnected = connected;
+  // Without a detect pin the answer is a charger I2C read: poll it at a human pace,
+  // not on every loop pass.
+  const unsigned long now = millis();
+  if (hasUsbDetectPin() || !usbPolled || now - lastUsbPollMs >= USB_CHARGER_POLL_MS) {
+    usbPolled = true;
+    lastUsbPollMs = now;
+    const bool connected = isUsbConnected();
+    usbStateChanged = (connected != lastUsbConnected);
+    lastUsbConnected = connected;
+  } else {
+    usbStateChanged = false;
+  }
 }
+
+bool HalGPIO::hasUsbDetectPin() const { return !deviceIsX3() && BoardConfig::ACTIVE.usbDetect >= 0; }
 
 bool HalGPIO::wasUsbStateChanged() const { return usbStateChanged; }
 
@@ -151,6 +162,16 @@ bool HalGPIO::rawInputActive() {
 #if FREEINK_DEVICE_LILYGO
   if (BoardConfig::ACTIVE.board == BoardConfig::Board::LilyGoT5S3 && BoardT5S3::readButton()) return true;
 #endif
+  if (BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::XteinkAdcLadder) {
+    // Outside the Xteink ladder these fields are active-low key GPIOs, as InputManager
+    // reads them. Ladder profiles keep placeholder numbers in them.
+    const BoardConfig::InputPins& in = BoardConfig::ACTIVE.input;
+    const int8_t pins[] = {in.back, in.confirm, in.left, in.right, in.up, in.down};
+    for (const int8_t pin : pins) {
+      if (pin >= 0 && digitalRead(pin) == LOW) return true;
+    }
+    return false;
+  }
   InputManager::ButtonAdcSample g1{}, g2{};
   inputMgr.readButtonAdc(g1, g2);
   // The Xteink ladder idles at the ADC full-scale rail (~4095); every button band sits below 3900.
@@ -238,7 +259,7 @@ bool HalGPIO::verifyPowerButtonWakeup() {
 }
 
 bool HalGPIO::isUsbConnected() const {
-  if (!deviceIsX3() && BoardConfig::ACTIVE.usbDetect >= 0) {
+  if (hasUsbDetectPin()) {
     return digitalRead(BoardConfig::ACTIVE.usbDetect) == HIGH;
   }
   // X3 uses GPIO20 for I2C, not USB detection. Boards without a digital

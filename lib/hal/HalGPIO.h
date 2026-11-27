@@ -45,6 +45,9 @@ class HalGPIO {
 
   bool lastUsbConnected = false;
   bool usbStateChanged = false;
+  bool usbPolled = false;
+  unsigned long lastUsbPollMs = 0;
+  static constexpr unsigned long USB_CHARGER_POLL_MS = 500;
   uint8_t previousCapacitivePageButtons = 0;
   bool capacitivePagePressed = false;
 
@@ -53,6 +56,7 @@ class HalGPIO {
 
  private:
   DeviceType _deviceType = DeviceType::X4;
+  bool hasUsbDetectPin() const;
 
  public:
   HalGPIO() = default;
@@ -82,8 +86,9 @@ class HalGPIO {
   unsigned long getHeldTime() const;
   unsigned long getPowerButtonHeldTime() const;
   // True when any button contact is closed right now, read straight from the
-  // hardware (ADC ladder off its idle rail, the power GPIO asserted, or the T5S3
-  // expander key, one I2C read), without going through the debounced state.
+  // hardware (ADC ladder off its idle rail, a key or power GPIO asserted, or the
+  // T5S3 expander key, one I2C read), without going through the debounced state.
+  // Keys behind other expanders and the OnePage ladder are not read.
   // Cheap enough to call every few ms.
   bool rawInputActive();
   bool hasTouch() const;
@@ -126,7 +131,8 @@ class HalGPIO {
   // Should only be called when wakeup reason is PowerButton.
   bool verifyPowerButtonWakeup();
 
-  // Check if USB is connected
+  // Check if USB is connected. Always a fresh read (a charger I2C read on boards
+  // without a detect pin); update() polls it at most every USB_CHARGER_POLL_MS there.
   bool isUsbConnected() const;
 
   // Whether a cold boot with no USB detected can be trusted to mean a held
@@ -134,7 +140,8 @@ class HalGPIO {
   // detection). When false, cold boots always proceed to a normal boot.
   bool coldBootImpliesPowerButton() const;
 
-  // Returns true once per edge (plug or unplug) since the last update()
+  // Returns true once per edge (plug or unplug) since the last update(). Seen up
+  // to USB_CHARGER_POLL_MS late on boards without a USB-detect pin.
   bool wasUsbStateChanged() const;
 
   enum class WakeupReason { PowerButton, AfterFlash, AfterUSBPower, Other };
