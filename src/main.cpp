@@ -49,6 +49,7 @@
 #include "activities/RenderLock.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #include "components/UITheme.h"
+#include "dyadink/AwakeHold.h"
 #include "dyadink/BenchCommands.h"
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
@@ -1159,8 +1160,20 @@ void loop() {
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
+  // What the screen's hold on the board (preventAutoSleep) does on this pass.
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.75.2: a screen that only waits on a key or a client holds the
+  // board awake from when it last heard from one, not until the battery is flat.
+  const awake_hold::Decision hold =
+      awake_hold::decide(activityManager.preventAutoSleep(), activityManager.autoSleepHoldWaitingMs(), millis(),
+                         lastActivityTime, SETTINGS.getSleepTimeoutMs());
+#else
+  const awake_hold::Decision hold =
+      awake_hold::unlimited(activityManager.preventAutoSleep(), lastActivityTime, SETTINGS.getSleepTimeoutMs());
+#endif
+  lastActivityTime = hold.idleStart;
   if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() || halTiltSensor.hadActivity() ||
-      remoteActed || activityManager.preventAutoSleep()) {
+      remoteActed || hold.resetIdle) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
   }
@@ -1249,7 +1262,7 @@ void loop() {
     return;
   }
 
-  const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
+  const unsigned long sleepTimeoutMs = hold.sleepTimeoutMs;
   if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     bench::noteSleep("idle timeout");
@@ -1274,8 +1287,10 @@ void loop() {
 #endif
 
   // Closing the lid sleeps (FW-08), unless the activity is holding the device
-  // awake (USB drive, file transfer); then it sleeps once that ends.
-  if (halLid.isClosed() && millis() >= allowSleepAt && !activityManager.preventAutoSleep()) {
+  // awake (USB drive, an update, a transfer still running); then it sleeps
+  // once that ends, or once a screen that only waits has heard nothing for a
+  // while (dip-7cg.75.2).
+  if (halLid.isClosed() && millis() >= allowSleepAt && !hold.lidHeld) {
     LOG_DBG("SLP", "Lid closed, sleeping");
     bench::noteSleep("lid closed");
     enterDeepSleep();
