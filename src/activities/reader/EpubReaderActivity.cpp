@@ -668,7 +668,9 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
                                                            marginTop, initialX, initialY, mode);
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
 #if FREEINK_DEVICE_DYADINK
-  if (activity && mode == ClipSelectionActivity::Mode::Clip) two_hand_highlight::attach(*activity);  // dip-q1f.28
+  if (activity && mode == ClipSelectionActivity::Mode::Clip) {  // dip-q1f.28
+    two_hand_highlight::attach(*activity, renderer.getOrientation() == GfxRenderer::PortraitInverted);
+  }
 #endif
   if (!activity) {
     LOG_ERR("CLIP", "Failed to allocate clipping selection activity");
