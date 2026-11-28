@@ -12,6 +12,9 @@ struct SyncCredentials {
   bool enabled = true;
   KOReaderServerType serverType = KOReaderServerType::CROSSPOINT;
   KOReaderServerType getServerType() const { return serverType; }
+  bool supportsRichProgress() const { return serverType != KOReaderServerType::KOSYNC; }
+  bool supportsExtendedMetadata() const { return false; }
+  bool getSendMetadata() const { return false; }
   DocumentMatchMethod getMatchMethod() const { return DocumentMatchMethod::FILENAME; }
   std::vector<Header> customHeaders;
   bool getSyncClippings() const { return enabled; }

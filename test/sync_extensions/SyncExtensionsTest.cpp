@@ -1,17 +1,21 @@
 #include <ArduinoJson.h>
+#include <CrossPointPosition.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
 #include <KOReaderDocumentId.h>
 #include <KOReaderSyncClient.h>
+#include <RequestDeadline.h>
 #include <TrustedTime.h>
 #include <esp_task_wdt.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <string>
 #include <vector>
 
+#include "ClippingStore.h"
 #include "sync/BookmarkSync.h"
 #include "sync/ReadingSessionLog.h"
 #include "sync/SyncEngine.h"
@@ -20,17 +24,26 @@
 #include "util/BookmarkUtil.h"
 
 // The KOSync progress client and document ids are replaced by fakes: the engine's sequencing is under test.
+// Like the real client's requests, the fakes fail at once when a RequestDeadline has passed.
 std::vector<std::string> progressFetches;
+int progressUploads = 0;
 bool primaryProgressMissing = false;
+bool remoteAhead = false;  // the server holds a position past the local one
 int KOReaderSyncClient::lastHttpCode = 0;
 KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& documentHash, KOReaderProgress& out) {
+  if (RequestDeadline::passed()) return NETWORK_ERROR;
   progressFetches.push_back(documentHash);
   const bool primary = documentHash == "filename-id";
   if (primary && primaryProgressMissing) return NOT_FOUND;
   out.progress = primary ? "/primary" : "/alternate";
+  out.percentage = remoteAhead ? 0.75f : 0.25f;
   return OK;
 }
-KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress&) { return OK; }
+KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress&) {
+  if (RequestDeadline::passed()) return NETWORK_ERROR;
+  ++progressUploads;
+  return OK;
+}
 std::string KOReaderDocumentId::calculate(const std::string&) { return "binary-id"; }
 std::string KOReaderDocumentId::calculateFromFilename(const std::string&) { return "filename-id"; }
 
@@ -372,6 +385,140 @@ void everyRequestFeedsTheWatchdog() {
   fake::watchdogSubscribed = false;
 }
 
+// A server that stores everything and has nothing to send back.
+std::string storingServer(const std::string& method, const std::string& url, const std::string& body) {
+  if (method == "GET") return "{\"sync_version\":2,\"cursor\":0,\"more\":false,\"items\":[]}";
+  uploads.push_back(url);
+  if (url.find("/stats/sessions") != std::string::npos) {
+    JsonDocument request;
+    deserializeJson(request, body);
+    JsonDocument response;
+    for (JsonObjectConst item : request["items"].as<JsonArrayConst>()) {
+      response["accepted_session_ids"].add(item["session_id"].as<std::string>());
+    }
+    std::string json;
+    serializeJson(response, json);
+    return json;
+  }
+  return "{\"accepted\":" + std::to_string(acceptedCount(body)) + "}";
+}
+
+size_t uploadsTo(const std::string& path) {
+  return std::count_if(uploads.begin(), uploads.end(),
+                       [&](const std::string& url) { return url.find(path) != std::string::npos; });
+}
+
+bool clippingPending() {
+  assert(CLIPPINGS.loadForBook(book, "", "", "epub"));
+  const bool pending = CLIPPINGS.clippingCount() == 1 && CLIPPINGS.clippingAt(0)->pendingUpload;
+  CLIPPINGS.unload();
+  return pending;
+}
+
+bool bookmarkSynced(const std::string& xpath) {
+  std::vector<BookmarkEntry> bookmarks;
+  assert(BookmarkFile::load(book, bookmarks));
+  return std::any_of(bookmarks.begin(), bookmarks.end(),
+                     [&](const BookmarkEntry& entry) { return entry.xpath == xpath && entry.synced; });
+}
+
+// Runs Sync on sleep for the book on the fake clock and returns how long it took.
+uint32_t syncOnSleep() {
+  syncEngine::noteSleepBook(book, CrossPointPosition{});
+  assert(syncEngine::prepareSleepSync());
+  const uint32_t started = millis();
+  syncEngine::syncOnSleep();
+  assert(!syncEngine::sleepSyncPending());
+  return millis() - started;
+}
+
+// Sleep waits for Sync on sleep. The position goes first; a server that then never finishes a reply, or never
+// runs out of pages, is cut off at the time limit, and nothing unfinished is marked done.
+void sleepSyncStopsAtItsTimeLimit() {
+  constexpr uint32_t limit = syncEngine::SLEEP_SYNC_TIME_LIMIT_MS;
+  constexpr const char* sessionsUploaded = "/.crosspoint/reading_sessions_sync.json";  // upload position
+  fake::reset();
+  CLIPPINGS.unload();
+  uploads.clear();
+  progressFetches.clear();
+  progressUploads = 0;
+  syncCredentials.enabled = true;  // Sync Clippings on
+  assert(CLIPPINGS.loadForBook(book, "Book", "Author", "epub"));
+  assert(CLIPPINGS.addClipping(0, 0, 0, 1, 0, 0, 1, "Chapter", 0, "quote", 1, 0, 3) == ClippingStore::AddResult::Added);
+  CLIPPINGS.unload();
+  assert(BookmarkFile::save(book, {bookmark("/local", false)}));
+  assert(readingSessionLog::append(document, book, "Title", 1700000000, 600, 0, 0));
+
+  // The clipping upload never finishes. The position is already up; the sync stops at the upload, and nothing
+  // starts after it.
+  fake::server = storingServer;
+  fake::neverFinishes = [](const std::string& method, const std::string&) { return method == "PUT"; };
+  fake::requestsStarted = 0;
+  uint32_t took = syncOnSleep();
+  assert(took >= limit && took < limit + 100);
+  assert(progressFetches == std::vector<std::string>{"filename-id"} && progressUploads == 1);
+  assert(fake::requestsStarted == 2);  // the clipping probe and upload
+  assert(clippingPending() && !bookmarkSynced("/local") && !fake::files.count(sessionsUploaded));
+
+  // The next sync sends all of it.
+  fake::neverFinishes = nullptr;
+  took = syncOnSleep();
+  assert(took < limit);
+  assert(uploadsTo("/api/v1/clippings/") == 1 && uploadsTo("/api/v1/bookmarks/") == 1 &&
+         uploadsTo("/stats/sessions") == 1);
+  assert(!clippingPending() && bookmarkSynced("/local") && fake::files.count(sessionsUploaded));
+  assert(progressUploads == 2);
+
+  // The clipping download never finishes (it takes a request per clipping, from the first, on every sync):
+  // the position still goes up.
+  progressUploads = 0;
+  fake::neverFinishes = [](const std::string& method, const std::string& url) {
+    return method == "GET" && url.find("?limit=1&format=reader&cursor=") != std::string::npos;
+  };
+  took = syncOnSleep();
+  assert(took >= limit && took < limit + 100);
+  assert(progressUploads == 1);
+
+  // Slow replies (300 ms each) and bookmark pages that never end. The position and the bookmark upload ahead
+  // of the pages are done and stay done; the reading session after them waits.
+  fake::neverFinishes = nullptr;
+  syncCredentials.enabled = false;
+  assert(BookmarkFile::save(book, {bookmark("/later", false), bookmark("/local", true)}));
+  assert(readingSessionLog::append(document, book, "Title", 1700001000, 600, 0, 0));
+  const std::vector<uint8_t> positionBefore = fake::files[sessionsUploaded]->bytes;
+  uploads.clear();
+  progressUploads = 0;
+  fake::latencyMs = 300;
+  fake::server = [](const std::string& method, const std::string& url, const std::string& body) -> std::string {
+    if (method == "PUT") return storingServer(method, url, body);
+    const size_t at = url.find("cursor=");
+    const uint64_t cursor = std::stoull(url.substr(at + 7));
+    return "{\"sync_version\":2,\"cursor\":" + std::to_string(cursor + 1) + ",\"more\":true,\"items\":[{\"id\":\"" +
+           hexId("/elsewhere") + "\",\"deleted\":1}]}";
+  };
+  took = syncOnSleep();
+  assert(took >= limit && took < limit + 400);
+  assert(progressUploads == 1);
+  assert(uploadsTo("/api/v1/bookmarks/") == 1 && bookmarkSynced("/later"));
+  assert(uploadsTo("/stats/sessions") == 0);
+  assert(fake::files[sessionsUploaded]->bytes == positionBefore);
+
+  // A server further ahead keeps its position; the extensions still run.
+  fake::latencyMs = 0;
+  fake::server = storingServer;
+  uploads.clear();
+  progressUploads = 0;
+  remoteAhead = true;
+  took = syncOnSleep();
+  assert(took < limit && progressUploads == 0 && uploadsTo("/stats/sessions") == 1);
+  remoteAhead = false;
+
+  // Outside Sync on sleep nothing is cut off.
+  assert(!RequestDeadline::passed());
+  assert(syncEngine::pull(book, false).result == KOReaderSyncClient::OK);
+  syncCredentials.enabled = true;
+}
+
 void summaryIsCutOnCharacterBoundary() {
   // 71 ASCII bytes and a two-byte character: a cut at 72 bytes would split it.
   assert(BookmarkUtil::sanitizeBookmarkSummary(std::string(71, 'a') + "\xC3\xA9").size() == 71);
@@ -388,5 +535,6 @@ int main() {
   summaryIsCutOnCharacterBoundary();
   everyRequestFeedsTheWatchdog();
   deviceBookmarksStayLocal();
+  sleepSyncStopsAtItsTimeLimit();
   puts("Sync extension tests passed");
 }

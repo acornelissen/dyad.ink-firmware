@@ -28,8 +28,8 @@ class SecureHttpClient {
     return true;
   }
   void addHeader(const std::string& name, const std::string& value) { fake::headers.back().emplace_back(name, value); }
-  template <typename Sink>
-  int sendRequest(const char* method, const uint8_t* data, size_t length, Sink sink) {
+  template <typename Sink, typename Abort>
+  int sendRequest(const char* method, const uint8_t* data, size_t length, Sink sink, Abort) {
 #if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
     // The transfer must hold the exclusive scratch claim until its response is parsed.
     assert(buildscratch::claim(32768) == nullptr);

@@ -2,6 +2,7 @@
 
 #include <KOReaderSyncClient.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -31,6 +32,11 @@ struct Pull {
   std::optional<KOReaderProgress> alternate;
 };
 
+// Clippings (when Sync Clippings is on), then bookmarks and reading sessions
+// for a server that offers them. False only when Sync Clippings is on and
+// failed. C3 callers hold a FrameBufferLoan with rendering locked.
+bool syncExtensions(const std::string& bookPath, const std::string& documentHash);
+
 // Syncs the extensions, then fetches remote progress. Bookmarks and reading
 // sessions are best effort; what was not sent stays queued on the SD card.
 // C3 callers hold a FrameBufferLoan with rendering locked until this returns.
@@ -57,10 +63,18 @@ bool sleepSyncPending();
 // nothing may be drawn from the framebuffer afterwards. False: nothing to sync.
 bool prepareSleepSync();
 
-// Syncs the recorded book without asking anything: extensions first, then the
-// local position is uploaded unless the server is further ahead, which is left
-// for a manual sync. The caller has WiFi up; C3 callers also hold a
-// FrameBufferLoan with rendering locked, as for pull().
+// Sleep waits for the sync, so all of its requests share one time limit
+// (RequestDeadline). A usual sync of the book just read takes seconds: three
+// TLS handshakes (the extensions' connection and the two progress requests)
+// and a few requests between them. Paging through dozens of clippings, one
+// request each, can take half a minute.
+constexpr uint32_t SLEEP_SYNC_TIME_LIMIT_MS = 45000;
+
+// Syncs the recorded book without asking anything. The local position goes
+// first, unless the server is further ahead, which is left for a manual sync;
+// the extensions get the time left, up to SLEEP_SYNC_TIME_LIMIT_MS. The caller
+// has WiFi up; C3 callers also hold a FrameBufferLoan with rendering locked,
+// as for pull().
 void syncOnSleep();
 
 }  // namespace syncEngine

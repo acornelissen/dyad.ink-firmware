@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <HalMemory.h>
 #include <Logging.h>
+#include <RequestDeadline.h>
 #include <SecureHttpClient.h>
 
 #include <string>
@@ -15,6 +16,13 @@ int KOReaderSyncClient::lastHttpCode = 0;
 namespace {
 // Device identifier for CrossPoint reader
 constexpr char DEVICE_NAME[] = "CrossPoint";
+
+// A progress reply is one small JSON object: the document id, an XPath, the
+// percentage, a device name and id, a timestamp and, from CrossPoint servers, a
+// position whose XPath the server caps at 120 bytes. That is a few hundred
+// bytes; the cap leaves room for long KOReader XPaths and bounds what a server
+// can make the device hold.
+constexpr size_t MAX_PROGRESS_REPLY_BYTES = 8 * 1024;
 
 // Apply the shared KOSync auth headers after begin(). x-auth-* is the native
 // KOSync scheme; Basic auth is added for Calibre-Web-Automated compatibility.
@@ -140,12 +148,19 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
   }
   applyCustomHeaders(http);
   applyAuthHeaders(http);
-  const int httpCode = http.GET();
+  std::string body;
+  const int httpCode = http.GET(
+      [&body](const uint8_t* data, const size_t length) {
+        if (length > MAX_PROGRESS_REPLY_BYTES - body.size()) return false;
+        body.append(reinterpret_cast<const char*>(data), length);
+        return true;
+      },
+      &RequestDeadline::passed);
   lastHttpCode = httpCode;
 
   LOG_DBG("KOSync", "Get progress response: %d", httpCode);
 
-  if (httpCode <= 0) {
+  if (httpCode <= 0 || http.aborted()) {
     http.end();
     return NETWORK_ERROR;
   }
@@ -160,8 +175,13 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
   }
 
   if (httpCode >= 200 && httpCode < 300) {
+    if (http.callbackAborted()) {
+      LOG_ERR("KOSync", "Progress reply over %u bytes", static_cast<unsigned>(MAX_PROGRESS_REPLY_BYTES));
+      http.end();
+      return SERVER_ERROR;
+    }
     JsonDocument doc;
-    const DeserializationError error = deserializeJson(doc, http.getString().c_str());
+    const DeserializationError error = deserializeJson(doc, body.c_str());
     http.end();
 
     if (error) {
@@ -275,7 +295,9 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
   applyCustomHeaders(http);
   applyAuthHeaders(http);
   http.addHeader("Content-Type", "application/json");
-  const int httpCode = http.sendRequest("PUT", body);
+  const int httpCode = http.sendRequest(
+      "PUT", reinterpret_cast<const uint8_t*>(body.data()), body.size(), [](const uint8_t*, size_t) { return true; },
+      &RequestDeadline::passed);
   http.end();
   lastHttpCode = httpCode;
 

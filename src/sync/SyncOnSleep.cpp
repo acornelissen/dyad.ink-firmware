@@ -4,12 +4,14 @@
 #include <KOReaderCredentialStore.h>
 #include <Logging.h>
 #include <ProgressMapper.h>
+#include <RequestDeadline.h>
 
 #include <memory>
 #include <optional>
 #include <utility>
 
 #include "SyncEngine.h"
+#include "util/TaskWatchdog.h"
 
 namespace {
 struct SleepBook {
@@ -107,21 +109,29 @@ void syncEngine::syncOnSleep() {
   sleepBook.reset();
   KOReaderProgress progress = book.progress;
 
+  const RequestDeadline deadline(SLEEP_SYNC_TIME_LIMIT_MS);
   LOG_INF("SYNC", "Sync on sleep: contacting the server");
-  const Pull remote = pull(book.path, false);
-  if (remote.documentHash.empty() || !remote.extensionsSynced) {
-    LOG_ERR("SYNC", "Sync on sleep: stopped before progress");
+  const std::string documentHash = documentId(book.path);
+  if (documentHash.empty()) {
+    LOG_ERR("SYNC", "Sync on sleep: no document id");
     return;
   }
+  // The position first: the extensions, whose clipping download takes a request
+  // per clipping, get the time that is left.
+  KOReaderProgress remote{};
+  resetTaskWatchdogIfSubscribed();
+  const KOReaderSyncClient::Error fetched = KOReaderSyncClient::getProgress(documentHash, remote);
   // Never move the server backwards without the user: a further remote position waits for a manual sync.
-  const bool upload = remote.result == KOReaderSyncClient::NOT_FOUND ||
-                      (remote.result == KOReaderSyncClient::OK && progress.percentage >= remote.remote.percentage);
-  if (!upload) {
-    LOG_INF("SYNC", "Sync on sleep: progress not uploaded (result=%d remote=%.4f local=%.4f)", remote.result,
-            remote.remote.percentage, progress.percentage);
-    return;
+  const bool upload = fetched == KOReaderSyncClient::NOT_FOUND ||
+                      (fetched == KOReaderSyncClient::OK && progress.percentage >= remote.percentage);
+  if (upload) {
+    progress.document = documentHash;
+    const KOReaderSyncClient::Error result = push(progress);
+    LOG_INF("SYNC", "Sync on sleep: progress upload result=%d", result);
+  } else {
+    LOG_INF("SYNC", "Sync on sleep: progress not uploaded (result=%d remote=%.4f local=%.4f)", fetched,
+            remote.percentage, progress.percentage);
   }
-  progress.document = remote.documentHash;
-  const KOReaderSyncClient::Error result = push(progress);
-  LOG_INF("SYNC", "Sync on sleep: progress upload result=%d", result);
+  if (!syncExtensions(book.path, documentHash)) LOG_ERR("SYNC", "Sync on sleep: clippings not synced");
+  if (RequestDeadline::passed()) LOG_ERR("SYNC", "Sync on sleep: stopped at the time limit");
 }
