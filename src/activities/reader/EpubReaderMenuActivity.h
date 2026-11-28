@@ -48,8 +48,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
   static void toggleBluetooth();
   static void buildMenuItems(std::vector<MenuItem>& items, bool hasFootnotes, bool hasBookmarks, bool hasClippings);
 #if FREEINK_DEVICE_DYADINK
-  // dip-7cg.52: the reader's most used actions first, the rare ones under More.
-  void arrangeForDyadink();
+  // dip-7cg.52: the rare actions, under More (reader_menu_groups::arrange).
   std::vector<MenuItem> moreItems;
   std::vector<const char*> moreLabels;
   // dip-q1f.24: the pin row's label, and whether it opens a screen (the

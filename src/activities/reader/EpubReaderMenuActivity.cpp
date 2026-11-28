@@ -7,6 +7,7 @@
 #endif
 #include "dyadink/DualPanel.h"
 #include "dyadink/LoupeActivity.h"
+#include "dyadink/ReaderMenuGroups.h"
 #endif
 
 #include <BlePageTurner.h>
@@ -38,47 +39,12 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       bookProgressPercent(bookProgressPercent) {
   buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings);
 #if FREEINK_DEVICE_DYADINK
-  arrangeForDyadink();
+  reader_menu_groups::arrange(menuItems, moreItems);  // dip-7cg.52
 #endif
   buildMenuRowItems();
 }
 
 #if FREEINK_DEVICE_DYADINK
-void EpubReaderMenuActivity::arrangeForDyadink() {
-  // Go home third, not first: the menu opens on the first row, and a stray
-  // SELECT should not leave the book.
-  static constexpr MenuAction ORDER[] = {
-      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,       MenuAction::SEARCH,
-      MenuAction::BOOKMARKS,      MenuAction::FOOTNOTES,       MenuAction::SAVE_CLIPPING, MenuAction::VIEW_CLIPPINGS,
-      MenuAction::COMPANION,      MenuAction::PIN_PAGE,        MenuAction::WORD_NOTES,    MenuAction::TEXT_SETTINGS,
-      MenuAction::NIGHT_MODE,     MenuAction::FRONTLIGHT,      MenuAction::ROTATE_SCREEN, MenuAction::AUTO_PAGE_TURN,
-      MenuAction::GO_TO_PERCENT,  MenuAction::DICTIONARY,      MenuAction::BLUETOOTH,     MenuAction::SYNC,
-  };
-  static constexpr MenuAction RARE[] = {MenuAction::SCREENSHOT, MenuAction::DISPLAY_QR, MenuAction::DELETE_CACHE};
-  std::vector<MenuItem> arranged;
-  arranged.reserve(MAX_MENU_ITEMS);
-  moreItems.clear();
-  for (const MenuAction action : ORDER) {
-    for (const auto& item : menuItems) {
-      if (item.action == action) arranged.push_back(item);
-    }
-  }
-  for (const MenuAction action : RARE) {
-    for (const auto& item : menuItems) {
-      if (item.action == action) moreItems.push_back(item);
-    }
-  }
-  // Anything neither list names stays, after the rest.
-  for (const auto& item : menuItems) {
-    const bool placed =
-        std::any_of(arranged.begin(), arranged.end(), [&](const MenuItem& m) { return m.action == item.action; }) ||
-        std::any_of(moreItems.begin(), moreItems.end(), [&](const MenuItem& m) { return m.action == item.action; });
-    if (!placed) arranged.push_back(item);
-  }
-  if (!moreItems.empty()) arranged.push_back({MenuAction::MORE, StrId::STR_MORE_ACTIONS});
-  menuItems = std::move(arranged);
-}
-
 void EpubReaderMenuActivity::setPinRow(const StrId label, const bool opensScreen) {
   pinRowOpensScreen = opensScreen;
   for (size_t i = 0; i < menuItems.size() && i < MAX_MENU_ITEMS; ++i) {
