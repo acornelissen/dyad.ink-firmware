@@ -316,7 +316,9 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   } else if (!dual_panel::spreadMirrored(renderer) && chapterCardShows(right == spread::NONE, left)) {
     drawChapterCard();
   } else if (right >= 0) {
-    if (auto page = section->loadPage(right)) {
+    auto page = takeTurnPage(right);  // dip-7cg.76.4: loaded as the key went down
+    if (!page) page = section->loadPage(right);
+    if (page) {
       const int fontId = SETTINGS.getReaderFontId();
       // The status bar reads the section's current page and its bookmark flag:
       // show panel B's own. renderBook() sets panel A's flag after this.
@@ -801,6 +803,11 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
   // On the page only: menus, panels and the end-of-book screen keep their own keys.
   if (inputOverPage() || isAtEndOfBook() || !section) return false;
   pendingManualTurn = 0;  // a turn queued by the chord's first key
+  {
+    // dip-7cg.76.4: and the pages its press loaded. A render under way frees them as it ends.
+    RenderLock lock(RenderLock::Mode::Try);
+    if (lock.ownsLock()) turnPages.clear();
+  }
   switch (chord) {
     case ButtonChord::MenuSelect:
       addBookmark();
@@ -839,6 +846,77 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
     }
   }
   return false;
+}
+
+void EpubReaderActivity::preparePressTurn() {
+  // dip-7cg.76.4: the keys as they are in this frame, read before anything acts on them.
+  using Button = MappedInputManager::Button;
+  press_turn::Keys keys;
+  for (const Button button :
+       {Button::Back, Button::Confirm, Button::Left, Button::Right, Button::Up, Button::Down, Button::Power}) {
+    keys.held += mappedInput.isPressed(button);
+  }
+  keys.turn = static_cast<int8_t>(ReaderUtils::heldPageTurn(mappedInput));
+  keys.pressed = gpio.wasAnyPressed();  // the keys themselves: a remote's click has no press
+  keys.heldMs = mappedInput.getHeldTime();
+  // With Long-press Off the keys turn as they go down: nothing to start early.
+  const bool allowed = SETTINGS.longPressButtonBehavior != CrossPointSettings::OFF && section && !inputOverPage() &&
+                       !isAtEndOfBook() && pendingNotes.empty() && !loadFailurePopup.isActive();
+  const auto step = pressTurn.update(keys, ReaderUtils::SKIP_HOLD_MS, allowed);
+  if (step == press_turn::Step::None) return;
+  // The render task reads these pages under the render lock. Busy, it is
+  // drawing: the next frame tries again, and its end frees what it left.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+  if (step == press_turn::Step::Drop) {
+    turnPages.clear();
+    return;
+  }
+  if (!section || section->currentPage < 0 || !renderer.hasFrameBuffer()) return;
+
+  // The pages the turn's render would read, by the turn pageTurn() would take.
+  auto layout = press_turn::Layout::Single;
+  if (dual_panel::spreadActive(renderer)) {
+    layout = companionActive() ? press_turn::Layout::Companion
+             : spreadOnePage() ? press_turn::Layout::Staggered
+                               : press_turn::Layout::Spread;
+  }
+  const auto wanted =
+      press_turn::pagesAfterTurn(pressTurn.forward(), static_cast<uint16_t>(section->currentPage), section->pageCount,
+                                 section->isBuilding() || section->isPartial(), layout);
+  turnPages.keepOnly(sectionSerial, wanted);
+  bool missing = false;
+  for (int i = 0; i < wanted.count; ++i) missing = missing || !turnPages.has(sectionSerial, wanted.index[i]);
+  // The idle prewarm's limits: the render would allocate these same pages.
+  if (!missing || ESP.getFreeHeap() <= RENDER_MIN_FREE_HEAP ||
+      ESP.getMaxAllocHeap() <= BACKGROUND_BUILD_MIN_MAX_ALLOC) {
+    return;
+  }
+
+  const auto t0 = millis();
+  auto* fcm = renderer.getFontCacheManager();
+  // One scope scans every page loaded, so a single prewarm loads their glyphs.
+  std::optional<FontCacheManager::PrewarmScope> scope;
+  int loaded = 0;
+  for (int i = 0; i < wanted.count; ++i) {
+    const int index = wanted.index[i];
+    if (turnPages.has(sectionSerial, index)) continue;
+    auto page = section->loadPage(index);
+    if (page && fcm) {
+      if (!scope) scope.emplace(*fcm);
+      page->render(renderer, SETTINGS.getReaderFontId(), 0, 0);  // scan only: nothing is drawn
+    }
+    loaded += page != nullptr;
+    turnPages.put(sectionSerial, index, std::move(page));
+  }
+  if (scope) scope->endScanAndPrewarm();
+  LOG_DBG("ERS", "Press turn: %d page(s) from %d ready in %lums", loaded, wanted.index[0], millis() - t0);
+}
+
+std::unique_ptr<Page> EpubReaderActivity::takeTurnPage(const int page) {
+  auto taken = turnPages.take(sectionSerial, page);
+  if (taken) ++turnPagesTaken;
+  return taken;
 }
 
 bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
@@ -898,6 +976,7 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
 // other panel needs, and draws panel B's page.
 void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const int orientedMarginTop,
                                        const int orientedMarginLeft) {
+  turnPagesTaken = 0;
   spreadReadingPage = -1;
   spreadRenderIsTurn = spreadTurnPending;
   spreadTurnPending = false;

@@ -746,6 +746,7 @@ void EpubReaderActivity::onExit() {
   saveCoverHighlight();
   saveLastLineForCover();
   saveHomePlace();
+  turnPages.clear();  // dip-7cg.76.4
 #endif
   ReaderActivity::onExit();
 }
@@ -802,6 +803,7 @@ void EpubReaderActivity::loop() {
     if (!RenderLock::peek() && paceRestartPending.exchange(false)) paceTracker.restart(now);
     lastReaderLoopMs = now;
   }
+  preparePressTurn();  // dip-7cg.76.4
   // dip-q1f.3: notes asked for. They open once panel A shows the spread: at
   // once from a button, after the redraw the reader menu's close already asks
   // for, or after one redraw asked for here when nothing else repaints panel A
@@ -1818,6 +1820,8 @@ void EpubReaderActivity::render(RenderLock&& lock) {
   // dip-q1f.3: panel A as the page's render left it, popups included (not
   // the toolbar, which is drawn over it). The notes panel waits for this.
   if (overlay == Overlay::None) pageShownARefreshes = dual_panel::refreshCount(dual_panel::PANEL_A);
+  // dip-7cg.76.4: pages a press loaded serve this render at most.
+  turnPages.clear();
 #endif
 }
 
@@ -1934,6 +1938,9 @@ void EpubReaderActivity::renderBook() {
 #endif
 #if FREEINK_DEVICE_DYADINK
     paceRestartPending = true;  // dip-q1f.10: laying it out is not reading
+    // dip-7cg.76.4: the last section's pages, from a press that became a chapter
+    // skip, are not held through this one's build.
+    turnPages.clear();
 #endif
     partialRebuildStartFailed = false;
 
@@ -2191,11 +2198,14 @@ void EpubReaderActivity::renderBook() {
 
 #if FREEINK_DEVICE_DYADINK
   const bool pageOnA = !renderSpreadPanelAWithoutPage(orientedMarginTop, orientedMarginLeft);
+  // dip-7cg.76.4: panel A's page, if a key press loaded it.
+  std::unique_ptr<Page> pageAhead = pageOnA ? takeTurnPage(section->currentPage) : nullptr;
 #else
   constexpr bool pageOnA = true;
+  std::unique_ptr<Page> pageAhead;
 #endif
   if (pageOnA) {
-    auto p = section->loadPage(section->currentPage);
+    auto p = pageAhead ? std::move(pageAhead) : section->loadPage(section->currentPage);
     if (!p) {
       LOG_ERR("ERS", "Failed to load page from SD - clearing section cache");
       automaticPageTurnActive = false;
@@ -2534,8 +2544,11 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     // A panel left alone keeps the page and image it showed. Whole spreads
     // refresh both every time and need none of this.
     if (spreadOnePage()) recordSpreadShown(panels);
-    LOG_DBG("ERS", "Spread render: panels=%u prewarm=%lums bw_render=%lums display=%lums", panels, tPrewarm - t0,
-            tBwRender - tPrewarm, millis() - tBwRender);
+    // dip-7cg.76.4: `ahead`, the pages a key press loaded; `turn_to_panels`, from
+    // the turn to the panels' start (-1: not a turn).
+    LOG_DBG("ERS", "Spread render: panels=%u prewarm=%lums bw_render=%lums display=%lums ahead=%d turn_to_panels=%ldms",
+            panels, tPrewarm - t0, tBwRender - tPrewarm, millis() - tBwRender, turnPagesTaken,
+            spreadRenderIsTurn ? static_cast<long>(tBwRender - lastPageTurnTime) : -1L);
     return;
   }
 #endif

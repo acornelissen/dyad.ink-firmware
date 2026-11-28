@@ -23,6 +23,7 @@
 #include "dyadink/ColophonRecord.h"
 #include "dyadink/JumpBack.h"
 #include "dyadink/PetStats.h"
+#include "dyadink/PressTurn.h"
 #include "dyadink/ReadingLog.h"
 #include "dyadink/ReadingPace.h"
 #include "dyadink/ReadingRecords.h"
@@ -375,6 +376,16 @@ class EpubReaderActivity final : public ReaderActivity {
   void noteShownForJumpBack(int pageCount);
   bool onButtonChord(ButtonChord chord) override;
   bool takesButtonChords() const override { return !inputOverPage() && !isAtEndOfBook(); }
+  // dip-7cg.76.4: a page key that turns on release has its turn's pages loaded
+  // as it goes down. Once per loop frame, before the frame's input is acted on.
+  void preparePressTurn();
+  // The page this render would read from the card, if the press loaded it.
+  std::unique_ptr<Page> takeTurnPage(int page);
+  press_turn::Tracker pressTurn;
+  // Up to a spread's two pages, the same the turn's render reads anyway: held
+  // from the press to the next render, a dropped press, or onExit.
+  press_turn::Prepared<Page> turnPages;
+  int turnPagesTaken = 0;  // by this render, for its log line
 #endif
   // Where the page's text starts below the viewable top: the screen margin,
   // and on a dyad.ink spread the running heads (dip-7cg.30).
