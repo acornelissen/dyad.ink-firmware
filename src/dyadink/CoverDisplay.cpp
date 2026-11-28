@@ -755,7 +755,25 @@ void showBook(const Epub& epub) {
   // A book with neither cover nor jacket leaves the cover layouts as they
   // were, but for another book's colophon (dip-q1f.33).
   if (!haveCover && !textPage() && !clockPage() && !colophonShown()) return;
-  showLayout();
+  // The same book reopened: its picture is on the display already. A picture
+  // layout with the frame and overlays that are due is left alone (the cover
+  // is not seen with the reader open, and the write held the main loop for
+  // about 350 ms just as the first page showed). Text layouts are drawn
+  // afresh on the way to sleep; a clock or the charging screen goes on as it did.
+  if (!textPage() && !clockPage() && !chargingShown()) {
+    const Choice due = layoutFrame();
+    const Frame shown = lastFrame();
+    if (!due.empty() && due.frame.path == shown.path && due.frame.offset == shown.offset) {
+      overlaysFor(shown, petFloor(), frameOverlays);
+      if (frame_overlays::key(frameOverlays) == overlaysShown) {
+        LOG_INF("LCD", "Cover already shown (%lu ms)", millis() - start);
+        return;
+      }
+    }
+    showLayoutFrame(due);
+  } else {
+    showLayout();
+  }
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
 }
 
