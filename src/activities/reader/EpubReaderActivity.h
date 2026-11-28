@@ -57,6 +57,9 @@ class EpubReaderActivity final : public ReaderActivity {
   unsigned long lastPageTurnTime = 0UL;
   unsigned long pageTurnDuration = 0UL;
   int8_t pendingManualTurn = 0;
+  // A turn is queued behind the render in progress: set and cleared by the loop with pendingManualTurn.
+  // A render may drop optional passes for a page the reader has already turned past.
+  std::atomic<bool> turnQueuedInRender{false};
   bool pendingManualTurnTouch = false;
   bool pendingPercentJump = false;
   float pendingSpineProgress = 0.0f;

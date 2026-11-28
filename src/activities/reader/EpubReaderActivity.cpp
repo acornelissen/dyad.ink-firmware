@@ -392,6 +392,7 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
 
 void EpubReaderActivity::openReaderMenu() {
   pendingManualTurn = 0;
+  turnQueuedInRender = false;
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
     // go-to-percent... cancelled back to the menu), so the framebuffer holds
@@ -1046,6 +1047,7 @@ void EpubReaderActivity::loop() {
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
     automaticPageTurnActive = false;
     pendingManualTurn = 0;
+    turnQueuedInRender = false;
     startClipSelection(selectionX, selectionY);
     return;
   }
@@ -1208,6 +1210,7 @@ void EpubReaderActivity::loop() {
     // toolbar over it (one refresh) instead of pushing a full-screen menu.
     if (usesToolbarMenu() && section) {
       pendingManualTurn = 0;
+      turnQueuedInRender = false;
       openOverlay(Overlay::Toolbar);
     } else {
       openReaderMenu();
@@ -1228,6 +1231,7 @@ void EpubReaderActivity::loop() {
       mappedInput.getHeldTime() < ReaderUtils::GO_BACK_OR_HOME_MS) {
     if (usesToolbarMenu() && section) {
       pendingManualTurn = 0;
+      turnQueuedInRender = false;
       openOverlay(Overlay::Toolbar);
     } else {
       openReaderMenu();
@@ -1261,10 +1265,12 @@ void EpubReaderActivity::loop() {
   if (pendingManualTurn != 0 && !turnGuardActive) {
     if (!section) {
       pendingManualTurn = 0;
+      turnQueuedInRender = false;
       return;
     }
     const bool forward = pendingManualTurn > 0;
     pendingManualTurn = 0;
+    turnQueuedInRender = false;
     const bool succeeded = pageTurn(forward);
     notePageTurn(forward, succeeded);
     if (succeeded && pendingManualTurnTouch) haptic_feedback::touchAction();
@@ -1328,6 +1334,7 @@ void EpubReaderActivity::loop() {
   }
 
   if (turnGuardActive) {
+    turnQueuedInRender = true;
     pendingManualTurn = prevTriggered ? -1 : 1;
     pendingManualTurnTouch = touch.prev || touch.next;
     return;

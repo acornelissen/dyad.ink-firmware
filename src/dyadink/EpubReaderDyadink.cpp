@@ -1132,6 +1132,18 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
     }
     spreadRightPage.reset();
   }
+  // Albert, 2026-11-28: a page already turned past shows without its grey,
+  // so skimming does not wait for a waveform nobody reads. Both panels are
+  // finished as with no grey to show.
+  const auto finishWithoutGrey = [&] {
+    if (panelA) renderer.cleanupGrayscaleWithFrameBuffer();
+    if (panelB) dual_panel::finishPanelB();
+    LOG_DBG("ERS", "Spread grey: skipped, a turn is waiting");
+  };
+  if (turnQueuedInRender) {
+    finishWithoutGrey();
+    return;
+  }
   const bool greyA = panelA && left && needsGrey(*left);
   const bool greyB = right && needsGrey(*right);
   // Both greys at once need panel B's planes drawn before panel A's grey starts,
@@ -1176,6 +1188,10 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
   const auto t0 = millis();
   if (greyA) renderPlanes(*left, lsb.get(), msb.get());
   if (overlap) renderRightPlanes(lsbB.get(), msbB.get());
+  if (turnQueuedInRender) {  // pressed while the planes were drawn: no grey has started
+    finishWithoutGrey();
+    return;
+  }
   if (greyA) {
     renderer.waitRefreshComplete();
     renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
