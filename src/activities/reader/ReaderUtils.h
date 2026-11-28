@@ -63,13 +63,34 @@ struct PageTurnResult {
   bool fromTilt;
 };
 
+// The front buttons that page back and forward: they swap with the view.
+struct FrontPageButtons {
+  MappedInputManager::Button prev;
+  MappedInputManager::Button next;
+};
+
+inline FrontPageButtons frontPageButtons(const MappedInputManager& input) {
+  const bool swapFront = input.isNavDirectionSwapped();
+  return {swapFront ? MappedInputManager::Button::Right : MappedInputManager::Button::Left,
+          swapFront ? MappedInputManager::Button::Left : MappedInputManager::Button::Right};
+}
+
+// The way the page buttons held now would turn, with detectPageTurn()'s
+// buttons: 1 forward, -1 back, 0 for neither or both.
+inline int heldPageTurn(const MappedInputManager& input) {
+  const auto front = frontPageButtons(input);
+  const bool next = input.isPressed(MappedInputManager::Button::PageForward) || input.isPressed(front.next);
+  const bool prev = input.isPressed(MappedInputManager::Button::PageBack) || input.isPressed(front.prev);
+  return next == prev ? 0 : (next ? 1 : -1);
+}
+
 inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
   const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
   const bool tiltNext = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedForward();
   const bool tiltPrev = SETTINGS.tiltPageTurn && halTiltSensor.wasTiltedBack();
-  const bool swapFront = input.isNavDirectionSwapped();
-  const auto prevButton = swapFront ? MappedInputManager::Button::Right : MappedInputManager::Button::Left;
-  const auto nextButton = swapFront ? MappedInputManager::Button::Left : MappedInputManager::Button::Right;
+  const auto front = frontPageButtons(input);
+  const auto prevButton = front.prev;
+  const auto nextButton = front.next;
   const auto pageButtonTriggered = [&](const MappedInputManager::Button button) {
     if (usePress) return input.wasPressed(button);
     return input.wasLongPressed(button, SKIP_HOLD_MS) || input.wasReleased(button);
