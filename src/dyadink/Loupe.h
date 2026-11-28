@@ -243,14 +243,14 @@ inline Regions findPanels(const Grey& page, const bool rightToLeft) {
   return found;
 }
 
-// The fallback: `area` in a grid read row by row. Two columns by three rows
-// for a portrait area (the six-panel page comics are drawn on), three by two
-// for a landscape one.
+// The fallback: `area` in quarters read row by row. A quarter of a portrait
+// page has panel B's shape, so it fills the panel at the zoom a half-width
+// view gives (Albert, 2026-11-28: four steps, not six).
 inline Regions grid(const Rect& area, const bool rightToLeft) {
   Regions g;
   if (area.empty()) return g;
-  const int cols = area.h >= area.w ? 2 : 3;
-  const int rows = area.h >= area.w ? 3 : 2;
+  constexpr int cols = 2;
+  constexpr int rows = 2;
   for (int row = 0; row < rows; ++row) {
     for (int k = 0; k < cols; ++k) {
       const int col = rightToLeft ? cols - 1 - k : k;

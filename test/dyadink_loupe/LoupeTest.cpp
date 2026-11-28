@@ -195,31 +195,31 @@ TEST(LoupePanels, ArtOnTooLittleOfThePageIsNone) {
   EXPECT_EQ(loupe::findPanels(page.grey(), false).count, 0);
 }
 
-TEST(LoupeRegions, TheFallbackIsTwoByThreeOverTheArt) {
+TEST(LoupeRegions, TheFallbackIsTheArtInQuarters) {
   Page page;
   page.fill(Rect{40, 40, 400, 720}, 60);  // a splash: no gutters
   const Regions r = loupe::regionsFor(page.grey(), false);
-  ASSERT_EQ(r.count, 6);
+  ASSERT_EQ(r.count, 4);
   EXPECT_FALSE(r.panels);
-  EXPECT_EQ(r.rect[0], (Rect{40, 40, 200, 240}));
-  EXPECT_EQ(r.rect[1], (Rect{240, 40, 200, 240}));
-  EXPECT_EQ(r.rect[5], (Rect{240, 520, 200, 240}));
+  EXPECT_EQ(r.rect[0], (Rect{40, 40, 200, 360}));
+  EXPECT_EQ(r.rect[1], (Rect{240, 40, 200, 360}));
+  EXPECT_EQ(r.rect[3], (Rect{240, 400, 200, 360}));
 }
 
 TEST(LoupeRegions, TheFallbackCoversABlankPageAndMirrorsForManga) {
   Page page;
   const Regions r = loupe::regionsFor(page.grey(), true);
-  ASSERT_EQ(r.count, 6);
-  EXPECT_EQ(r.rect[0], (Rect{240, 0, 240, 266}));  // right column first
-  EXPECT_EQ(r.rect[1], (Rect{0, 0, 240, 266}));
+  ASSERT_EQ(r.count, 4);
+  EXPECT_EQ(r.rect[0], (Rect{240, 0, 240, 400}));  // right column first: a quarter fills panel B
+  EXPECT_EQ(r.rect[1], (Rect{0, 0, 240, 400}));
 }
 
-TEST(LoupeRegions, ALandscapeAreaIsThreeByTwo) {
+TEST(LoupeRegions, ALandscapeAreaIsInQuartersToo) {
   const Regions r = loupe::grid(Rect{0, 0, 300, 200}, false);
-  ASSERT_EQ(r.count, 6);
-  EXPECT_EQ(r.rect[0], (Rect{0, 0, 100, 100}));
-  EXPECT_EQ(r.rect[2], (Rect{200, 0, 100, 100}));
-  EXPECT_EQ(r.rect[3], (Rect{0, 100, 100, 100}));
+  ASSERT_EQ(r.count, 4);
+  EXPECT_EQ(r.rect[0], (Rect{0, 0, 150, 100}));
+  EXPECT_EQ(r.rect[1], (Rect{150, 0, 150, 100}));
+  EXPECT_EQ(r.rect[2], (Rect{0, 100, 150, 100}));
 }
 
 TEST(LoupeRegions, FoundPanelsWinOverTheGrid) {
@@ -329,5 +329,5 @@ TEST(LoupePanels, APageOfTextIsNone) {
   // Thirty lines of "text": each thinner than a panel, so they join up.
   for (int line = 0; line < 30; ++line) page.fill(Rect{30, 30 + line * 24, 420, 12}, 0);
   EXPECT_EQ(loupe::findPanels(page.grey(), false).count, 0);
-  EXPECT_EQ(loupe::regionsFor(page.grey(), false).count, 6);  // the grid, over the text
+  EXPECT_EQ(loupe::regionsFor(page.grey(), false).count, 4);  // the grid, over the text
 }
