@@ -70,12 +70,6 @@ bool showOnDevice(const SettingInfo& setting) {
       !(CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn == CrossPointSettings::FOOTNOTES)) {
     return false;
   }
-#if FREEINK_DEVICE_DYADINK
-  // No power key: the lid wakes the board, and Sleep is in the quick panel (MENU + SELECT).
-  if (setting.key && (strcmp(setting.key, "shortPwrBtn") == 0 || strcmp(setting.key, "doublePwrBtn") == 0))
-    return false;
-  if (setting.valuePtr == &CrossPointSettings::pwrBtnFootnoteBack) return false;
-#endif
   return true;
 }
 

@@ -63,6 +63,7 @@ int main(int, char** argv) {{
 DEVICES = {
     "X4": True, "X3": True, "X4PRO": True, "EEGO_A4": True, "M5PAPER": True, "LILYGO": True,
     "MURPHY": True, "ONEPAGE": True, "PAPERMONO": True,
+    "DYADINK": False,  # the lid wakes it; Sleep is in the quick panel
     "PAPERS3": False,  # its one button reaches only the power latch
 }
 
