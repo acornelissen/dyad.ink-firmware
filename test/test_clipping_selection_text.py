@@ -210,7 +210,7 @@ struct ClipSelectionActivity {
   int fontId = 0, lineHeight = 16, marginLeft = 0, marginTop = 0;
   int selected = 0, rangeStart = -1, currentPageOffset = 0;
   bool touchDragSelecting = false;
-  bool buildSelectedText(int first, int last, std::string& text) const;
+  bool buildSelectedText(int first, int last, std::string& text, size_t maxBytes) const;
   bool extractWords();
   void drawWordClean(int, int, int) const;
   void drawWordHighlight(int, int, int, int, int) const;
@@ -266,7 +266,7 @@ int loadLine(ClipSelectionActivity& activity, const std::vector<std::string>& lo
 }
 void expect(const ClipSelectionActivity& activity, int first, int last, const char* expected) {
   std::string text;
-  assert(activity.buildSelectedText(first, last, text));
+  assert(activity.buildSelectedText(first, last, text, CLIPPING_TEXT_MAX));
   if (text != expected) std::fprintf(stderr, "Expected: %s\nActual:   %s\n", expected, text.c_str());
   assert(text == expected);
 }
@@ -443,7 +443,7 @@ int main() {
   const std::string oversized(CLIPPING_TEXT_MAX + 1, 'x');
   activity.words[0].text = oversized.c_str();
   std::string text;
-  assert(!activity.buildSelectedText(0, 0, text));
+  assert(!activity.buildSelectedText(0, 0, text, CLIPPING_TEXT_MAX));
   std::string expected;
   for (int i = 0; i < 240; ++i) {
     activity.words[i] = {};

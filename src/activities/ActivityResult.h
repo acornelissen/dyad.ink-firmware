@@ -44,6 +44,7 @@ struct ClippingResult {
   enum class Action : uint8_t { Clip, Lookup, Bookmark };
   Action action = Action::Clip;
   std::string text;
+  std::string sentence;  // Lookup: the sentence the selection is in, when one is found
   uint16_t startPageOffset = 0;
   uint16_t endPageOffset = 0;
   uint16_t startWordIndex = 0;

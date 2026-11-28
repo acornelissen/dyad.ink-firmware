@@ -617,6 +617,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       vocabulary.page = startPage + 1;
       vocabulary.spine = spineIndex;
       vocabulary.startOffset = clipping.startOffset;
+      vocabulary.sentence = clipping.sentence;
       if (SETTINGS.vocabularyHistoryEnabled && !vocabularyMetadata) {
         auto metadata = makeUniqueNoThrow<Epub::SyncMetadata>();
         if (metadata && epub->loadSyncMetadata(*metadata)) {

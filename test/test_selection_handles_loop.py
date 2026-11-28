@@ -136,7 +136,7 @@ struct ClipSelectionActivity {
     confirmedFirst = std::min(rangeStart, selected);
     confirmedLast = std::max(rangeStart, selected);
   }
-  bool buildSelectedText(int first, int last, std::string& text) const {
+  bool buildSelectedText(int first, int last, std::string& text, size_t) const {
     text = std::to_string(first) + "-" + std::to_string(last);
     return last - first < 50;
   }

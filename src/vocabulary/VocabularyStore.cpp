@@ -329,6 +329,8 @@ bool VocabularyStore::append(const VocabularyContext& context, const std::string
   } else {
     record.number(context.startOffset);
   }
+  record.raw(",\"sentence\":");
+  record.quoted(context.sentence, SENTENCE_MAX_BYTES);
   record.raw("}\n");
 
   const bool written = record.finish();

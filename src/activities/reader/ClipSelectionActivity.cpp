@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstdlib>
+#include <cstring>
 
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
@@ -21,7 +22,9 @@
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
+#include "util/SentenceSpan.h"
 #include "util/WordSelectionInput.h"
+#include "vocabulary/VocabularyStore.h"
 
 using Input = WordSelectionInput;
 
@@ -30,6 +33,7 @@ namespace {
 constexpr int TOUCH_DRAG_MOVEMENT_PX = 4;
 constexpr unsigned long TOUCH_PAGE_ADVANCE_HOLD_MS = 1000;
 constexpr int TOUCH_PAGE_END_DWELL_SLOP_PX = 8;
+constexpr int SENTENCE_MAX_WORDS_EACH_SIDE = 40;
 constexpr ClippingResult::Action SELECTION_ACTIONS[] = {ClippingResult::Action::Lookup, ClippingResult::Action::Clip,
                                                         ClippingResult::Action::Bookmark};
 
@@ -364,9 +368,10 @@ void ClipSelectionActivity::moveToPage(const int pageOffset) {
   }
 }
 
-bool ClipSelectionActivity::buildSelectedText(const int first, const int last, std::string& text) const {
+bool ClipSelectionActivity::buildSelectedText(const int first, const int last, std::string& text,
+                                              const size_t maxBytes) const {
   text.clear();
-  text.reserve(CLIPPING_TEXT_MAX);
+  text.reserve(maxBytes);
   const size_t count = last - first + 1;
   auto order = makeUniqueNoThrow<uint16_t[]>(count);
   if (!order) {
@@ -400,7 +405,7 @@ bool ClipSelectionActivity::buildSelectedText(const int first, const int last, s
         separator = ' ';
       }
     }
-    if (!clippingText::append(text, word, separator, CLIPPING_TEXT_MAX, current.discretionaryHyphen)) {
+    if (!clippingText::append(text, word, separator, maxBytes, current.discretionaryHyphen)) {
       return false;
     }
   }
@@ -422,7 +427,7 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   // reserve() aborts on OOM; leave room for the sort order and error popup too.
   const size_t requiredHeap = CLIPPING_TEXT_MAX + 1 + (last - first + 1) * sizeof(uint16_t) + 1024;
   const bool lowMemory = heap.largestBlockBytes < CLIPPING_TEXT_MAX + 1 || heap.freeBytes < requiredHeap;
-  if (lowMemory || !buildSelectedText(first, last, result.text)) {
+  if (lowMemory || !buildSelectedText(first, last, result.text, CLIPPING_TEXT_MAX)) {
     static constexpr StrId OPTIONS[] = {StrId::STR_BACK};
     actionPopup.show(lowMemory ? StrId::STR_MEMORY_ERROR : StrId::STR_CLIPPING_TOO_LONG, OPTIONS, 1, 0, [](int) {});
     requestUpdate();
@@ -443,6 +448,22 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
     }
     result.startOffset = std::min(result.startOffset, words[i].startOffset);
     result.endOffset = std::max(result.endOffset, words[i].endOffset);
+  }
+  if (action == ClippingResult::Action::Lookup && !words[first].isRtl) {
+    // The vocabulary history keeps the sentence the word was met in, from the
+    // words loaded here, trimmed to its cap around the selection. Optional:
+    // skipped when memory is short. Room for this copy, its sort order and the
+    // reader's copy of it into the vocabulary record.
+    constexpr size_t MAX_BYTES = VocabularyStore::SENTENCE_MAX_BYTES;
+    const auto now = HalMemory::getDefaultHeap();
+    if (now.largestBlockBytes >= MAX_BYTES + 1 && now.freeBytes >= 3 * MAX_BYTES + 1024) {
+      auto span = sentence_span::around(
+          static_cast<int>(wordCount), first, last, SENTENCE_MAX_WORDS_EACH_SIDE,
+          [this](const int i) { return words[i].text; }, [this](const int i) { return words[i].paragraphStart; });
+      span = sentence_span::fit(span, first, last, MAX_BYTES,
+                                [this](const int i) { return strlen(cleanWordStart(words[i].text)) + 1; });
+      if (!buildSelectedText(span.first, span.last, result.sentence, MAX_BYTES)) result.sentence.clear();
+    }
   }
   setResult(std::move(result));
   finish();
@@ -819,7 +840,7 @@ void ClipSelectionActivity::showFrame() {
             ? heap.freeBytes >= orderBytes
             : heap.largestBlockBytes >= CLIPPING_TEXT_MAX + 1 && heap.freeBytes >= CLIPPING_TEXT_MAX + 1 + orderBytes;
     if ((first != previewFirst || last != previewLast) && room) {
-      const bool fits = buildSelectedText(first, last, previewText);
+      const bool fits = buildSelectedText(first, last, previewText, CLIPPING_TEXT_MAX);
       // An empty text here means the sort order could not be allocated.
       if (fits || !previewText.empty()) {
         selectionPreview(previewText, fits);
