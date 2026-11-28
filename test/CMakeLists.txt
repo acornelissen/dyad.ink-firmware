@@ -85,6 +85,7 @@ add_subdirectory(home_button)
 add_subdirectory(button_press_navigation)
 
 add_subdirectory(hal_memory)
+add_subdirectory(koreader_tls_heap)
 add_subdirectory(inflate_stream)
 add_subdirectory(inflate_reader)
 add_subdirectory(zip_file)

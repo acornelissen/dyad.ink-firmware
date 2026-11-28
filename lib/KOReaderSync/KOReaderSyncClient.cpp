@@ -8,19 +8,13 @@
 #include <string>
 
 #include "KOReaderCredentialStore.h"
+#include "KOReaderTlsHeap.h"
 
 int KOReaderSyncClient::lastHttpCode = 0;
 
 namespace {
 // Device identifier for CrossPoint reader
 constexpr char DEVICE_NAME[] = "CrossPoint";
-
-// wolfSSL uses the default allocator, which can use PSRAM on supported builds.
-// Keep a free-space floor and room for a full TLS record when the server does
-// not negotiate our smaller record limit. These are preflight margins, not a
-// guarantee that a handshake will fit.
-constexpr uint32_t MIN_FREE_FOR_TLS = 35000;
-constexpr uint32_t MIN_BLOCK_FOR_TLS = 20000;
 
 // Apply the shared KOSync auth headers after begin(). x-auth-* is the native
 // KOSync scheme; Basic auth is added for Calibre-Web-Automated compatibility.
@@ -42,11 +36,11 @@ void applyCustomHeaders(freeink::SecureHttpClient& http) {
 
 // True when free heap is too low to risk a TLS handshake.
 bool insufficientHeap() {
-  const auto heap = HalMemory::getDefaultHeap();
-  if (heap.freeBytes < MIN_FREE_FOR_TLS || heap.largestBlockBytes < MIN_BLOCK_FOR_TLS) {
+  if (!kosyncTlsHeapFits()) {
     LOG_ERR("KOSync",
-            "Insufficient allocatable heap for TLS handshake: %zu bytes free (need %u), %zu max alloc (need %u)",
-            heap.freeBytes, MIN_FREE_FOR_TLS, heap.largestBlockBytes, MIN_BLOCK_FOR_TLS);
+            "Insufficient heap for TLS handshake: %zu internal bytes free (need %zu), %zu max alloc (need %zu)",
+            HalMemory::getInternalHeap().freeBytes, KOSYNC_TLS_MIN_FREE,
+            HalMemory::heapFor(KOSYNC_TLS_MIN_BLOCK).largestBlockBytes, KOSYNC_TLS_MIN_BLOCK);
     return true;
   }
   return false;
