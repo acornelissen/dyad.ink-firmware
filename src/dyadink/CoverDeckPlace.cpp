@@ -19,7 +19,8 @@ static_assert(cover_deck::layout::COVER_CLOCK == CrossPointSettings::COVER_LAYOU
                   cover_deck::layout::IF_FOUND == CrossPointSettings::COVER_LAYOUT_IF_FOUND &&
                   cover_deck::layout::LAST_LINE == CrossPointSettings::COVER_LAYOUT_LAST_LINE &&
                   cover_deck::layout::LITERARY_CLOCK == CrossPointSettings::COVER_LAYOUT_LITERARY_CLOCK &&
-                  CrossPointSettings::COVER_LAYOUT_COUNT == 9,
+                  cover_deck::layout::WORD == CrossPointSettings::COVER_LAYOUT_WORD &&
+                  CrossPointSettings::COVER_LAYOUT_COUNT == 10,
               "the deck's layouts are the setting's");
 
 namespace cover_deck {

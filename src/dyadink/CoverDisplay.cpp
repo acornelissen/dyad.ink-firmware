@@ -4,11 +4,13 @@
 
 #include <Arduino.h>
 #include <Epub.h>
+#include <FsHelpers.h>
 #include <HalClock.h>
 #include <HalLid.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <SPI.h>
 #include <driver/gpio.h>
 #include <esp_attr.h>
@@ -104,6 +106,15 @@ bool drawAfterPowerOn = false;  // restoreLastBook() ran before the fonts loaded
 // What frame_overlays drew over the frame on the display (frame_overlays::key);
 // noise after a power-on, which at worst draws the frame once more.
 RTC_NOINIT_ATTR uint32_t overlaysShown;
+
+// dip-q1f.29: the progress the cover reveals, noted as the reader sleeps for
+// the cover of the book it was read from (cover_reveal::seedFor its frame
+// path), so every rewrite until the next sleep draws the same grain.
+constexpr uint32_t REVEAL_MAGIC = 0x5245564C;  // 'REVL'
+RTC_NOINIT_ATTR uint32_t revealMagic;
+RTC_NOINIT_ATTR uint32_t revealCover;
+RTC_NOINIT_ATTR int32_t revealPercent;
+bool revealNotedThisBoot = false;  // RTC memory is noise after a power-on until then
 static_assert(cover_dust::NO_DAY == reading_log::NO_DAY, "one day unknown");
 static_assert(cover_dust::WIDTH == sharp_lcd::WIDTH && cover_dust::HEIGHT == sharp_lcd::HEIGHT,
               "the dust is the display's size");
@@ -209,8 +220,8 @@ bool literaryFrame(Choice& out) {
 
 // The frame the layout shown (dip-q1f.36) asks for: the book info page, the
 // literary clock's slot (its how-to page without one), /cover.bmp for the
-// custom layout (falling back to the book), the book's cover otherwise.
-// Empty when there is none.
+// custom layout and a looked-up word for Word (each falling back to the
+// book), the book's cover otherwise. Empty when there is none.
 Choice shownFrame() {
   const uint8_t layout = cover_deck::shownLayout();
   std::string frame;
@@ -232,6 +243,9 @@ Choice shownFrame() {
     return Choice{Frame{cover_info::buildLastLineFrame(frame) ? frame : std::string()}};
   }
   if (layout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
+    return Choice{Frame{frame}};
+  }
+  if (layout == CrossPointSettings::COVER_LAYOUT_WORD && cover_info::buildWordFrame(frame)) {
     return Choice{Frame{frame}};
   }
   return Choice{
@@ -421,10 +435,44 @@ void sceneryFor(const Frame& frame, const cover_pet::Floor& floor, cover_scenery
   scenery.first = scenery.onPicture ? floor.row - cover_scenery::BAND_ROWS : sceneryFirstRow(frame, floor.row);
 }
 
+// dip-q1f.29: notes the open book's progress for its cover's reveal. An
+// unknown progress, or a book that is not an EPUB (whose cover showBook never
+// shows), keeps the last note. Reads the open book's progress from
+// cover_clock::refreshProgress.
+void noteReveal() {
+  const int percent = cover_clock::progress();
+  const std::string& book = APP_STATE.openEpubPath;
+  if (!SETTINGS.coverReveal || percent < 0 || percent > 100 || !FsHelpers::hasEpubExtension(book)) return;
+  // Constructing an Epub only derives its cache path; off the stack, freed here.
+  const auto epub = makeUniqueNoThrow<Epub>(book, "/.crosspoint");
+  if (!epub) return;
+  revealMagic = 0;  // until the note is whole
+  revealCover = cover_reveal::seedFor(cover_art::framePath(*epub, cover_frame::Fit::Fill).c_str());
+  revealPercent = percent;
+  revealMagic = REVEAL_MAGIC;
+  revealNotedThisBoot = true;
+}
+
+// dip-q1f.29: the reveal over the book's own cover picture (not its jacket,
+// set in type, nor the custom image), with the setting on and a progress
+// noted for that cover. Otherwise none: the whole cover.
+void revealFor(const Frame& frame, cover_reveal::Overlay& reveal) {
+  if (!SETTINGS.coverReveal || bookFrameMagic != FRAME_MAGIC || !cover_art::isPicture(frame.path) ||
+      frame.path != storedPath(bookFramePath, sizeof(bookFramePath)) || revealMagic != REVEAL_MAGIC ||
+      (esp_reset_reason() == ESP_RST_POWERON && !revealNotedThisBoot)) {
+    return;
+  }
+  const uint32_t seed = cover_reveal::seedFor(frame.path.c_str());
+  if (seed != revealCover || revealPercent < 0 || revealPercent > 100) return;
+  reveal.percent = revealPercent;
+  reveal.seed = seed;
+}
+
 // What is drawn over `frame` as it streams (FrameOverlays.h), with the pet on
 // `floor`: worked out afresh, nothing kept from the frame before.
 void overlaysFor(const Frame& frame, const cover_pet::Floor& floor, frame_overlays::Overlays& out) {
   out = frame_overlays::Overlays{};
+  revealFor(frame, out.reveal);
   dustFor(frame, floor, out.dust);
   sceneryFor(frame, floor, out.scenery);
 }
@@ -493,12 +541,13 @@ void showFrame(const Choice& choice, const cover_flourish::Kind flourish = cover
 }
 
 // The layouts drawn afresh as the reader closes rather than from a cached
-// picture: from the book's text, and the literary clock's time.
+// picture: from the book's text, the vocabulary history (a new word each
+// close, dip-q1f.30), and the literary clock's time.
 bool textPage() {
   const uint8_t layout = cover_deck::shownLayout();
   return layout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO || layout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT ||
          layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND || layout == CrossPointSettings::COVER_LAYOUT_LAST_LINE ||
-         literaryPage();
+         layout == CrossPointSettings::COVER_LAYOUT_WORD || literaryPage();
 }
 
 void showLayoutFrame(const Choice& choice, const cover_flourish::Kind flourish = cover_flourish::OFF) {
@@ -739,14 +788,16 @@ void loop() {
   // down; its bit is clear of the pet's room to grow. dip-q1f.36: the layout
   // is the one shown, which a change to the layout setting or the deck's
   // puts back to the chosen one; the deck's bit only while it can turn.
-  // dip-q1f.35: the dust setting draws the frame again with or without it.
+  // dip-q1f.35: the dust setting draws the frame again with or without it;
+  // dip-q1f.29: the reveal setting likewise.
   cover_deck::noteSettings();
   static int applied = -1;
-  const int wanted = (SETTINGS.coverDust ? 1 << 18 : 0) | (cover_deck::deckTurns() ? 1 << 17 : 0) |
-                     (SETTINGS.coverColophon ? 1 << 16 : 0) | SETTINGS.coverPet << 10 | cover_deck::shownLayout() << 6 |
-                     (SETTINGS.coverShowMoon ? 32 : 0) | (SETTINGS.coverBatteryDays ? 16 : 0) |
-                     (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
-                     (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
+  const int wanted = (SETTINGS.coverReveal ? 1 << 19 : 0) | (SETTINGS.coverDust ? 1 << 18 : 0) |
+                     (cover_deck::deckTurns() ? 1 << 17 : 0) | (SETTINGS.coverColophon ? 1 << 16 : 0) |
+                     SETTINGS.coverPet << 10 | cover_deck::shownLayout() << 6 | (SETTINGS.coverShowMoon ? 32 : 0) |
+                     (SETTINGS.coverBatteryDays ? 16 : 0) | (SETTINGS.coverShowGoal ? 8 : 0) |
+                     (SETTINGS.coverShowClock ? 4 : 0) | (SETTINGS.coverShowProgress ? 2 : 0) |
+                     (SETTINGS.coverShowBattery ? 1 : 0);
   // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
   // A wake on USB power: the next rise only marks a step (the reader's own
   // load, and a sample inside a step at sleep). Off, nothing is kept, so
@@ -794,6 +845,7 @@ void beforeSleep() {
   // which Last line read shows.
   cover_clock::refreshProgress();
   if (!coverDisplay.ready()) return;
+  noteReveal();  // dip-q1f.29: before any frame goes up, or its overlays are compared
   std::string colophonPath;
   const bool colophon = colophonFrame(colophonPath);
   // dip-q1f.36: closing the lid moves the deck on, but not under a colophon,

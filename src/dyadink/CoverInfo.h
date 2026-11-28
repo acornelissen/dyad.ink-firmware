@@ -94,6 +94,14 @@ bool buildLastLineFrame(std::string& outPath);
 // dip-q1f.36: whether a line is saved for the open book.
 bool hasLastLine();
 
+// dip-q1f.30 Word: one word from the vocabulary history (VocabularyStore),
+// large, with its short definition under it, or the book it came from when
+// the record has none, as the cover display's frame. Chosen afresh each time
+// (cover_word::pick), so with several words the same one never shows twice
+// running. False when the history holds no word: the layout then shows the
+// book's cover. Needs no open book; takes the render lock.
+bool buildWordFrame(std::string& outPath);
+
 // Keeps the line for `bookPath` (the reader saves it each time it closes, the
 // way to sleep included); an empty line removes it. Book text is untrusted:
 // the line is capped.

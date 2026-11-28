@@ -402,7 +402,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
       {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,
        StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO, StrId::STR_COVER_LAYOUT_HIGHLIGHT,
-       StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE, StrId::STR_COVER_LAYOUT_LITERARY_CLOCK},
+       StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE, StrId::STR_COVER_LAYOUT_LITERARY_CLOCK,
+       StrId::STR_COVER_LAYOUT_WORD},
       "coverLayout", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_DECK, &CrossPointSettings::coverDeck, "coverDeck", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CLOCK, &CrossPointSettings::coverShowClock, "coverShowClock",
@@ -426,6 +427,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           StrId::STR_FLOURISH_IRIS, StrId::STR_FLOURISH_INK, StrId::STR_FLOURISH_PET},
                          "coverFlourish", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_DUST, &CrossPointSettings::coverDust, "coverDust", StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_REVEAL, &CrossPointSettings::coverReveal, "coverReveal",
+                           StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_GOAL, &CrossPointSettings::coverShowGoal, "coverShowGoal",
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Value(StrId::STR_READING_GOAL, &CrossPointSettings::readingGoalMinutes, {5, 120, 5},

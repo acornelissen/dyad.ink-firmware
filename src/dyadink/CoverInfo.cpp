@@ -10,6 +10,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <esp_attr.h>
+#include <esp_random.h>
 #include <esp_system.h>
 
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include "CoverClock.h"
 #include "CoverHighlight.h"
 #include "CoverPage.h"
+#include "CoverWord.h"
 #include "CrossPointState.h"
 #include "DyadLogo.h"
 #include "FinishForecast.h"
@@ -39,6 +41,7 @@
 #include "fontIds.h"
 #include "pet.h"
 #include "util/BookProgress.h"
+#include "vocabulary/VocabularyStore.h"
 
 extern GfxRenderer renderer;
 
@@ -605,6 +608,78 @@ void saveLastLine(const std::string& bookPath, const std::string& line) {
     Storage.remove(partPath.c_str());
     LOG_ERR("COV", "Last line write failed");
   }
+}
+
+namespace {
+// dip-q1f.30: the word the cover last showed (cover_word::wordKey), so the
+// next close shows another. Noise after a power-on, which at worst keeps one
+// word out of one choice.
+constexpr uint32_t WORD_MAGIC = 0x574F5244;  // "WORD"
+RTC_NOINIT_ATTR uint32_t wordMagic;
+RTC_NOINIT_ATTR uint32_t wordShown;
+
+// The words to choose from (cover_word::recent), from the end of the file.
+std::vector<cover_word::Entry> recentWords() {
+  HalFile file;
+  if (!Storage.openFileForRead("COV", VocabularyStore::FILE_PATH, file)) return {};
+  return cover_word::recent(file.fileSize64(), [&file](const uint64_t at, char* out, const size_t n) {
+    return file.seek64(at) && file.read(out, n) == static_cast<int>(n);
+  });
+}
+
+// The word in the largest face, then a short rule and the definition, or the
+// book's title in italics, centred as a block above the pet's rows.
+void drawWord(const std::string& word, const std::string& line, const bool definition) {
+  renderer.clearScreen();  // the strip only
+  constexpr int RULE_GAP = 14;
+  constexpr int RULE_WIDTH = 48;
+  constexpr int RULE_HEIGHT = 2;
+  const int top = 40;
+  const int bottom = TEXT_BOTTOM - 24;
+  const auto lineStyle = definition ? EpdFontFamily::REGULAR : EpdFontFamily::ITALIC;
+  const int wordHeight = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  const int lineHeight = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
+  const auto wordLines = renderer.wrappedText(NOTOSANS_18_FONT_ID, word.c_str(), TEXT_WIDTH, 3, EpdFontFamily::BOLD);
+  const int wordBlock = static_cast<int>(wordLines.size()) * wordHeight;
+  const int room = bottom - top - wordBlock - 2 * RULE_GAP - RULE_HEIGHT;
+  const int fits = std::max(1, room / lineHeight);
+  const auto lines =
+      line.empty() ? std::vector<std::string>{}
+                   : renderer.wrappedText(NOTOSANS_14_FONT_ID, line.c_str(), TEXT_WIDTH, std::min(fits, 5), lineStyle);
+  const int under = lines.empty() ? 0 : 2 * RULE_GAP + RULE_HEIGHT + static_cast<int>(lines.size()) * lineHeight;
+  int y = top + std::max(0, (bottom - top - wordBlock - under) / 2);
+  for (const auto& text : wordLines) {
+    const int width = renderer.getTextWidth(NOTOSANS_18_FONT_ID, text.c_str(), EpdFontFamily::BOLD);
+    renderer.drawText(NOTOSANS_18_FONT_ID, (cover_frame::WIDTH - width) / 2, y, text.c_str(), true,
+                      EpdFontFamily::BOLD);
+    y += wordHeight;
+  }
+  if (lines.empty()) return;
+  y += RULE_GAP;
+  renderer.fillRect((cover_frame::WIDTH - RULE_WIDTH) / 2, y, RULE_WIDTH, RULE_HEIGHT, true);
+  y += RULE_HEIGHT + RULE_GAP;
+  for (const auto& text : lines) {
+    const int width = renderer.getTextWidth(NOTOSANS_14_FONT_ID, text.c_str(), lineStyle);
+    renderer.drawText(NOTOSANS_14_FONT_ID, (cover_frame::WIDTH - width) / 2, y, text.c_str(), true, lineStyle);
+    y += lineHeight;
+  }
+}
+}  // namespace
+
+bool buildWordFrame(std::string& outPath) {
+  const std::vector<cover_word::Entry> words = recentWords();
+  if (words.empty()) return false;
+  int last = -1;
+  for (size_t i = 0; wordMagic == WORD_MAGIC && i < words.size(); ++i) {
+    if (cover_word::wordKey(words[i].word) == wordShown) last = static_cast<int>(i);
+  }
+  const cover_word::Entry& entry = words[cover_word::pick(words.size(), last, esp_random())];
+  const bool definition = !entry.definition.empty();
+  const std::string& line = definition ? entry.definition : entry.title;
+  if (!writeFrame([&] { drawWord(entry.word, line, definition); }, outPath)) return false;
+  wordShown = cover_word::wordKey(entry.word);
+  wordMagic = WORD_MAGIC;
+  return true;
 }
 
 namespace {

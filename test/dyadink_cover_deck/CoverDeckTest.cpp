@@ -107,7 +107,8 @@ TEST(CoverDeck, StaysOnTheCoverWhenNothingElseHasAnything) {
 
 TEST(CoverDeck, AChosenLayoutOutsideTheDeckNeverTurns) {
   allHave();
-  for (const uint8_t chosen : {layout::CUSTOM, layout::CLOCK_LARGE, layout::IF_FOUND}) {
+  for (const uint8_t chosen :
+       {layout::CUSTOM, layout::CLOCK_LARGE, layout::IF_FOUND, layout::LITERARY_CLOCK, layout::WORD}) {
     EXPECT_FALSE(cover_deck::turns(true, chosen));
     EXPECT_EQ(closes(chosen, 4), (std::vector<uint8_t>(4, chosen)));
   }

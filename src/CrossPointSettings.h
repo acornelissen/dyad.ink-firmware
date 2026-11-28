@@ -291,6 +291,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_LAYOUT_IF_FOUND = 6,        // dip-q1f.14
     COVER_LAYOUT_LAST_LINE = 7,       // dip-q1f.9
     COVER_LAYOUT_LITERARY_CLOCK = 8,  // dip-q1f.39
+    COVER_LAYOUT_WORD = 9,            // dip-q1f.30
     COVER_LAYOUT_COUNT
   };
   uint8_t coverLayout = COVER_LAYOUT_COVER_CLOCK;
@@ -314,6 +315,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // dip-q1f.35: dust and cobwebs gather on the cover display while no book is
   // read (1 = shown).
   uint8_t coverDust = 0;
+  // dip-q1f.29: the book's cover shows more of itself the further it is read
+  // (1 = on).
+  uint8_t coverReveal = 0;
   // dip-q1f.12: the band's left item shows today's reading against the daily
   // goal and the streak, in place of the book's progress (1 = shown).
   uint8_t coverShowGoal = 1;

@@ -78,6 +78,7 @@ constexpr KeyHelp ROWS[] = {
     {"coverColophon", StrId::STR_HELP_COVER_COLOPHON},
     {"coverFlourish", StrId::STR_HELP_COVER_FLOURISH},
     {"coverDust", StrId::STR_HELP_COVER_DUST},
+    {"coverReveal", StrId::STR_HELP_COVER_REVEAL},
     {"coverShowGoal", StrId::STR_HELP_COVER_SHOW_GOAL},
     {"readingGoalMinutes", StrId::STR_HELP_READING_GOAL},
     {"coverPet", StrId::STR_HELP_COVER_PET},

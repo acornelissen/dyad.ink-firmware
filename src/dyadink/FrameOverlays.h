@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "CoverDust.h"
+#include "CoverReveal.h"
 #include "CoverScenery.h"
 #include "SharpLcd.h"
 
@@ -18,14 +19,17 @@
 namespace frame_overlays {
 
 struct Overlays {
+  cover_reveal::Overlay reveal;    // dip-q1f.29
   cover_dust::Overlay dust;        // dip-q1f.35
   cover_scenery::Overlay scenery;  // dip-q1f.40
 };
 
 // Draws the overlays over display row `row` (sharp_lcd::ROW_BYTES). The
 // overlays keep work between the rows of one frame, hence not const. The
-// scenery goes over the dust, its white rings clearing any under its marks.
+// reveal goes first, as part of the cover itself; the scenery goes over the
+// dust, its white rings clearing any under its marks.
 inline void applyRow(Overlays& o, const int row, uint8_t out[sharp_lcd::ROW_BYTES]) {
+  cover_reveal::applyRow(o.reveal, row, out);
   cover_dust::applyRow(o.dust, row, out);
   cover_scenery::applyRow(o.scenery, row, out);
 }
@@ -44,6 +48,7 @@ inline uint32_t key(const Overlays& o) {
     k = k * 0x9E3779B1u + part;
     any = true;
   };
+  add(cover_reveal::key(o.reveal));
   add(cover_dust::key(o.dust));
   add(cover_scenery::key(o.scenery));
   return any ? (k | 1) : 0;
