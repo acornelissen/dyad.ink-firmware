@@ -227,6 +227,22 @@ void copyFromPanelA() {
 
 void keepPanelB() { visitState.claimed = true; }
 
+void showFrame(const uint8_t* frame, const uint32_t key) {
+  visitState.claimed = true;
+  if (!panelBPresent || !frame) return;
+  // Hints drawn over it since (syncHints) need the picture put back.
+  const std::string frameKey = "\x08" + std::to_string(key);
+  if (frameKey == shownKey && shownHints == NO_HINTS) return;
+  uint8_t* const to = rendererB.getFrameBuffer();
+  if (!to) return;
+  settle();
+  shownKey = frameKey;
+  shownHints = NO_HINTS;
+  memcpy(to, frame, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
+  rendererB.displayBufferAsync(HalDisplay::HALF_REFRESH);
+  refreshPending = true;
+}
+
 void deepSleep() {
   if (!panelBPresent) return;
   settle();

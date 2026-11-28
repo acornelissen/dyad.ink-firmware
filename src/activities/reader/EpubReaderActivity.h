@@ -4,6 +4,7 @@
 #include <Epub/FootnoteEntry.h>
 #include <Epub/PageLink.h>
 #include <Epub/Section.h>
+#include <HalMemory.h>
 
 #include <atomic>
 #include <memory>
@@ -22,6 +23,7 @@
 #include "dyadink/ChapterCard.h"
 #include "dyadink/ColophonRecord.h"
 #include "dyadink/JumpBack.h"
+#include "dyadink/PagePin.h"
 #include "dyadink/PetStats.h"
 #include "dyadink/PressTurn.h"
 #include "dyadink/ReadingLog.h"
@@ -327,10 +329,32 @@ class EpubReaderActivity final : public ReaderActivity {
   bool contentsChapterEndsHere() const;
   int contentsChapterKey() const;
   chapter_card::ChapterTime chapterTime;
-  // One page per turn: staggered turns, or the companion on panel B.
+  // One page per turn: staggered turns, or panel B held.
   bool spreadOnePage() const;
   // The companion shows only on portrait spreads (dip-q1f.8).
   bool companionActive() const;
+  // Panel B held by the companion or a pinned page: panel A reads one page at
+  // a time and carries the whole status bar.
+  bool panelBHeld() const;
+  // Running heads and a status bar on each panel: a spread with a page on each,
+  // or the page a pin is taking from one.
+  bool spreadBarsShown() const;
+  // dip-q1f.24: a page pinned to panel B, kept as a black and white copy of
+  // its panel's framebuffer in PSRAM for this reader's life. Allocated when
+  // asked for; the next render draws the page into it (pinRequest, then None).
+  HalMemory::PsramBuffer pinFrame;
+  page_pin::Pick pinRequest = page_pin::Pick::None;
+  spread::Orientation pinOrientation = spread::Orientation::Portrait;
+  uint32_t pinSerial = 0;     // panel B's redraw key for this pin
+  bool pinCapturing = false;  // the pinned page is being drawn, with its spread's bars
+  bool pagePinned() const;    // a pin held, kept in this orientation
+  void pinOrUnpinPage();      // the menu's pin row
+  void requestPin(page_pin::Pick pick);
+  void takePinnedPage(int orientedMarginLeft);
+  void showPinnedPage();  // end of each render: panel B shows it, or it is dropped
+  void dropPin();         // under the render lock
+  StrId pinRowLabel() const;
+  bool pinRowAsks() const;
   // dip-q1f.3: the footnote action shows the notes on panel B, beside the page.
   bool notesBesidePage() const;
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for

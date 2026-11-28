@@ -396,22 +396,24 @@ void EpubReaderActivity::openReaderMenu() {
   }
 #endif
 
-  startActivityForResult(
-      std::make_unique<EpubReaderMenuActivity>(
-          renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages, bookProgressPercent,
-          SETTINGS.orientation, hasFootnotes(), !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
-      [this](const ActivityResult& result) {
-        const auto& menu = std::get<MenuResult>(result.data);
+  auto menu = std::make_unique<EpubReaderMenuActivity>(
+      renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages, bookProgressPercent,
+      SETTINGS.orientation, hasFootnotes(), !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction);
+#if FREEINK_DEVICE_DYADINK
+  menu->setPinRow(pinRowLabel(), pinRowAsks());  // dip-q1f.24
+#endif
+  startActivityForResult(std::move(menu), [this](const ActivityResult& result) {
+    const auto& menu = std::get<MenuResult>(result.data);
 
-        if (SETTINGS.orientation != menu.orientation) {
-          applyOrientation(menu.orientation);
-        }
+    if (SETTINGS.orientation != menu.orientation) {
+      applyOrientation(menu.orientation);
+    }
 
-        toggleAutoPageTurn(menu.pageTurnOption);
-        if (!result.isCancelled) {
-          onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
-        }
-      });
+    toggleAutoPageTurn(menu.pageTurnOption);
+    if (!result.isCancelled) {
+      onReaderMenuConfirm(static_cast<EpubReaderMenuActivity::MenuAction>(menu.action));
+    }
+  });
 }
 
 // Runs on the render task, under its lock, right before every chapter build. The page turner's
@@ -747,6 +749,7 @@ void EpubReaderActivity::onExit() {
   saveLastLineForCover();
   saveHomePlace();
   turnPages.clear();  // dip-7cg.76.4
+  dropPin();          // dip-q1f.24
 #endif
   ReaderActivity::onExit();
 }
@@ -1403,9 +1406,17 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     case EpubReaderMenuActivity::MenuAction::COMPANION: {
       // dip-q1f.5: panel B switches between the next page and the companion.
       if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
+        {
+          RenderLock lock;
+          dropPin();  // dip-q1f.24: the companion and a pinned page exclude each other
+        }
         companionShown = !companionShown;
       }
       requestUpdate();
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::PIN_PAGE: {
+      pinOrUnpinPage();  // dip-q1f.24
       break;
     }
     case EpubReaderMenuActivity::MenuAction::SEARCH: {
@@ -1822,6 +1833,7 @@ void EpubReaderActivity::render(RenderLock&& lock) {
   if (overlay == Overlay::None) pageShownARefreshes = dual_panel::refreshCount(dual_panel::PANEL_A);
   // dip-7cg.76.4: pages a press loaded serve this render at most.
   turnPages.clear();
+  showPinnedPage();  // dip-q1f.24
 #endif
 }
 
@@ -2751,7 +2763,7 @@ int EpubReaderActivity::textTop(const int viewableTop) const {
 
 bool EpubReaderActivity::headsAtTop() const {
 #if FREEINK_DEVICE_DYADINK
-  return dual_panel::spreadActive(renderer) && !companionActive() && SETTINGS.statusBarSpec().showsTitle();
+  return spreadBarsShown() && SETTINGS.statusBarSpec().showsTitle();
 #else
   return false;
 #endif
@@ -2923,8 +2935,9 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
   }
 
 #if FREEINK_DEVICE_DYADINK
-  // dip-q1f.5: with the companion on panel B, panel A carries the whole bar.
-  if (dual_panel::spreadActive(renderer) && !companionActive()) {
+  // dip-q1f.5: with panel B held (the companion, a pinned page), panel A
+  // carries the whole bar.
+  if (spreadBarsShown()) {
     // dip-7cg.30: running heads, as in a printed book. The left (or top) page
     // carries the book title, or a note in its place; the right the chapter.
     // dip-2hi.9: mirrored, panel B's page is the left one.
@@ -3575,6 +3588,11 @@ void EpubReaderActivity::buildMoreActions() {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;
                                  }),
                   moreItems.end());
+#if FREEINK_DEVICE_DYADINK
+  for (auto& item : moreItems) {
+    if (item.action == MA::PIN_PAGE) item.labelId = pinRowLabel();  // dip-q1f.24
+  }
+#endif
 }
 
 std::string EpubReaderActivity::moreRowName(int row) const {

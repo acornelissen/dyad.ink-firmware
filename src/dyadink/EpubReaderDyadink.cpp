@@ -80,6 +80,8 @@
 #include "dyadink/NoteText.h"
 #include "dyadink/NotesPanelActivity.h"
 #include "dyadink/PaceStore.h"
+#include "dyadink/PagePin.h"
+#include "dyadink/PinSideActivity.h"
 #include "dyadink/ReadingLogKept.h"
 #include "dyadink/SpreadLayout.h"
 #include "dyadink/SpreadStatusBar.h"
@@ -304,6 +306,8 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   spreadRightVisibleOffset.reset();
   spreadRightPage.reset();
   spreadRightFootnotes.clear();  // dip-q1f.3: none unless panel B shows a page
+  // dip-q1f.24: a pinned page is panel B's own picture; render() shows it.
+  if (pagePinned()) return;
   if (companionActive()) {
     // A turn leaves the companion as it is on panel B when nothing else has
     // drawn there and the chapter is the same: keep its framebuffer and skip
@@ -441,10 +445,10 @@ uint8_t EpubReaderActivity::spreadPanelsToRefresh(const bool forced, const bool 
 }
 
 int EpubReaderActivity::nextSpreadPages(int (&pages)[2]) const {
-  // The forward turn spreadPageTurn() would take: the companion keeps panel B,
-  // staggered turns move one page, whole spreads two.
+  // The forward turn spreadPageTurn() would take: panel B held keeps its
+  // picture, staggered turns move one page, whole spreads two.
   const auto page = static_cast<uint16_t>(std::max(0, section->currentPage));
-  if (companionActive()) {
+  if (panelBHeld()) {
     pages[0] = page + 1;
     return 1;
   }
@@ -462,7 +466,7 @@ int EpubReaderActivity::nextSpreadPages(int (&pages)[2]) const {
 
 bool EpubReaderActivity::spreadOnePage() const {
   return spread::onePageAtATime(spread::isPortrait(dual_panel::orientationOf(renderer)),
-                                SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, companionActive());
+                                SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, panelBHeld());
 }
 
 bool EpubReaderActivity::notesBesidePage() const {
@@ -475,6 +479,144 @@ bool EpubReaderActivity::companionActive() const {
   // dip-q1f.8: tall mode (landscape spreads) shows no companion. dip-2hi.9:
   // upside down it shows on panel B, then on the left, beside the page.
   return companionShown && spread::isPortrait(dual_panel::orientationOf(renderer));
+}
+
+bool EpubReaderActivity::panelBHeld() const { return companionActive() || pagePinned(); }
+
+bool EpubReaderActivity::spreadBarsShown() const {
+  return dual_panel::spreadActive(renderer) && (!panelBHeld() || pinCapturing);
+}
+
+bool EpubReaderActivity::pagePinned() const {
+  return pinFrame &&
+         page_pin::kept(dual_panel::spreadActive(renderer), dual_panel::orientationOf(renderer), pinOrientation);
+}
+
+// dip-q1f.24: the menu's pin row, as choosing it would act now.
+StrId EpubReaderActivity::pinRowLabel() const { return pinFrame ? StrId::STR_UNPIN_PAGE : StrId::STR_PIN_PAGE; }
+
+bool EpubReaderActivity::pinRowAsks() const { return !pinFrame && page_pin::asksSide(spreadPages); }
+
+void EpubReaderActivity::pinOrUnpinPage() {
+  // dip-q1f.24: a pin there is dropped; otherwise the page shown is pinned, or
+  // with a page on each panel the reader is asked which.
+  bool unpinned = false;
+  bool asks = false;
+  {
+    RenderLock lock;
+    unpinned = pinFrame != nullptr;
+    dropPin();
+    asks = page_pin::asksSide(spreadPages);
+  }
+  if (unpinned || !dual_panel::spreadActive(renderer) || !spread::isPortrait(dual_panel::orientationOf(renderer))) {
+    requestUpdate();
+    return;
+  }
+  if (!asks) {
+    requestPin(page_pin::Pick::Only);
+    return;
+  }
+  auto chooser = makeUniqueNoThrow<PinSideActivity>(renderer, mappedInput);
+  if (!chooser) {
+    LOG_ERR("ERS", "OOM: PinSideActivity");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(chooser), [this](const ActivityResult& result) {
+    if (result.isCancelled) {
+      openReaderMenu();
+      return;
+    }
+    requestPin(std::get<MenuResult>(result.data).action == 0 ? page_pin::Pick::Left : page_pin::Pick::Right);
+  });
+}
+
+void EpubReaderActivity::requestPin(const page_pin::Pick pick) {
+  // The buffer is taken now, so a failure is told before anything changes;
+  // the next render draws the page into it.
+  {
+    RenderLock lock;
+    const size_t bytes = renderer.getBufferSize();
+    auto frame = HalMemory::allocatePsram(bytes);
+    if (frame) {
+      pinFrame = std::move(frame);
+      pinRequest = pick;
+      pinOrientation = dual_panel::orientationOf(renderer);
+      ++pinSerial;
+      companionShown = false;  // the companion and a pinned page exclude each other
+    } else {
+      LOG_ERR("ERS", "OOM: pinned page (%u bytes of PSRAM); nothing pinned", static_cast<unsigned>(bytes));
+      // The reader's timed message popup.
+      clippingMessage = StrId::STR_PIN_FAILED;
+      showClippingMessage = true;
+      clippingMessageTime = millis();
+    }
+  }
+  requestUpdate();
+}
+
+void EpubReaderActivity::takePinnedPage(const int orientedMarginLeft) {
+  // The page as its panel showed it, before the pin: its spread's running head
+  // and bar, in black and white with images dithered (a picture has no grey).
+  const auto pick = pinRequest;
+  pinRequest = page_pin::Pick::None;
+  const bool staggered = SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED;
+  const bool mirrored = dual_panel::spreadMirrored(renderer);
+  const auto reading = static_cast<uint16_t>(section->currentPage);
+  const auto choice = page_pin::choose(pick, reading, section->pageCount, staggered, mirrored);
+  auto page = choice.page >= 0 ? section->loadPage(choice.page) : nullptr;
+  if (!page) {
+    LOG_ERR("ERS", "Pin: could not load page %d; nothing pinned", choice.page);
+    dropPin();
+    return;
+  }
+  int marginTop, marginRight, marginBottom, marginLeft;
+  renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
+  const spread::Shown shownNow = spreadPages;
+  spreadPages = page_pin::spreadBefore(reading, section->pageCount, staggered, mirrored);  // the bar's progress
+  pinCapturing = true;
+  marginTop = textTop(marginTop);
+  section->currentPage = choice.page;
+  updateBookmarkFlag();
+  const int fontId = SETTINGS.getReaderFontId();
+  renderer.clearScreen();
+  renderer.setDitherImagesInBw(true);
+  {
+    auto scope = renderer.getFontCacheManager()->createPrewarmScope();
+    page->render(renderer, fontId, orientedMarginLeft, marginTop);
+    renderStatusBar(choice.fromPanelB);
+    scope.endScanAndPrewarm();
+  }
+  // Panel B's pages show no highlights (renderSpreadRightPage); panel A's do.
+  if (!choice.fromPanelB) drawClippingHighlights(*page, fontId, marginTop, orientedMarginLeft);
+  page->render(renderer, fontId, orientedMarginLeft, marginTop);
+  renderStatusBar(choice.fromPanelB);
+  renderer.setDitherImagesInBw(false);
+  memcpy(pinFrame.get(), renderer.getFrameBuffer(), renderer.getBufferSize());
+  pinCapturing = false;
+  spreadPages = shownNow;
+  section->currentPage = choice.resume;
+  LOG_DBG("ERS", "Pinned page %d from panel %c; reading on at %d", choice.page, choice.fromPanelB ? 'B' : 'A',
+          choice.resume);
+}
+
+void EpubReaderActivity::showPinnedPage() {
+  if (!pinFrame) return;
+  if (!pagePinned()) {
+    // Turned, tall mode or no spreads: this render already drew without it.
+    LOG_DBG("ERS", "Pin dropped: no portrait spread the way it was pinned");
+    dropPin();
+    return;
+  }
+  if (pinRequest != page_pin::Pick::None) return;  // not drawn yet
+  dual_panel::showFrame(pinFrame.get(), pinSerial);
+}
+
+void EpubReaderActivity::dropPin() {
+  if (!pinFrame) return;
+  pinFrame.reset();
+  pinRequest = page_pin::Pick::None;
+  spreadShown.valid = false;  // the next spread refreshes both panels
 }
 
 int EpubReaderActivity::contentsChapterKey() const {
@@ -877,7 +1019,7 @@ void EpubReaderActivity::preparePressTurn() {
   // The pages the turn's render would read, by the turn pageTurn() would take.
   auto layout = press_turn::Layout::Single;
   if (dual_panel::spreadActive(renderer)) {
-    layout = companionActive() ? press_turn::Layout::Companion
+    layout = panelBHeld()      ? press_turn::Layout::Companion
              : spreadOnePage() ? press_turn::Layout::Staggered
                                : press_turn::Layout::Spread;
   }
@@ -984,7 +1126,7 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
     const bool staggered = spreadOnePage();
     // A resume, reposition or font change can land on a right-hand page.
     if (!staggered) section->currentPage = spread::leftPageOf(static_cast<uint16_t>(section->currentPage));
-    const auto page = static_cast<uint16_t>(section->currentPage);
+    auto page = static_cast<uint16_t>(section->currentPage);
     // The other panel's page counts as reached: past a suspended build's partial
     // cache, resume the build as the single-page path above does for panel A's.
     if (section->isPartial() && !section->isBuilding() &&
@@ -996,10 +1138,17 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
            static_cast<int>(section->pageCount) <= spread::buildTarget(page, staggered)) {
       if (!section->buildSomeMore(BUILD_PAGES_PER_CHUNK)) break;  // the other panel keeps or blanks
     }
+    // dip-q1f.24: a page asked to be pinned is drawn now its spread is laid out;
+    // reading goes on from where the pin leaves it.
+    if (pinRequest != page_pin::Pick::None && pagePinned()) {
+      takePinnedPage(orientedMarginLeft);
+      page = static_cast<uint16_t>(section->currentPage);
+    }
     spreadPages = companionActive() ? spread::Shown{page, spread::COMPANION}
+                  : pagePinned()    ? spread::Shown{page, spread::PINNED}
                                     : spread::shownPages(page, section->pageCount, staggered);
     // dip-2hi.9: panel B first in reading order takes the first page.
-    if (!companionActive() && dual_panel::spreadMirrored(renderer)) spreadPages = spread::mirror(spreadPages);
+    if (!panelBHeld() && dual_panel::spreadMirrored(renderer)) spreadPages = spread::mirror(spreadPages);
     // dip-q1f.10: the pages from the reading position to the chapter's end.
     spreadTimeLeft.clear();
     if (SETTINGS.statusBarTimeLeft) {

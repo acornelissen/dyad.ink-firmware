@@ -33,6 +33,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
     DICTIONARY,
     COMPANION,  // dip-q1f.5, dyad.ink spreads
     SEARCH,     // dip-q1f.31, dyad.ink: search inside the book
+    PIN_PAGE,   // dip-q1f.24, dyad.ink spreads: pin a page to panel B, or unpin it
     MORE        // dip-7cg.52: dyad.ink, the rarely used actions in one list
   };
 
@@ -48,6 +49,10 @@ class EpubReaderMenuActivity final : public UiListActivity {
   void arrangeForDyadink();
   std::vector<MenuItem> moreItems;
   std::vector<const char*> moreLabels;
+  // dip-q1f.24: the pin row's label, and whether it opens a screen (the
+  // reader asks which page).
+  void setPinRow(StrId label, bool opensScreen);
+  bool pinRowOpensScreen = false;
 #endif
 
   explicit EpubReaderMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& title,
@@ -67,7 +72,8 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
 #if FREEINK_DEVICE_DYADINK
-  static constexpr size_t MAX_MENU_ITEMS = 21;  // with Companion panel (dip-q1f.5) and Search (dip-q1f.31)
+  // With Companion panel (dip-q1f.5), Search (dip-q1f.31) and Pin a page (dip-q1f.24).
+  static constexpr size_t MAX_MENU_ITEMS = 22;
 #else
   static constexpr size_t MAX_MENU_ITEMS = 19;
 #endif

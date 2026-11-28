@@ -47,11 +47,10 @@ void EpubReaderMenuActivity::arrangeForDyadink() {
   // Go home third, not first: the menu opens on the first row, and a stray
   // SELECT should not leave the book.
   static constexpr MenuAction ORDER[] = {
-      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,
-      MenuAction::SEARCH,         MenuAction::BOOKMARKS,       MenuAction::FOOTNOTES,
-      MenuAction::SAVE_CLIPPING,  MenuAction::VIEW_CLIPPINGS,  MenuAction::COMPANION,
-      MenuAction::TEXT_SETTINGS,  MenuAction::NIGHT_MODE,      MenuAction::FRONTLIGHT,
-      MenuAction::ROTATE_SCREEN,  MenuAction::AUTO_PAGE_TURN,  MenuAction::GO_TO_PERCENT,
+      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,        MenuAction::SEARCH,
+      MenuAction::BOOKMARKS,      MenuAction::FOOTNOTES,       MenuAction::SAVE_CLIPPING,  MenuAction::VIEW_CLIPPINGS,
+      MenuAction::COMPANION,      MenuAction::PIN_PAGE,        MenuAction::TEXT_SETTINGS,  MenuAction::NIGHT_MODE,
+      MenuAction::FRONTLIGHT,     MenuAction::ROTATE_SCREEN,   MenuAction::AUTO_PAGE_TURN, MenuAction::GO_TO_PERCENT,
       MenuAction::DICTIONARY,     MenuAction::BLUETOOTH,       MenuAction::SYNC,
   };
   static constexpr MenuAction RARE[] = {MenuAction::SCREENSHOT, MenuAction::DISPLAY_QR, MenuAction::DELETE_CACHE};
@@ -77,6 +76,15 @@ void EpubReaderMenuActivity::arrangeForDyadink() {
   }
   if (!moreItems.empty()) arranged.push_back({MenuAction::MORE, StrId::STR_MORE_ACTIONS});
   menuItems = std::move(arranged);
+}
+
+void EpubReaderMenuActivity::setPinRow(const StrId label, const bool opensScreen) {
+  pinRowOpensScreen = opensScreen;
+  for (size_t i = 0; i < menuItems.size() && i < MAX_MENU_ITEMS; ++i) {
+    if (menuItems[i].action != MenuAction::PIN_PAGE) continue;
+    menuItems[i].labelId = label;
+    menuRowItems[i].label = I18N.get(label);
+  }
 }
 #endif
 
@@ -131,6 +139,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   // reader in portrait (tall mode's landscape spreads show no companion).
   if (dual_panel::present() && spread::isPortrait(static_cast<spread::Orientation>(SETTINGS.orientation))) {
     items.push_back({MenuAction::COMPANION, StrId::STR_COMPANION_PANEL});
+    items.push_back({MenuAction::PIN_PAGE, StrId::STR_PIN_PAGE});  // dip-q1f.24, relabelled by the reader
   }
   items.push_back({MenuAction::SEARCH, StrId::STR_SEARCH});  // dip-q1f.31
 #endif
@@ -324,7 +333,8 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
     else if (action == MenuAction::SELECT_CHAPTER || action == MenuAction::BOOKMARKS ||
              action == MenuAction::FOOTNOTES || action == MenuAction::VIEW_CLIPPINGS ||
              action == MenuAction::TEXT_SETTINGS || action == MenuAction::GO_TO_PERCENT ||
-             action == MenuAction::DICTIONARY || action == MenuAction::COMPANION || action == MenuAction::MORE) {
+             action == MenuAction::DICTIONARY || action == MenuAction::COMPANION || action == MenuAction::MORE ||
+             (action == MenuAction::PIN_PAGE && pinRowOpensScreen)) {
       menuRowItems[i].value = "\u203A";
     }
 #endif

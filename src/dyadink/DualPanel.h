@@ -93,6 +93,11 @@ void copyFromPanelA();
 // dip-7cg.52: this render leaves panel B as it is (it already shows what this
 // screen wants), so the render loop does not clear it.
 void keepPanelB();
+// dip-q1f.24: panel B shows `frame`, a copy of a panel's framebuffer the
+// caller keeps, under `key`. Redrawn only when the key changes or something
+// else has drawn on panel B since; refreshed (HALF, over another picture) in
+// the background.
+void showFrame(const uint8_t* frame, uint32_t key);
 
 // FW-03: panel B shows the selected book while a menu is on panel A: its
 // cover, title, author and progress, or a blank panel for no book. Redrawn

@@ -40,10 +40,11 @@ constexpr uint16_t buildTarget(const uint16_t left) { return static_cast<uint16_
 // page before rather than blanking; a chapter still opens on panel A.
 constexpr int NONE = -1;       // a blank panel
 constexpr int COMPANION = -2;  // panel B shows the companion panel (dip-q1f.5)
+constexpr int PINNED = -3;     // panel B shows a pinned page (dip-q1f.24)
 
 struct Shown {
   int a;  // page on panel A, or NONE
-  int b;  // page on panel B, NONE, or COMPANION
+  int b;  // page on panel B, NONE, COMPANION or PINNED
   constexpr bool operator==(const Shown& o) const { return a == o.a && b == o.b; }
 };
 
@@ -96,10 +97,10 @@ constexpr bool mirrored(const Orientation o) {
 // A spread's pages on the other panels: panel B shows what panel A would.
 constexpr Shown mirror(const Shown s) { return Shown{s.b, s.a}; }
 
-// One page per turn (staggered turns, or the companion on panel B): portrait
-// spreads only; tall mode turns whole spreads.
-constexpr bool onePageAtATime(const bool portrait, const bool staggered, const bool companion) {
-  return portrait && (staggered || companion);
+// One page per turn (staggered turns, or panel B held by the companion or a
+// pinned page): portrait spreads only; tall mode turns whole spreads.
+constexpr bool onePageAtATime(const bool portrait, const bool staggered, const bool panelBHeld) {
+  return portrait && (staggered || panelBHeld);
 }
 
 // The panels a spread render refreshes, as a mask (dual_panel uses the same bits).
@@ -113,14 +114,16 @@ constexpr uint8_t BOTH = PANEL_A | PANEL_B;
 // for (`forced`). Otherwise a turn leaves it alone, even if its status bar has
 // moved on, so the panel being read never flashes; a render that is not a turn
 // refreshes it only if its image changed (`aSameImage`, `bSameImage`), such as
-// a bookmark mark. 0 means neither panel changed.
+// a bookmark mark. 0 means neither panel changed. A pinned page is never
+// refreshed here: dual_panel::showFrame() shows it (dip-q1f.24).
 constexpr uint8_t panelsToRefresh(const bool staggered, const bool turn, const bool forced, const bool sameLayout,
                                   const Shown last, const Shown now, const bool aUntouched, const bool bUntouched,
                                   const bool aSameImage, const bool bSameImage) {
-  if (!staggered || forced) return BOTH;
+  const uint8_t panelB = now.b == PINNED ? 0 : PANEL_B;
+  if (!staggered || forced) return PANEL_A | panelB;
   const bool keepA = sameLayout && last.a == now.a && aUntouched && (turn || aSameImage);
   const bool keepB = sameLayout && last.b == now.b && bUntouched && (turn || bSameImage);
-  return (keepA ? 0 : PANEL_A) | (keepB ? 0 : PANEL_B);
+  return (keepA ? 0 : PANEL_A) | (keepB ? 0 : panelB);
 }
 
 // FNV-1a over a framebuffer: tells whether a redraw changed a panel's image.
