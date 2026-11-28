@@ -300,6 +300,20 @@ body.web-ui {
   color: var(--accent);
 }
 
+/* Controls is one list on the device (setting_groups::groupsControls()). Here
+   the page keeps its own order, but drops the group headings and shows Page
+   turn long press once: the Side buttons copy, which ends the list, stays, so
+   the list ends without a hairline like the other cards. That copy updates
+   the hidden one, which the page saves. */
+.web-ui .controls-group {
+  margin-top: 0;
+}
+
+.web-ui .controls-group h3,
+#row-setting-longPressButtonBehavior {
+  display: none;
+}
+
 /* Buttons: blue for the main action, outlines for the rest, red only to destroy. */
 .web-ui .action-btn,
 .web-ui .save-btn,

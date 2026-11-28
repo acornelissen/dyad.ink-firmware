@@ -136,7 +136,8 @@ void SettingsActivity::rebuildSettings() {
 
   const auto include = [this](const SettingInfo& setting) {
     return sectionFor(setting) == section && showOnDevice(setting) &&
-           (section != SettingsSection::Controls || belongsToControlsGroup(setting, controlsGroup));
+           (section != SettingsSection::Controls || !setting_groups::groupsControls() ||
+            belongsToControlsGroup(setting, controlsGroup));
   };
   const size_t count = std::count_if(all.begin(), all.end(), include);
   settings.clear();
@@ -162,7 +163,11 @@ void SettingsActivity::rebuildSettings() {
   // dyad.ink: each key keeps its place's role (dip-q1f.17).
   const bool remapFront = !BoardConfig::hasTouch() && !BoardConfig::isDyadink();
   if (section == SettingsSection::Controls) {
-    if (controlsGroup == ControlsGroup::Root) {
+    if (controlsGroup == ControlsGroup::Root && !setting_groups::groupsControls()) {
+      // One list: these rows lead it, as before the groups.
+      if (BoardConfig::hasHomeKey()) addAction(section, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
+      if (remapFront) addAction(section, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
+    } else if (controlsGroup == ControlsGroup::Root) {
       if (BoardConfig::hasHomeKey()) {
         addAction(section, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
       }
