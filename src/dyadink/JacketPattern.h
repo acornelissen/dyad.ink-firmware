@@ -5,6 +5,7 @@
 #include <string>
 
 #include "CoverFrame.h"
+#include "Mix.h"
 
 // dip-q1f.34: the typographic jacket, a cover frame made from a book's title
 // and author for a book with no cover that decodes. Its top is a field of one
@@ -35,15 +36,8 @@ constexpr int DESIGN = 1;
 constexpr int RULE_GAP = 6;   // white rows between the field and the rule
 constexpr int RULE_ROWS = 8;  // the rule's thickness
 
-// murmur3's finaliser: spreads FNV-1a's bits, weak in short strings.
-constexpr uint32_t mix(uint32_t h) {
-  h ^= h >> 16;
-  h *= 0x85EBCA6Bu;
-  h ^= h >> 13;
-  h *= 0xC2B2AE35u;
-  h ^= h >> 16;
-  return h;
-}
+// Spreads FNV-1a's bits, weak in short strings.
+using hash_mix::mix;
 
 // The title's seed: FNV-1a over the title with ASCII letters in lower case and
 // whitespace runs as one space, trimmed, so case and spacing do not change it.

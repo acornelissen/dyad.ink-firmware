@@ -1,16 +1,10 @@
 #include "CoverScenery.h"
 
+#include "Mix.h"
+
 namespace cover_scenery {
 namespace {
-// murmur3's finaliser.
-constexpr uint32_t mix(uint32_t h) {
-  h ^= h >> 16;
-  h *= 0x85EBCA6Bu;
-  h ^= h >> 13;
-  h *= 0xC2B2AE35u;
-  h ^= h >> 16;
-  return h;
-}
+using hash_mix::mix;
 
 constexpr uint32_t hash(const Overlay& o, const uint32_t salt, const int a, const int b) {
   return mix(mix(static_cast<uint32_t>(o.day) * 0x9E3779B1u ^ o.season * 0x85EBCA77u ^ salt) ^

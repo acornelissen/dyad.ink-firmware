@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "Mix.h"
 #include "SharpLcd.h"
 
 // dip-q1f.35: dust and cobwebs over the cover display after days without
@@ -69,15 +70,7 @@ struct Work {
   uint8_t at[CELLS_ACROSS];     // its column in the cell, and its row << 4
 };
 
-// murmur3's finaliser.
-constexpr uint32_t mix(uint32_t h) {
-  h ^= h >> 16;
-  h *= 0x85EBCA6Bu;
-  h ^= h >> 13;
-  h *= 0xC2B2AE35u;
-  h ^= h >> 16;
-  return h;
-}
+using hash_mix::mix;
 
 // A speck's shape: up to 7x7 px, each row's pixels from the MSB (left). Every
 // pixel is in a 2x2 block of the shape's own.
