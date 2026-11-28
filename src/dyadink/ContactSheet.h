@@ -8,10 +8,11 @@
 // other. Pages are 0-based within the chapter's section.
 namespace contact_sheet {
 
-// 3 x 4 a panel: at a fifth of the 480 x 800 page, four rows with their page
-// numbers fill the panel's height, and a page at 96 x 160 still shows its
-// shape (paragraphs, headings, a picture, a short last page).
-constexpr int COLS = 3;
+// 4 x 4 a panel: at a fifth of the 480 x 800 page, four rows with their page
+// numbers fill the panel's height, four columns its width, and a page at
+// 96 x 160 still shows its shape (paragraphs, headings, a picture, a short
+// last page).
+constexpr int COLS = 4;
 constexpr int ROWS = 4;
 constexpr int PER_PANEL = COLS * ROWS;
 constexpr int PER_SHEET = 2 * PER_PANEL;
@@ -30,7 +31,7 @@ constexpr int OPEN_CELL = PER_PANEL;
 constexpr int HEADER_Y = 1;  // the chapter's title, over the panel read first; clear of a top-row focus frame
 constexpr int TOP = 32;
 constexpr int ROW_PITCH = 190;
-constexpr int COL_PITCH = 144;
+constexpr int COL_PITCH = 112;  // 16 px between pages, 4 between focus frames
 constexpr int LEFT = (PAGE_W - (COLS - 1) * COL_PITCH - THUMB_W) / 2;
 constexpr int LABEL_H = 22;  // the page number, under the page
 constexpr int FOCUS_GAP = 3;

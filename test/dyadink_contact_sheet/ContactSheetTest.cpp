@@ -12,8 +12,8 @@ constexpr Chapter done(const int spine, const int pages) { return Chapter{spine,
 constexpr Chapter building(const int spine, const int pages) { return Chapter{spine, pages, true}; }
 }  // namespace
 
-TEST(ContactSheetGrid, TwelveCellsAPanelFitThePortraitPanel) {
-  EXPECT_EQ(PER_SHEET, 24);
+TEST(ContactSheetGrid, SixteenCellsAPanelFitThePortraitPanel) {
+  EXPECT_EQ(PER_SHEET, 32);
   EXPECT_EQ(THUMB_W, 96);
   EXPECT_EQ(THUMB_H, 160);
   EXPECT_EQ(THUMB_BYTES, 1920);
@@ -46,7 +46,7 @@ TEST(ContactSheetGrid, TheGridSitsInTheMiddleOfThePanel) {
   EXPECT_EQ(thumbRect(COLS).x, thumbRect(0).x);
 }
 
-TEST(ContactSheetGrid, ThePanelReadFirstHoldsTheFirstTwelve) {
+TEST(ContactSheetGrid, ThePanelReadFirstHoldsTheFirstSixteen) {
   EXPECT_EQ(firstCellOn(true, false), 0);
   EXPECT_EQ(firstCellOn(false, false), PER_PANEL);
   // Upside down, panel B is on the left and read first.
@@ -65,9 +65,9 @@ TEST(ContactSheetOpen, NearTheChaptersStartTheSheetBeginsAtItsFirstPage) {
 }
 
 TEST(ContactSheetOpen, NearAFinishedChaptersEndTheSheetEndsOnItsLastPage) {
-  const View v = openAt(done(1, 30), 28);
-  EXPECT_EQ(v.first, 30 - PER_SHEET);
-  EXPECT_EQ(v.focus, 28);
+  const View v = openAt(done(1, 50), 48);
+  EXPECT_EQ(v.first, 50 - PER_SHEET);
+  EXPECT_EQ(v.focus, 48);
 }
 
 TEST(ContactSheetOpen, AShortChapterFitsOneSheet) { EXPECT_EQ(openAt(done(1, 9), 8), (View{1, 0, 8})); }
@@ -84,25 +84,25 @@ TEST(ContactSheetOpen, AStartPastThePagesLaidOutComesBackToTheLast) {
 
 TEST(ContactSheetMove, OneCellOnAndBackWithinTheSheet) {
   const Chapter c = done(2, 100);
-  View v{2, 24, 30};
+  View v{2, 32, 40};
   EXPECT_EQ(moveCell(v, c, true, SPINES), Move::Focus);
-  EXPECT_EQ(v, (View{2, 24, 31}));
+  EXPECT_EQ(v, (View{2, 32, 41}));
   EXPECT_EQ(moveCell(v, c, false, SPINES), Move::Focus);
-  EXPECT_EQ(v, (View{2, 24, 30}));
+  EXPECT_EQ(v, (View{2, 32, 40}));
 }
 
-TEST(ContactSheetMove, OffTheSheetsEndShowsTheNext24) {
+TEST(ContactSheetMove, OffTheSheetsEndShowsTheNextSheet) {
   const Chapter c = done(2, 100);
-  View v{2, 24, 47};
+  View v{2, 32, 63};
   EXPECT_EQ(moveCell(v, c, true, SPINES), Move::Sheet);
-  EXPECT_EQ(v, (View{2, 48, 48}));
+  EXPECT_EQ(v, (View{2, 64, 64}));
 }
 
-TEST(ContactSheetMove, OffTheSheetsStartShowsThePrevious24) {
+TEST(ContactSheetMove, OffTheSheetsStartShowsThePreviousSheet) {
   const Chapter c = done(2, 100);
-  View v{2, 48, 48};
+  View v{2, 64, 64};
   EXPECT_EQ(moveCell(v, c, false, SPINES), Move::Sheet);
-  EXPECT_EQ(v, (View{2, 24, 47}));
+  EXPECT_EQ(v, (View{2, 32, 63}));
 }
 
 TEST(ContactSheetMove, BackFromASheetNearTheStartStopsAtPageZero) {
@@ -148,23 +148,23 @@ TEST(ContactSheetMove, FocusMayReachTheFirstPageStillBuilding) {
 
 TEST(ContactSheetMove, AWholeSheetKeepsTheCell) {
   const Chapter c = done(2, 100);
-  View v{2, 24, 30};
+  View v{2, 32, 40};
   EXPECT_EQ(moveSheet(v, c, true, SPINES), Move::Sheet);
-  EXPECT_EQ(v, (View{2, 48, 54}));
+  EXPECT_EQ(v, (View{2, 64, 72}));
   EXPECT_EQ(moveSheet(v, c, false, SPINES), Move::Sheet);
-  EXPECT_EQ(v, (View{2, 24, 30}));
+  EXPECT_EQ(v, (View{2, 32, 40}));
 }
 
 TEST(ContactSheetMove, AWholeSheetOnToAShortLastSheetFocusesItsLastPage) {
-  const Chapter c = done(2, 60);
-  View v{2, 24, 46};
+  const Chapter c = done(2, 80);
+  View v{2, 32, 62};
   EXPECT_EQ(moveSheet(v, c, true, SPINES), Move::Sheet);
-  EXPECT_EQ(v, (View{2, 48, 59}));
+  EXPECT_EQ(v, (View{2, 64, 79}));
 }
 
 TEST(ContactSheetMove, AWholeSheetFromTheLastSheetIsTheNextChapter) {
-  View v{2, 48, 50};
-  EXPECT_EQ(moveSheet(v, done(2, 60), true, SPINES), Move::NextChapter);
+  View v{2, 64, 70};
+  EXPECT_EQ(moveSheet(v, done(2, 80), true, SPINES), Move::NextChapter);
   View w{2, 0, 3};
   EXPECT_EQ(moveSheet(w, done(2, 60), false, SPINES), Move::PrevChapter);
 }
@@ -204,10 +204,10 @@ TEST(ContactSheetMove, RiffleThroughAWholeChapterAndBack) {
 }
 
 TEST(ContactSheetCells, PagesBuildingAndEmpty) {
-  const View v{1, 24, 24};
-  EXPECT_EQ(cellAt(v, done(1, 30), 5), Cell::Page);
-  EXPECT_EQ(cellAt(v, done(1, 30), 6), Cell::Empty);
-  EXPECT_EQ(cellAt(v, building(1, 30), 6), Cell::Building);
+  const View v{1, 32, 32};
+  EXPECT_EQ(cellAt(v, done(1, 40), 7), Cell::Page);
+  EXPECT_EQ(cellAt(v, done(1, 40), 8), Cell::Empty);
+  EXPECT_EQ(cellAt(v, building(1, 40), 8), Cell::Building);
   EXPECT_EQ(cellAt(View{1, 0, 0}, building(1, 0), 0), Cell::Building);
 }
 
