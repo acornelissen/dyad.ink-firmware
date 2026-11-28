@@ -114,6 +114,7 @@ void EpubReaderMenuActivity::buildMenuRowItems() {
   for (size_t i = 0; i < menuItems.size() && i < MAX_MENU_ITEMS; i++) {
     fui::ListItem item;
     item.label = I18N.get(menuItems[i].labelId);
+    if (menuItems[i].heading != StrId::STR_NONE_OPT) item.sectionHeading = I18N.get(menuItems[i].heading);
     item.actionValue = static_cast<int16_t>(i);
     menuRowItems[i] = item;
   }

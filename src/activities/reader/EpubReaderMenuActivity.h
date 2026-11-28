@@ -42,6 +42,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
   struct MenuItem {
     MenuAction action;
     StrId labelId;
+    StrId heading = StrId::STR_NONE_OPT;  // a group heading above the row, or STR_NONE_OPT
   };
 
   static void toggleBluetooth();
