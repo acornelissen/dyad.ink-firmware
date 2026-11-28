@@ -116,8 +116,9 @@ void syncEngine::syncOnSleep() {
     LOG_ERR("SYNC", "Sync on sleep: no document id");
     return;
   }
-  // The position first: the extensions, whose clipping download takes a request
-  // per clipping, get the time that is left.
+  // The position first, then bookmarks and reading sessions, which take a few
+  // requests; clippings, whose download takes a request per clipping, get the
+  // time that is left.
   KOReaderProgress remote{};
   resetTaskWatchdogIfSubscribed();
   const KOReaderSyncClient::Error fetched = KOReaderSyncClient::getProgress(documentHash, remote);
@@ -132,6 +133,6 @@ void syncEngine::syncOnSleep() {
     LOG_INF("SYNC", "Sync on sleep: progress not uploaded (result=%d remote=%.4f local=%.4f)", fetched,
             remote.percentage, progress.percentage);
   }
-  if (!syncExtensions(book.path, documentHash)) LOG_ERR("SYNC", "Sync on sleep: clippings not synced");
+  if (!syncExtensions(book.path, documentHash, true)) LOG_ERR("SYNC", "Sync on sleep: clippings not synced");
   if (RequestDeadline::passed()) LOG_ERR("SYNC", "Sync on sleep: stopped at the time limit");
 }

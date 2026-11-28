@@ -449,18 +449,24 @@ void sleepSyncStopsAtItsTimeLimit() {
   assert(BookmarkFile::save(book, {bookmark("/local", false)}));
   assert(readingSessionLog::append(document, book, "Title", 1700000000, 600, 0, 0));
 
-  // The clipping upload never finishes. The position is already up; the sync stops at the upload, and nothing
-  // starts after it.
+  // The clipping upload never finishes. Clippings go last on sleep, so the position, the bookmark and the reading
+  // session are already up; the sync stops at the upload, and nothing starts after it.
   fake::server = storingServer;
-  fake::neverFinishes = [](const std::string& method, const std::string&) { return method == "PUT"; };
+  static int startedAtTheHang = 0;
+  fake::neverFinishes = [](const std::string& method, const std::string& url) {
+    const bool hangs = method == "PUT" && url.find("/api/v1/clippings/") != std::string::npos;
+    if (hangs) startedAtTheHang = fake::requestsStarted;
+    return hangs;
+  };
   fake::requestsStarted = 0;
   uint32_t took = syncOnSleep();
   assert(took >= limit && took < limit + 100);
   assert(progressFetches == std::vector<std::string>{"filename-id"} && progressUploads == 1);
-  assert(fake::requestsStarted == 2);  // the clipping probe and upload
-  assert(clippingPending() && !bookmarkSynced("/local") && !fake::files.count(sessionsUploaded));
+  assert(uploadsTo("/api/v1/bookmarks/") == 1 && uploadsTo("/stats/sessions") == 1);
+  assert(bookmarkSynced("/local") && fake::files.count(sessionsUploaded) && clippingPending());
+  assert(startedAtTheHang > 0 && fake::requestsStarted == startedAtTheHang);
 
-  // The next sync sends all of it.
+  // The next sync sends the rest.
   fake::neverFinishes = nullptr;
   took = syncOnSleep();
   assert(took < limit);

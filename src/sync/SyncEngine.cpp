@@ -19,7 +19,8 @@ std::string documentIdFor(const std::string& bookPath, const DocumentMatchMethod
 }
 }  // namespace
 
-bool syncEngine::syncExtensions(const std::string& bookPath, const std::string& documentHash) {
+bool syncEngine::syncExtensions(const std::string& bookPath, const std::string& documentHash,
+                                const bool clippingsLast) {
   // Gate before allocating buffers or contacting the server.
   const bool clippings = KOREADER_STORE.getSyncClippings();
   const bool extensions = KOREADER_STORE.getServerType() != KOReaderServerType::KOSYNC;
@@ -31,17 +32,20 @@ bool syncEngine::syncExtensions(const std::string& bookPath, const std::string& 
     return !clippings;
   }
 
-  const bool clippingsSynced = !clippings || clippingSync::run(sync, bookPath, documentHash);
+  bool clippingsSynced = true;
+  if (clippings && !clippingsLast) clippingsSynced = clippingSync::run(sync, bookPath, documentHash);
 
   // Probe first: a server that does not offer the extensions must never receive this data.
   const std::string bookmarksUrl = KOREADER_STORE.getBaseUrl() + "/api/v1/bookmarks/" + documentHash;
   const bool offered = extensions && sync.supportsDeltaSync(bookmarksUrl + "?cursor=0&limit=1");
-  LOG_INF("SYNC", "Extensions: clippings=%d offered=%d", clippingsSynced, offered);
   if (offered) {
     if (!bookmarkSync::run(sync, bookPath, documentHash)) LOG_ERR("SYNC", "Bookmark sync failed");
     if (!readingSessionLog::upload(sync)) LOG_ERR("SYNC", "Reading session upload failed");
     LOG_INF("SYNC", "Bookmarks and reading sessions done");
   }
+
+  if (clippings && clippingsLast) clippingsSynced = clippingSync::run(sync, bookPath, documentHash);
+  LOG_INF("SYNC", "Extensions: clippings=%d offered=%d", clippingsSynced, offered);
   return clippingsSynced;
 }
 

@@ -33,9 +33,11 @@ struct Pull {
 };
 
 // Clippings (when Sync Clippings is on), then bookmarks and reading sessions
-// for a server that offers them. False only when Sync Clippings is on and
-// failed. C3 callers hold a FrameBufferLoan with rendering locked.
-bool syncExtensions(const std::string& bookPath, const std::string& documentHash);
+// for a server that offers them; with `clippingsLast`, clippings after them,
+// for a sync short of time: the clipping download takes a request per
+// clipping. False only when Sync Clippings is on and failed. C3 callers hold a
+// FrameBufferLoan with rendering locked.
+bool syncExtensions(const std::string& bookPath, const std::string& documentHash, bool clippingsLast = false);
 
 // Syncs the extensions, then fetches remote progress. Bookmarks and reading
 // sessions are best effort; what was not sent stays queued on the SD card.
