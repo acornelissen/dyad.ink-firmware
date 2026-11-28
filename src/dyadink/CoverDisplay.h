@@ -9,6 +9,9 @@
 #include <string>
 
 class Epub;
+namespace frame_overlays {
+struct Overlays;
+}
 
 namespace cover_display {
 // A cover frame on the SD card: a cover_frame file (cover_art::ensureFrame),
@@ -36,8 +39,10 @@ class HalCoverDisplay {
   // Rows [firstRow, firstRow + lines), sharp_lcd::ROW_BYTES each.
   bool writeRows(int firstRow, int lines, const uint8_t* rows);
   // A frame, streamed a few lines at a time, with rows
-  // [whiteFrom, whiteFrom + whiteRows) left white.
-  bool writeFrameFile(const cover_display::Frame& frame, int whiteFrom = 0, int whiteRows = 0);
+  // [whiteFrom, whiteFrom + whiteRows) left white, then `overlays` drawn over
+  // each row.
+  bool writeFrameFile(const cover_display::Frame& frame, int whiteFrom = 0, int whiteRows = 0,
+                      frame_overlays::Overlays* overlays = nullptr);
 
   // Power-off (LD-29205C figure 6-2): clears the pixel memory, then drives
   // every input it owns low. The caller stops EXTCOMIN and waits >= 30 us

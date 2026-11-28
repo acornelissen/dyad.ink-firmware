@@ -48,6 +48,8 @@ and open source, and private until they are ready for public use.
   an "If found" card read from the SD card.
 - A short animation it can play as the lid closes, chosen in Settings > Display
   (`src/dyadink/CoverFlourish.h`).
+- Optional dust and cobwebs that gather on the cover after days without reading
+  (`src/dyadink/CoverDust.cpp`).
 - An optional cover pet (Howard the duck, Bernard the cat or Maude the donkey)
   that stands on the clock band over the cover, keeps its own hours and is fed
   by reading. Chosen in Settings > Display, with its card on panel B; while

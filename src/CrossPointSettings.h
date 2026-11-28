@@ -311,6 +311,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // dip-q1f.32: the short animation on the cover display as the lid closes,
   // cover_flourish::Kind in dyadink/CoverFlourish.h; 0 for none (the default).
   uint8_t coverFlourish = 0;
+  // dip-q1f.35: dust and cobwebs gather on the cover display while no book is
+  // read (1 = shown).
+  uint8_t coverDust = 0;
   // dip-q1f.12: the band's left item shows today's reading against the daily
   // goal and the streak, in place of the book's progress (1 = shown).
   uint8_t coverShowGoal = 1;

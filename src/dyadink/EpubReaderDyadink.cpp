@@ -939,7 +939,7 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
       // two; anything else restarts the timing. Auto turns keep their own rate.
       if (isForwardTurn && !automaticPageTurnActive &&
           (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet ||
-           home_place::finishForecastMayShow() || SETTINGS.coverColophon)) {
+           home_place::finishForecastMayShow() || SETTINGS.coverColophon || SETTINGS.coverDust)) {
         const uint32_t pages = staggered ? 1 : 2;
         const uint32_t readMs = paceTracker.turned(millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22

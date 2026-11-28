@@ -31,12 +31,14 @@
 #include "CoverPet.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "FrameOverlays.h"
 #include "LabelSheet.h"
 #include "LiteraryClock.h"
 #include "PaceStore.h"
 #include "PetFloor.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
+#include "pet.h"
 #include "util/Timezones.h"
 
 HalCoverDisplay coverDisplay;
@@ -98,6 +100,13 @@ constexpr unsigned long POWER_CHECK_MS = 10000;  // awake, for an unplugging
 bool chargingShown() { return chargingShownMagic == CHARGING_MAGIC; }
 
 bool drawAfterPowerOn = false;  // restoreLastBook() ran before the fonts loaded
+
+// What frame_overlays drew over the frame on the display (frame_overlays::key);
+// noise after a power-on, which at worst draws the frame once more.
+RTC_NOINIT_ATTR uint32_t overlaysShown;
+static_assert(cover_dust::NO_DAY == reading_log::NO_DAY, "one day unknown");
+static_assert(cover_dust::WIDTH == sharp_lcd::WIDTH && cover_dust::HEIGHT == sharp_lcd::HEIGHT,
+              "the dust is the display's size");
 
 // The estimate, from RTC memory. The RTC counter runs through deep sleep; a
 // power-on restarts it and loses RTC memory, so the estimate starts again.
@@ -282,19 +291,20 @@ uint8_t burstOut[sharp_lcd::burstBytes(LINES_PER_BURST)];
 static_assert(cover_flourish::BURST_ROWS == LINES_PER_BURST, "the flourish fills burstRows");
 
 // dip-q1f.32: the closing flourish's rows, read from the frame a row at a
-// time (the first read seeks to it: a pack's frame starts part way in) and
-// sent to the display. Past the deadline reads fail, so the flourish stops
-// and the frame is streamed plainly.
+// time (the first read seeks to it: a pack's frame starts part way in), with
+// the frame's overlays (dip-q1f.35), and sent to the display. Past the
+// deadline reads fail, so the flourish stops and the frame is streamed plainly.
 class FlourishIo final : public cover_flourish::Io {
  public:
-  FlourishIo(HalFile& file, const Frame& frame, const unsigned long startMs)
-      : file(file), offset(frame.offset), startMs(startMs) {}
+  FlourishIo(HalFile& file, const Frame& frame, frame_overlays::Overlays& overlays, const unsigned long startMs)
+      : file(file), offset(frame.offset), overlays(overlays), startMs(startMs) {}
 
   bool frameRow(const int row, uint8_t* out) override {
     const bool ok = !cover_flourish::pastDeadline(startMs, millis()) &&
                     (row == next || file.seek(offset + static_cast<size_t>(row) * sharp_lcd::ROW_BYTES)) &&
                     file.read(out, sharp_lcd::ROW_BYTES) == sharp_lcd::ROW_BYTES;
     next = ok ? row + 1 : -1;
+    if (ok) frame_overlays::applyRow(overlays, row, out);
     return ok;
   }
   bool writeRows(const int first, const int count, const uint8_t* rows) override {
@@ -305,6 +315,7 @@ class FlourishIo final : public cover_flourish::Io {
  private:
   HalFile& file;
   size_t offset;
+  frame_overlays::Overlays& overlays;
   unsigned long startMs;
   int next = -1;
 };
@@ -318,10 +329,11 @@ bool openFrame(const Frame& frame, HalFile& file) {
 // The frame's rows above the band, which is drawn over the rest.
 int flourishRows() { return cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : sharp_lcd::HEIGHT; }
 
-// The flourish over `frame`, the pet's page already kept, so the pet it keeps
-// drawn (or Pet's hop ends on) is the one drawNow draws. False for OFF, or
-// when it stops part way: the frame is then left to the plain stream.
-bool playFlourish(const Frame& frame, const cover_flourish::Kind kind) {
+// The flourish over `frame` with its overlays, the pet's page already kept,
+// so the pet it keeps drawn (or Pet's hop ends on) is the one drawNow draws.
+// False for OFF, or when it stops part way: the frame is then left to the
+// plain stream.
+bool playFlourish(const Frame& frame, const cover_flourish::Kind kind, frame_overlays::Overlays& overlays) {
   if (!cover_flourish::drawsFrame(kind)) return false;
   const unsigned long start = millis();
   cover_flourish::Pet pet{};
@@ -330,13 +342,83 @@ bool playFlourish(const Frame& frame, const cover_flourish::Kind kind) {
   HalFile file;
   bool played = openFrame(frame, file);
   if (played) {
-    FlourishIo io(file, frame, start);
+    FlourishIo io(file, frame, overlays, start);
     played = cover_flourish::play({kind, flourishRows(), cover_clock::progress(), pet}, io, burstRows) &&
              (kind != cover_flourish::PET || cover_flourish::hop(pet, io, burstRows));
   }
   LOG_INF("LCD", "Closing flourish %d: %lu ms (fell back: %s)", played ? static_cast<int>(kind) : 0, millis() - start,
           played ? "no" : "yes");
   return played;
+}
+
+// dip-q1f.35: the dust due over `frame` from the days since the last reading
+// day, over a book's cover or a text layout's page. None over If found's
+// contact details, a finished book's colophon, the lockup shown with no book,
+// or a clock face (Clock (large), which the ULP redraws, and the literary
+// clock); and none in the rows another owns: the band and the date under it,
+// the pet's strip over `floor`, and the finish forecast that a rewrite may
+// blank. Reads the reading log (and the pet's stats with a pet) from the SD card.
+void dustFor(const Frame& frame, const cover_pet::Floor& floor, cover_dust::Overlay& dust) {
+  const uint8_t layout = cover_deck::shownLayout();
+  if (!SETTINGS.coverDust || clockPage() || literaryPage() || layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND ||
+      frame.path == literary_clock::PATH || frame.path == cover_info::COLOPHON_PATH ||
+      frame.path == cover_info::LOGO_PATH) {
+    return;
+  }
+  const int32_t lastRead = pace_store::lastReadDay(cover_pet::chosen());
+  dust.level = cover_dust::level(cover_dust::daysUnread(lastRead, pace_store::today()));
+  if (dust.level == 0) return;
+  dust.seed = static_cast<uint32_t>(lastRead);  // new dust after each reading
+  if (cover_clock::drawsBand()) {
+    cover_dust::keepClear(dust, CLOCK_BAND_FIRST_ROW, sharp_lcd::HEIGHT - CLOCK_BAND_FIRST_ROW);
+  }
+  if (cover_pet::chosen()) cover_dust::keepClear(dust, floor.row - PET_HEIGHT, PET_HEIGHT);
+  int forecastFirst = 0;
+  int forecastRows = 0;
+  if (cover_info::forecastRows(frame.path, forecastFirst, forecastRows)) {
+    cover_dust::keepClear(dust, forecastFirst, forecastRows);
+  }
+}
+
+// What is drawn over `frame` as it streams (FrameOverlays.h), with the pet on
+// `floor`: worked out afresh, nothing kept from the frame before.
+void overlaysFor(const Frame& frame, const cover_pet::Floor& floor, frame_overlays::Overlays& out) {
+  out = frame_overlays::Overlays{};
+  dustFor(frame, floor, out.dust);
+}
+
+// One frame's overlays and their work, off the stack (about 220 bytes).
+frame_overlays::Overlays frameOverlays;
+
+// The one way a frame file goes up with its overlays: works them out, plays
+// `flourish` over the frame or streams it plainly (rows [whiteFrom, whiteFrom
+// + whiteRows) white), records the overlays shown, and keeps the pet's page
+// on `floor` with the same overlays, so the display and the pet's rows cannot
+// drift apart. A flourish needs the pet's page first, so it is kept before
+// and stays the new frame's even when the frame does not go up. A plain
+// stream keeps it once written; with `pageNeeded` false (the hourly rewrite
+// of a frame the pet's page already holds), only when an overlay draws or
+// drew something. False when the frame did not go up.
+bool streamFrame(const Frame& frame, const cover_pet::Floor& floor,
+                 const cover_flourish::Kind flourish = cover_flourish::OFF, const int whiteFrom = 0,
+                 const int whiteRows = 0, const bool pageNeeded = true) {
+  const uint32_t before = overlaysShown;
+  overlaysShown = 0;  // until the frame is up
+  overlaysFor(frame, floor, frameOverlays);
+  const bool flourishing = flourish != cover_flourish::OFF;
+  if (flourishing) cover_pet::keepFrameFile(floor, frame, &frameOverlays);
+  if (!playFlourish(frame, flourish, frameOverlays) &&
+      !coverDisplay.writeFrameFile(frame, whiteFrom, whiteRows, &frameOverlays)) {
+    // The display may still hold the old frame and its overlays, or a mix:
+    // the next sleep streams it again.
+    overlaysShown = frame_overlays::UNKNOWN_KEY;
+    return false;
+  }
+  overlaysShown = frame_overlays::key(frameOverlays);
+  if (!flourishing && (pageNeeded || overlaysShown != 0 || before != 0)) {
+    cover_pet::keepFrameFile(floor, frame, &frameOverlays);
+  }
+  return true;
 }
 
 void showFrame(const Choice& choice, const cover_flourish::Kind flourish = cover_flourish::OFF) {
@@ -349,10 +431,9 @@ void showFrame(const Choice& choice, const cover_flourish::Kind flourish = cover
       HalFile probe;  // closed before the stream opens the file
       if (!openFrame(choice.frame, probe)) return;
     }
-    // The page is kept before the frame is remembered: its floor is the new frame's.
-    cover_pet::keepFrameFile(petFloor(choice.frame.path == cover_info::COLOPHON_PATH), choice.frame);
   }
-  if (!playFlourish(choice.frame, flourish) && !coverDisplay.writeFrameFile(choice.frame)) {
+  // The new frame's floor: the frame is remembered only once it is up.
+  if (!streamFrame(choice.frame, petFloor(choice.frame.path == cover_info::COLOPHON_PATH), flourish)) {
     if (flourishing) {
       // The pet's page already holds the new frame's rows: record that frame
       // too, so the hourly rewrite retries it rather than drawing the old one
@@ -366,7 +447,6 @@ void showFrame(const Choice& choice, const cover_flourish::Kind flourish = cover
   }
   rememberFrame(choice.frame);
   markStale(choice.staleIn);
-  if (!flourishing) cover_pet::keepFrameFile(petFloor(), choice.frame);
   cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
 }
 
@@ -390,6 +470,7 @@ void showLayoutFrame(const Choice& choice, const cover_flourish::Kind flourish =
     }
     lastFrameMagic = 0;  // white goes on show: no older frame for a rewrite to bring back
     coverDisplay.clear();
+    overlaysShown = 0;
     staleMagic = 0;
     cover_pet::keepWhite(bandFloor());
     cover_clock::drawNow();
@@ -402,6 +483,7 @@ void showLayoutFrame(const Choice& choice, const cover_flourish::Kind flourish =
 void showLayout() {
   if (clockPage()) {
     staleMagic = 0;
+    overlaysShown = 0;
     cover_pet::keepWhite(petFloor());
     cover_clock::drawNow();
     lastRewriteTick = cover_clock::ticks();
@@ -448,7 +530,8 @@ bool showCharging() {
     if (!coverDisplay.writeRows(first, n, rows)) return false;
   }
   chargingShownMagic = CHARGING_MAGIC;
-  staleMagic = 0;  // the layout under the screen is drawn again when it goes
+  overlaysShown = 0;  // pages other than frame files get no overlays
+  staleMagic = 0;     // the layout under the screen is drawn again when it goes
   lastRewriteTick = cover_clock::ticks();
   cover_pet::keepPage(bandFloor(), [&view, &labels](const int row, uint8_t* out) {
     charging_page::row(view, labels.get(), row, out);
@@ -528,7 +611,8 @@ bool HalCoverDisplay::writeRows(const int firstRow, const int lines, const uint8
   return true;
 }
 
-bool HalCoverDisplay::writeFrameFile(const cover_display::Frame& frame, const int whiteFrom, const int whiteRows) {
+bool HalCoverDisplay::writeFrameFile(const cover_display::Frame& frame, const int whiteFrom, const int whiteRows,
+                                     frame_overlays::Overlays* overlays) {
   if (!ready_) return false;
   HalFile file;
   if (!Storage.openFileForRead("LCD", frame.path, file) || (frame.offset > 0 && !file.seek(frame.offset))) {
@@ -542,6 +626,7 @@ bool HalCoverDisplay::writeFrameFile(const cover_display::Frame& frame, const in
       if (row + i >= whiteFrom && row + i < whiteFrom + whiteRows) {
         memset(burstRows + i * sharp_lcd::ROW_BYTES, 0xFF, sharp_lcd::ROW_BYTES);  // 1 = white
       }
+      if (overlays) frame_overlays::applyRow(*overlays, row + i, burstRows + i * sharp_lcd::ROW_BYTES);
     }
     sharp_lcd::encodeBurst(row, n, burstRows, burstOut);
     burst(burstOut, sharp_lcd::burstBytes(n));
@@ -612,13 +697,14 @@ void loop() {
   // down; its bit is clear of the pet's room to grow. dip-q1f.36: the layout
   // is the one shown, which a change to the layout setting or the deck's
   // puts back to the chosen one; the deck's bit only while it can turn.
+  // dip-q1f.35: the dust setting draws the frame again with or without it.
   cover_deck::noteSettings();
   static int applied = -1;
-  const int wanted = (cover_deck::deckTurns() ? 1 << 17 : 0) | (SETTINGS.coverColophon ? 1 << 16 : 0) |
-                     SETTINGS.coverPet << 10 | cover_deck::shownLayout() << 6 | (SETTINGS.coverShowMoon ? 32 : 0) |
-                     (SETTINGS.coverBatteryDays ? 16 : 0) | (SETTINGS.coverShowGoal ? 8 : 0) |
-                     (SETTINGS.coverShowClock ? 4 : 0) | (SETTINGS.coverShowProgress ? 2 : 0) |
-                     (SETTINGS.coverShowBattery ? 1 : 0);
+  const int wanted = (SETTINGS.coverDust ? 1 << 18 : 0) | (cover_deck::deckTurns() ? 1 << 17 : 0) |
+                     (SETTINGS.coverColophon ? 1 << 16 : 0) | SETTINGS.coverPet << 10 | cover_deck::shownLayout() << 6 |
+                     (SETTINGS.coverShowMoon ? 32 : 0) | (SETTINGS.coverBatteryDays ? 16 : 0) |
+                     (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
+                     (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
   // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
   // A wake on USB power: the next rise only marks a step (the reader's own
   // load, and a sample inside a step at sleep). Off, nothing is kept, so
@@ -706,10 +792,20 @@ void beforeSleep() {
     }
   } else if (redraw) {
     showLayoutFrame(frame, flourish);
-  } else if (flourish != cover_flourish::OFF && !clockPage()) {
-    // Not the literary pack: replayed through rememberFrame, its slot mark would be cleared.
+  } else if (!clockPage()) {
+    // A layout not drawn afresh: its frame, already up, put up again to play
+    // the flourish, or when its overlays are no longer what is due (dip-q1f.35:
+    // the dust gone after reading, or the setting changed). Not the literary
+    // pack: replayed through rememberFrame, its slot mark would be cleared.
     const Frame shown = lastFrame();
-    if (!shown.empty() && shown.path != literary_clock::PATH) showFrame(Choice{shown}, flourish);
+    if (!shown.empty() && shown.path != literary_clock::PATH) {
+      bool replay = flourish != cover_flourish::OFF;
+      if (!replay) {
+        overlaysFor(shown, petFloor(), frameOverlays);
+        replay = frame_overlays::key(frameOverlays) != overlaysShown;
+      }
+      if (replay) showFrame(Choice{shown}, flourish);
+    }
   }
   LOG_INF("LCD", "Cover before sleep: %lu ms", millis() - start);
 }
@@ -740,13 +836,16 @@ bool bringUpForRewrite() {
 // the forecast under it. A pet floor below the bar would break that.
 // dip-q1f.39: from the literary clock's pack, the slot for the time now.
 // A pack that is gone or cut short, or no clock: white, with nothing kept to
-// write again, rather than a passage claiming a time it is not.
-bool writeStoredFrame(Frame& written) {
+// write again, rather than a passage claiming a time it is not. Any other
+// frame goes up through streamFrame, which keeps the pet's page as
+// `pageNeeded` asks.
+bool writeStoredFrame(Frame& written, const bool pageNeeded) {
   written = lastFrame();
   if (written.empty()) return false;
   if (written.path == literary_clock::PATH) {
     Choice now;
     if (literaryFrame(now) && coverDisplay.writeFrameFile(now.frame)) {
+      overlaysShown = 0;  // a clock face: no overlays
       written = now.frame;
       rememberFrame(written);
       markStale(now.staleIn);
@@ -757,6 +856,7 @@ bool writeStoredFrame(Frame& written) {
     // clock error may pass); without a slot mark it waits the hour.
     LOG_ERR("LCD", "Literary clock: slot not written, cover left white");
     coverDisplay.clear();
+    overlaysShown = 0;
     staleMagic = 0;
     cover_pet::keepWhite(bandFloor());
     written = Frame{};
@@ -765,21 +865,22 @@ bool writeStoredFrame(Frame& written) {
   int firstRow = 0;
   int rows = 0;
   cover_info::staleForecastRows(written.path, pace_store::today(), firstRow, rows);
-  return coverDisplay.writeFrameFile(written, firstRow, rows);
+  return streamFrame(written, petFloor(), cover_flourish::OFF, firstRow, rows, pageNeeded);
 }
 
 // The last frame again (FW-19), or the large clock's page, which
 // cover_clock::begin() drew. False when there is no frame to write.
 bool rewriteLast() {
   Frame written;
-  if (!clockPage() && !writeStoredFrame(written)) return false;
+  if (!clockPage() && !writeStoredFrame(written, true)) return false;
   lastRewriteTick = cover_clock::ticks();
   if (clockPage()) {
     cover_pet::keepWhite(petFloor());
     cover_pet::draw(CLOCK_MINUTE_UNKNOWN, true);
   } else {
-    // The charging screen may have been under it.
-    if (!written.empty()) cover_pet::keepFrameFile(petFloor(), written);
+    // The charging screen may have been under it: streamFrame kept the pet's
+    // page for any frame but the literary clock's slot, written directly.
+    if (written.path == literary_clock::PATH) cover_pet::keepFrameFile(petFloor(), written);
     cover_clock::drawNow();
   }
   return true;
@@ -811,6 +912,7 @@ void chargerWakeMaintenance(const bool timer) {
       // The layout back: with no frame yet (no book since power-on), white.
       if (!rewriteLast()) {
         coverDisplay.clear();
+        overlaysShown = 0;
         cover_pet::keepWhite(bandFloor());
         cover_clock::drawNow();
       }
@@ -842,7 +944,7 @@ void timerWakeMaintenance() {
     // begin() draws the large clock's whole page, or the band before the frame.
     Frame written;
     if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-        (clockPage() || writeStoredFrame(written))) {
+        (clockPage() || writeStoredFrame(written, false))) {
       lastRewriteTick = cover_clock::ticks();
       // A new slot's page is new behind the pet too.
       if (written.path == literary_clock::PATH) cover_pet::keepFrameFile(petFloor(), written);

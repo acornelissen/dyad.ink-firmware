@@ -37,6 +37,10 @@ void saveWeek(const reading_week::Week& week);
 pet_stats::Stats loadPetStats(bool* unreadable = nullptr);
 void savePetStats(const pet_stats::Stats& stats);
 
+// dip-q1f.35: the last day anything was read (pet_stats::lastRead), from the
+// reading log, and the pet's stats when a pet is chosen; NO_DAY for none.
+int32_t lastReadDay(bool petChosen);
+
 // dip-q1f.33: a book's colophon record, in its cache directory `cachePath`.
 // `recover`: first finish a rename a reset interrupted (safe_write), for the
 // reader, its one writer; the cover only reads. NONE when there is none; TORN

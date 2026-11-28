@@ -11,6 +11,10 @@
 #include "CoverDisplay.h"
 #include "pet.h"
 
+namespace frame_overlays {
+struct Overlays;
+}
+
 // dip-q1f.23: the cover pet. Each page drawn on the cover display gives the
 // pet a floor to stand on (keepPage and friends), and the pet is drawn over
 // that page's rows above it: by the main core while awake (draw), and by the
@@ -36,8 +40,9 @@ bool chosen();
 // cannot fill is white. A no-op with no pet chosen.
 using PageRow = std::function<bool(int row, uint8_t* out)>;
 void keepPage(const Floor& floor, const PageRow& row);
-// The same from a frame on the SD card.
-void keepFrameFile(const Floor& floor, const cover_display::Frame& frame);
+// The same from a frame on the SD card, with `overlays` drawn over its rows
+// as they were streamed to the display (frame_overlays).
+void keepFrameFile(const Floor& floor, const cover_display::Frame& frame, frame_overlays::Overlays* overlays = nullptr);
 // A white page, as Clock (large) and a cleared display have above their floors.
 void keepWhite(const Floor& floor);
 

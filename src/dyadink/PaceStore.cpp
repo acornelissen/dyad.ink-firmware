@@ -215,6 +215,12 @@ void saveColophon(const std::string& cachePath, const colophon::Record& record) 
   }
 }
 
+int32_t lastReadDay(const bool petChosen) {
+  const reading_log::Log log = loadLog();
+  const pet_stats::Stats stats = petChosen ? loadPetStats() : pet_stats::Stats{};
+  return pet_stats::lastRead(stats, log.day, log.msToday);
+}
+
 int32_t today() {
   struct tm now{};
   if (!halClock.localTime(now) || now.tm_year + 1900 < 2020) return reading_log::NO_DAY;

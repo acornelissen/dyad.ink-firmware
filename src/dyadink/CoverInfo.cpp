@@ -45,7 +45,6 @@ extern GfxRenderer renderer;
 namespace cover_info {
 namespace {
 constexpr char FRAME_PATH[] = "/.crosspoint/cover_info.bin";
-constexpr char LOGO_PATH[] = "/.crosspoint/cover_logo.bin";  // dip-7cg.26
 constexpr int MARGIN = 24;
 constexpr int TEXT_WIDTH = cover_frame::WIDTH - 2 * MARGIN;
 constexpr int TEXT_BOTTOM = CLOCK_BAND_FIRST_ROW;  // the band covers the rest
@@ -717,15 +716,11 @@ bool progressBar(Bar& out) {
   return true;
 }
 
-bool staleForecastRows(const std::string& framePath, const int32_t today, int& firstRow, int& rows) {
+bool forecastRows(const std::string& framePath, int& firstRow, int& rows) {
   if (framePath != FRAME_PATH || !home_place::finishForecastShown() || forecastMagic != FORECAST_MAGIC ||
       (esp_reset_reason() == ESP_RST_POWERON && !forecastWrittenThisBoot)) {
     return false;
   }
-  // The hold rule. Without a midnight wake (no clock in the band), the next
-  // hourly rewrite hides the line: up to an hour of "Done tomorrow" after
-  // midnight.
-  if (finish_forecast::holds(lastForecast.drawnDay, lastForecast.holdsUntil, today)) return false;
   // RTC memory: only rows under the bar the forecast was drawn with, which
   // is always kept with it.
   Bar bar{};
@@ -735,6 +730,19 @@ bool staleForecastRows(const std::string& framePath, const int32_t today, int& f
   }
   firstRow = lastForecast.firstRow;
   rows = lastForecast.rows;
+  return true;
+}
+
+bool staleForecastRows(const std::string& framePath, const int32_t today, int& firstRow, int& rows) {
+  int first = 0;
+  int count = 0;
+  if (!forecastRows(framePath, first, count)) return false;
+  // The hold rule. Without a midnight wake (no clock in the band), the next
+  // hourly rewrite hides the line: up to an hour of "Done tomorrow" after
+  // midnight.
+  if (finish_forecast::holds(lastForecast.drawnDay, lastForecast.holdsUntil, today)) return false;
+  firstRow = first;
+  rows = count;
   return true;
 }
 

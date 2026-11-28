@@ -43,12 +43,21 @@ inline bool adopt(Stats& s, const int character, const int32_t today) {
   return true;
 }
 
+// The last day anything was read: the stats', or the reading log's day,
+// `logDay` with `logMs` read. The cover pet's mood and the cover's dust
+// (dip-q1f.35) both count from it. With no pet the stats are not kept, and
+// the log alone gives it (empty Stats).
+inline int32_t lastRead(const Stats& s, const int32_t logDay, const uint32_t logMs) {
+  int32_t read = s.lastReadDay;
+  if (logDay != NO_DAY && logMs > 0) read = std::max(read, logDay);
+  return read;
+}
+
 // The last day `character` was fed, for pet_mood(): the last day anything was
-// read (the stats, or today's reading log, `logDay` with `logMs` read), and
-// never before it was first chosen, so a new pet is not hungry yet.
+// read (lastRead), and never before it was first chosen, so a new pet is not
+// hungry yet.
 inline int32_t lastFed(const Stats& s, const int character, const int32_t logDay, const uint32_t logMs) {
-  int32_t fed = s.lastReadDay;
-  if (logDay != NO_DAY && logMs > 0) fed = std::max(fed, logDay);
+  int32_t fed = lastRead(s, logDay, logMs);
   if (isPet(character)) fed = std::max(fed, s.pets[character - 1].adoptedDay);
   return fed;
 }

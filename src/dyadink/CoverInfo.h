@@ -32,6 +32,9 @@ bool progressBar(Bar& out);
 // later), for a rewrite of the frame to leave white. False when there are
 // none to hide.
 bool staleForecastRows(const std::string& framePath, int32_t today, int& firstRow, int& rows);
+// dip-q1f.35: the same rows whether or not the words still hold, for the
+// cover's dust to keep clear of. False when the page has no forecast.
+bool forecastRows(const std::string& framePath, int& firstRow, int& rows);
 
 // dip-q1f.11 Highlight: one of the open book's highlights, under its title, as
 // the cover display's frame. Falls back to Book info when none is saved for
@@ -53,6 +56,7 @@ bool buildLiteraryClockHowTo(std::string& outPath);
 // dip-7cg.26: the dyad.ink lockup on white, centred above the clock band
 // when the layout has one, as the cover display's frame when there is no book
 // to show. Needs no open book.
+constexpr char LOGO_PATH[] = "/.crosspoint/cover_logo.bin";
 bool buildLogoFrame(std::string& outPath);
 
 // dip-q1f.34: the typographic jacket (JacketPattern.h, JacketType.h) for a

@@ -11,6 +11,7 @@
 #include "CoverClock.h"
 #include "CoverDisplay.h"
 #include "CrossPointSettings.h"
+#include "FrameOverlays.h"
 #include "PaceStore.h"
 #include "PetSprites.h"
 #include "SharpLcd.h"
@@ -129,7 +130,7 @@ void keepPage(const Floor& floor, const PageRow& row) {
   storeFloor(floor);
 }
 
-void keepFrameFile(const Floor& floor, const cover_display::Frame& frame) {
+void keepFrameFile(const Floor& floor, const cover_display::Frame& frame, frame_overlays::Overlays* overlays) {
   if (!chosen() || !floorFits(floor)) return;
   HalFile file;
   const bool read = Storage.openFileForRead("PET", frame.path, file) &&
@@ -138,6 +139,10 @@ void keepFrameFile(const Floor& floor, const cover_display::Frame& frame) {
   if (!read) {
     LOG_ERR("PET", "Page rows not read from %s", frame.path.c_str());
     memset(page, 0xFF, PAGE_BYTES);
+  } else if (overlays) {
+    for (int r = 0; r < PET_HEIGHT; ++r) {
+      frame_overlays::applyRow(*overlays, floor.row - PET_HEIGHT + r, &page[r * PET_LCD_ROW_BYTES]);
+    }
   }
   storeFloor(floor);
 }

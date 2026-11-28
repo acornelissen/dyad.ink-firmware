@@ -15,11 +15,11 @@ inline bool finishForecastMayShow() { return cover_deck::layoutInUse(CrossPointS
 
 // dip-7cg.55.4: the Open book home shows today's reading, so the log is kept
 // for it too, not only while the cover display shows the goal; and for the
-// cover pet's mood (dip-q1f.23) and the finish forecast. The reading week
-// (dip-q1f.37) is kept with it.
+// cover pet's mood (dip-q1f.23), the finish forecast and the cover's dust
+// (dip-q1f.35). The reading week (dip-q1f.37) is kept with it.
 inline bool readingLogKept() {
   return SETTINGS.coverShowGoal || SETTINGS.uiTheme == CrossPointSettings::DYADELL || SETTINGS.coverPet != 0 ||
-         finishForecastMayShow();
+         finishForecastMayShow() || SETTINGS.coverDust;
 }
 
 // dip-q1f.10: the pace is loaded and saved while something shows a time from

@@ -533,6 +533,8 @@ STR_HELP_FLOURISH_CURTAIN: "A dark curtain drops over the cover, then rises on i
 STR_HELP_FLOURISH_IRIS: "The display closes to a small circle in the middle, then opens out on the cover."
 STR_HELP_FLOURISH_INK: "The cover darkens in a few steps, like ink soaking in."
 STR_HELP_FLOURISH_PET: "The cover pet hops along to its place. Needs a pet chosen; with none, nothing plays."
+STR_COVER_DUST: "Cover: gathers dust"
+STR_HELP_COVER_DUST: "When three days go by without reading, dust settles on the cover display, a little more each day. From the seventh day, cobwebs grow in its top corners. After three weeks it gets no worse. Reading pages forward on two-page spreads clears it the next time the reader sleeps. The dust never covers the clock, the date, the pet or the finish forecast. It needs the clock set. Not with the Large clock, Literary clock or If found layouts, the charging screen, or a finished book's card."
 STR_COLOPHON_FINISHED: "Finished"
 STR_COLOPHON_HOURS: "%d h %02d"
 STR_COLOPHON_MINUTES: "%d min"
