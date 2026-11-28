@@ -152,15 +152,38 @@ uint32_t imageHash(const uint8_t panel) {
   return frame ? spread::frameHash(frame, r.getBufferSize()) : 0;
 }
 
-void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
-  visitState.claimed = true;
-  if (!panelBPresent) return;
+namespace {
+// Waits out panel B's B/W base and sends its grey planes.
+void sendGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
   rendererB.waitRefreshComplete();
   const int rows = rendererB.getDisplayHeight();
   rendererB.writeGrayscalePlaneStrip(true, lsb, 0, rows);
   rendererB.writeGrayscalePlaneStrip(false, msb, 0, rows);
+}
+}  // namespace
+
+void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
+  visitState.claimed = true;
+  if (!panelBPresent) return;
+  sendGrayPlanes(lsb, msb);
   rendererB.displayGrayBuffer();
   rendererB.cleanupGrayscaleWithFrameBuffer();
+}
+
+bool greyOverlaps() {
+  return OVERLAP_GREY && panelBPresent && renderer.grayscaleCapabilities().asyncGray &&
+         rendererB.grayscaleCapabilities().asyncGray;
+}
+
+void startGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
+  visitState.claimed = true;
+  if (!panelBPresent) return;
+  sendGrayPlanes(lsb, msb);
+  if (greyOverlaps()) {
+    rendererB.displayGrayBufferAsync();
+  } else {
+    rendererB.displayGrayBuffer();
+  }
 }
 
 void finishPanelB() {

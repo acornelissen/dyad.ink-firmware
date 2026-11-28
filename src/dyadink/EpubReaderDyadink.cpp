@@ -675,7 +675,7 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
   const int gh = renderer.getDisplayHeight();
   const int gwBytes = renderer.getDisplayWidthBytes();
   const size_t planeBytes = static_cast<size_t>(gwBytes) * gh;
-  // One pair of planes, used for panel A and then for panel B.
+  // Panel A's planes, and panel B's after them unless both greys run at once.
   auto lsb = makeUniqueNoThrow<uint8_t[]>(planeBytes);
   auto msb = lsb ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
   if (!msb) {
@@ -684,9 +684,31 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
     if (panelB) dual_panel::finishPanelB();
     return;
   }
-  auto renderPlanes = [&](Page& page) {
+  std::unique_ptr<Page> right;
+  if (panelB) {
+    if (spreadPages.b >= 0) {
+      right = spreadRightPage && spreadRightPageIndex == spreadPages.b ? std::move(spreadRightPage)
+                                                                       : section->loadPage(spreadPages.b);
+    }
+    spreadRightPage.reset();
+  }
+  const bool greyA = panelA && left && needsGrey(*left);
+  const bool greyB = right && needsGrey(*right);
+  // Both greys at once need panel B's planes drawn before panel A's grey starts,
+  // into a pair of their own; without it the greys run in turn.
+  std::unique_ptr<uint8_t[]> lsbB, msbB;
+  if (greyA && greyB && dual_panel::greyOverlaps()) {
+    lsbB = makeUniqueNoThrow<uint8_t[]>(planeBytes);
+    msbB = lsbB ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
+    if (!msbB) {
+      lsbB.reset();
+      LOG_ERR("ERS", "OOM: panel B's grey planes (2 x %u bytes); greys in turn", static_cast<unsigned>(planeBytes));
+    }
+  }
+  const bool overlap = msbB != nullptr;
+  auto renderPlanes = [&](Page& page, uint8_t* const lsbBuf, uint8_t* const msbBuf) {
     for (const bool lsbPlane : {true, false}) {
-      uint8_t* const buf = lsbPlane ? lsb.get() : msb.get();
+      uint8_t* const buf = lsbPlane ? lsbBuf : msbBuf;
       renderer.setRenderMode(lsbPlane ? GfxRenderer::GRAYSCALE_LSB : GfxRenderer::GRAYSCALE_MSB);
       // dip-7cg.76.6: the whole plane in one pass. The buffer holds all of it,
       // so strips only walked the page once for each.
@@ -702,41 +724,47 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
     }
     renderer.setRenderMode(GfxRenderer::BW);
   };
-
-  // Panel A's planes while both B/W bases refresh.
-  const auto t0 = millis();
-  if (panelA) {
-    if (left && needsGrey(*left)) {
-      renderPlanes(*left);
-      renderer.waitRefreshComplete();
-      renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
-      renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
-      renderer.displayGrayBuffer();
-    }
-    renderer.cleanupGrayscaleWithFrameBuffer();
-  }
-  const auto tA = millis();
-  if (!panelB) return;
-
   // Panel B's page again, in its own glyph prewarm: panel A's has served.
-  std::unique_ptr<Page> right;
-  if (spreadPages.b >= 0) {
-    right = spreadRightPage && spreadRightPageIndex == spreadPages.b ? std::move(spreadRightPage)
-                                                                     : section->loadPage(spreadPages.b);
-  }
-  spreadRightPage.reset();
-  if (!right || !needsGrey(*right)) {
-    dual_panel::finishPanelB();
-    return;
-  }
-  {
+  const auto renderRightPlanes = [&](uint8_t* const lsbBuf, uint8_t* const msbBuf) {
     auto scope = renderer.getFontCacheManager()->createPrewarmScope();
     right->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);  // scan only: nothing is drawn
     scope.endScanAndPrewarm();
-    renderPlanes(*right);
+    renderPlanes(*right, lsbBuf, msbBuf);
+  };
+
+  // The planes while both B/W bases refresh.
+  const auto t0 = millis();
+  if (greyA) renderPlanes(*left, lsb.get(), msb.get());
+  if (overlap) renderRightPlanes(lsbB.get(), msbB.get());
+  if (greyA) {
+    renderer.waitRefreshComplete();
+    renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
+    renderer.writeGrayscalePlaneStrip(false, msb.get(), 0, gh);
+    if (overlap) {
+      renderer.displayGrayBufferAsync();
+    } else {
+      renderer.displayGrayBuffer();
+    }
   }
-  dual_panel::showGrayPlanes(lsb.get(), msb.get());
-  LOG_DBG("ERS", "Spread grey: panel A %lums, panel B %lums", tA - t0, millis() - tA);
+  if (panelA && !overlap) renderer.cleanupGrayscaleWithFrameBuffer();
+  auto tA = millis();
+  if (!panelB) return;
+  if (!greyB) {
+    dual_panel::finishPanelB();
+    return;
+  }
+  if (overlap) {
+    dual_panel::startGrayPlanes(lsbB.get(), msbB.get());
+    renderer.cleanupGrayscaleWithFrameBuffer();  // waits for panel A's grey, reseeds its baseline
+    tA = millis();
+    dual_panel::finishPanelB();
+  } else {
+    renderRightPlanes(lsb.get(), msb.get());
+    dual_panel::showGrayPlanes(lsb.get(), msb.get());
+  }
+  // Each panel's time from the planes' start until its grey is shown and its baseline restored.
+  LOG_DBG("ERS", "Spread grey: panel A %lums, panel B %lums (%s)", tA - t0, millis() - t0,
+          overlap ? "at once" : "in turn");
 }
 
 // Under the render lock, for each page shown.

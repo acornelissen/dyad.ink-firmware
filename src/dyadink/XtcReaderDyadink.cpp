@@ -171,21 +171,33 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
   if (!planesReady) {
     dual_panel::displayBoth(mode);
   } else {
-    // Both B/W bases refresh together, then each panel's grey pass; a blank
+    // Both B/W bases refresh together, then each panel's grey pass: both at
+    // once where the panels can, else panel A's and then panel B's. A blank
     // panel has no grey to show and skips its pass.
     const int rows = renderer.getDisplayHeight();
+    const bool overlap = pageOnA && pageOnB && dual_panel::greyOverlaps();
     dual_panel::startBoth(mode);
     if (pageOnA) {
       renderer.waitRefreshComplete();
       renderer.writeGrayscalePlaneStrip(true, planes[0].get(), 0, rows);
       renderer.writeGrayscalePlaneStrip(false, planes[1].get(), 0, rows);
-      renderer.displayGrayBuffer();
+      if (overlap) {
+        renderer.displayGrayBufferAsync();
+      } else {
+        renderer.displayGrayBuffer();
+      }
     }
-    renderer.cleanupGrayscaleWithFrameBuffer();
-    if (pageOnB) {
-      dual_panel::showGrayPlanes(planes[2].get(), planes[3].get());
-    } else {
+    if (overlap) {
+      dual_panel::startGrayPlanes(planes[2].get(), planes[3].get());
+      renderer.cleanupGrayscaleWithFrameBuffer();  // waits for panel A's grey, reseeds its baseline
       dual_panel::finishPanelB();
+    } else {
+      renderer.cleanupGrayscaleWithFrameBuffer();
+      if (pageOnB) {
+        dual_panel::showGrayPlanes(planes[2].get(), planes[3].get());
+      } else {
+        dual_panel::finishPanelB();
+      }
     }
   }
   LOG_DBG("XTR", "Rendered spread from page %lu (%u-bit)", static_cast<unsigned long>(start) + 1, bitDepth);

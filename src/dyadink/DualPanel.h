@@ -39,6 +39,17 @@ void startBoth(HalDisplay::RefreshMode mode);
 // shows them and reseeds the differential baseline.
 void showGrayPlanes(const uint8_t* lsb, const uint8_t* msb);
 
+// Both panels' grey waveforms run at once in a spread turn where the drivers
+// can. Two at once draw more peak current than one: a board check. False
+// makes every spread run panel A's grey, then panel B's.
+constexpr bool OVERLAP_GREY = true;
+// True when OVERLAP_GREY holds, panel B is there and both panels can start a
+// grey waveform without waiting for it (night mode cannot).
+bool greyOverlaps();
+// As showGrayPlanes(), but returns while panel B's grey runs (where
+// greyOverlaps()); finishPanelB() ends it. The planes are free on return.
+void startGrayPlanes(const uint8_t* lsb, const uint8_t* msb);
+
 // dip-q1f.1: the same for one panel or both, as a mask of PANEL_A and PANEL_B.
 // A panel left out keeps its image and its framebuffer is not sent.
 using spread::BOTH;
@@ -60,7 +71,8 @@ uint32_t refreshCount(uint8_t panel);
 // spread::frameHash of PANEL_A's or PANEL_B's framebuffer as it is now.
 uint32_t imageHash(uint8_t panel);
 
-// Ends panel B's startBoth() refresh with no grey pass.
+// Ends panel B's startBoth() refresh with no grey pass, or the grey pass
+// startGrayPlanes() began.
 void finishPanelB();
 
 // Whether the reader shows spreads (FW-02): panel B is there and the reader is
