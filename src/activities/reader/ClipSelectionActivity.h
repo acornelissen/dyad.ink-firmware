@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "activities/Activity.h"
+#include "clippings/SelectionHandles.h"
 #include "components/OptionPopup.h"
 #include "components/themes/BaseTheme.h"
 #include "util/WordSelectionInput.h"
@@ -38,6 +39,26 @@ class ClipSelectionActivity final : public Activity {
 
   // Restore a previous selection (page offsets relative to the first page) on enter.
   void setInitialSelection(const Selection& selection) { initialSelection = selection; }
+
+  // Two-handle selection on button input, in Clip mode only: these keys move
+  // the first and the last selected word, Confirm saves and Back cancels. It
+  // opens on the first word. Call before onEnter.
+  struct HandleKeys {
+    MappedInputManager::Button startPrevious;
+    MappedInputManager::Button startNext;
+    MappedInputManager::Button endPrevious;
+    MappedInputManager::Button endNext;
+  };
+  void setHandleKeys(const HandleKeys& keys) {
+    handleKeys = keys;
+    handlesBound = true;
+  }
+
+  // Called while a frame is drawn, before its refresh starts, when the
+  // selection changed: the text it would save, and whether that text fits the
+  // clipping limit (cut at the limit when it does not).
+  using SelectionPreview = void (*)(const std::string& text, bool fits);
+  void setSelectionPreview(const SelectionPreview preview) { selectionPreview = preview; }
 
   void onEnter() override;
   void loop() override;
@@ -86,6 +107,11 @@ class ClipSelectionActivity final : public Activity {
   void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
   void loopButtons();
   bool handleButtons(uint8_t buttons);
+  bool usesHandles() const { return handlesBound && mode == Mode::Clip && !mappedInput.hasTouch(); }
+  void loopHandles();
+  int lineTarget(int index, int direction) const;
+  const char* handleLabel(MappedInputManager::Button button) const;
+  void showFrame();
   Rect handleRect(int index, bool start) const;
   Rect actionRect() const;
   int selectionTop() const;
@@ -137,4 +163,20 @@ class ClipSelectionActivity final : public Activity {
   int lastRenderedPageOffset = -1;
   int lastRenderedTextOffset = 0;
   int lastRenderedTextXOffset = 0;
+  HandleKeys handleKeys{};
+  bool handlesBound = false;
+  // startPrevious, startNext, endPrevious, endNext, as in handleKeys.
+  std::array<selectionHandles::KeyRepeat, 4> handleRepeats{};
+  selectionHandles::StepQueue pendingSteps;
+  // Confirm and Back act on their release, only after a press on this screen.
+  bool confirmArmed = false;
+  bool backArmed = false;
+  bool confirmPending = false;
+  bool backPending = false;
+  SelectionPreview selectionPreview = nullptr;
+  // The selection last passed to selectionPreview, and its text, kept for the
+  // activity's life so each step reuses the buffer.
+  int previewFirst = -1;
+  int previewLast = -1;
+  std::string previewText;
 };

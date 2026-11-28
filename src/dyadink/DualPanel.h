@@ -177,6 +177,12 @@ void showSleepScreen(const std::string& bookPath);
 // when it changes, refreshed in the background.
 void showPassage(const char* chapter, const char* position, const char* text, size_t matchStart, size_t matchLength);
 
+// dip-q1f.28: the highlight being made while panel A shows its page: the
+// selected text in large type (its start and end when it runs past the panel),
+// its word count, or that it is too long when `fits` is false, and how the
+// keys move it. Refreshed in the background, so the next step is not held up.
+void showSelection(const std::string& text, bool fits);
+
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).
 void deepSleep();

@@ -1,0 +1,4 @@
+add_executable(SelectionHandlesTest SelectionHandlesTest.cpp)
+target_include_directories(SelectionHandlesTest PRIVATE ${REPO_ROOT}/src)
+target_link_libraries(SelectionHandlesTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(SelectionHandlesTest)

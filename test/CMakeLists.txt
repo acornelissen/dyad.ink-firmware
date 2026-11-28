@@ -96,6 +96,7 @@ add_subdirectory(bmp_to_bmp)
 add_subdirectory(sd_card_font)
 add_subdirectory(sd_font_registry)
 add_subdirectory(clipping_preview)
+add_subdirectory(selection_handles)
 add_subdirectory(glyph_bitmap)
 
 add_subdirectory(clipping_store)
@@ -179,6 +180,7 @@ add_test(NAME reader_exit_path COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOU
 add_test(NAME cover_layout_readers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_cover_layout_readers.py)
 
 add_test(NAME selection_buttons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_selection_buttons.py)
+add_test(NAME selection_handles_loop COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_selection_handles_loop.py)
 add_test(NAME button_remap_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_button_remap_release.py)
 add_test(NAME list_viewport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_list_viewport.py)
 add_test(NAME clipping_highlight_planes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_clipping_highlight_planes.py)

@@ -1,0 +1,4 @@
+add_executable(DyadinkHighlightPreviewTest HighlightPreviewTest.cpp)
+target_include_directories(DyadinkHighlightPreviewTest PRIVATE ../../src)
+target_link_libraries(DyadinkHighlightPreviewTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkHighlightPreviewTest)

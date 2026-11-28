@@ -109,6 +109,8 @@ void ClipSelectionActivity::onEnter() {
         selected = static_cast<int>(i);
     }
   }
+  // Both handles start on the first word, as one selected word.
+  if (usesHandles()) selected = rangeStart = 0;
   currentPageOffset = words[selected].pageOffset;
   if (initialX >= 0) {
     const int hit = wordAt(initialX, initialY);
@@ -484,7 +486,11 @@ void ClipSelectionActivity::loop() {
     return;
   }
   if (!mappedInput.hasTouch()) {
-    loopButtons();
+    if (usesHandles()) {
+      loopHandles();
+    } else {
+      loopButtons();
+    }
     return;
   }
 
@@ -650,6 +656,75 @@ bool ClipSelectionActivity::handleButtons(const uint8_t buttons) {
   return false;
 }
 
+void ClipSelectionActivity::loopHandles() {
+  using selectionHandles::Handle;
+  using Button = MappedInputManager::Button;
+  const uint32_t now = millis();
+  const Button keys[] = {handleKeys.startPrevious, handleKeys.startNext, handleKeys.endPrevious, handleKeys.endNext};
+  for (size_t i = 0; i < handleRepeats.size(); ++i) {
+    const auto due = handleRepeats[i].update(mappedInput.wasPressed(keys[i]), mappedInput.isPressed(keys[i]), now);
+    if (due.count == 0) continue;
+    const Handle handle = i < 2 ? Handle::Start : Handle::End;
+    const int direction = i % 2 == 0 ? -1 : 1;
+    if (!pendingSteps.add(handle, due.kind, direction * due.count)) LOG_ERR("CLIP", "Selection step queue full");
+  }
+  // A release left over from the key that opened this screen does nothing.
+  if (mappedInput.wasPressed(Button::Confirm)) confirmArmed = true;
+  if (mappedInput.wasPressed(Button::Back)) backArmed = true;
+  if (confirmArmed && mappedInput.wasReleased(Button::Confirm)) {
+    confirmArmed = false;
+    confirmPending = true;
+  }
+  if (backArmed && mappedInput.wasReleased(Button::Back)) {
+    backArmed = false;
+    backPending = true;
+  }
+
+  // The render task reads the selection while a frame refreshes; steps taken meanwhile wait and are drawn together.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+  if (actionPopup.isActive()) {
+    pendingSteps.clear();
+    if (confirmPending || backPending) {
+      actionPopup.handleButtons(false, false, confirmPending, backPending, [this] { requestUpdate(); });
+    }
+    confirmPending = backPending = false;
+    return;
+  }
+  if (backPending) {
+    backPending = false;
+    cancel();
+    return;
+  }
+  if (!pendingSteps.empty()) {
+    Handle moved = selected < rangeStart ? Handle::Start : Handle::End;
+    const selectionHandles::Range range = pendingSteps.apply(
+        {std::min(rangeStart, selected), std::max(rangeStart, selected)}, static_cast<int>(wordCount),
+        [this](const int index, const int direction) { return lineTarget(index, direction); }, moved);
+    // The handle that moved last carries the cursor, and the screen shows its page.
+    selected = moved == Handle::Start ? range.start : range.end;
+    rangeStart = moved == Handle::Start ? range.end : range.start;
+    currentPageOffset = words[selected].pageOffset;
+    requestUpdate();
+  }
+  if (confirmPending) {
+    confirmPending = false;
+    confirmSelection(ClippingResult::Action::Clip);
+  }
+}
+
+int ClipSelectionActivity::lineTarget(const int index, const int direction) const {
+  const int row = static_cast<int>(words[index].row) + direction;
+  if (row < 0 || row >= rowCount) return -1;
+  return closestInRow(static_cast<uint16_t>(row), words[index].x + words[index].width / 2);
+}
+
+const char* ClipSelectionActivity::handleLabel(const MappedInputManager::Button button) const {
+  if (button == handleKeys.startPrevious || button == handleKeys.startNext) return tr(STR_SELECTION_START);
+  if (button == handleKeys.endPrevious || button == handleKeys.endNext) return tr(STR_SELECTION_END);
+  return "";
+}
+
 Rect ClipSelectionActivity::handleRect(const int index, const bool start) const {
   const WordBox& word = words[index];
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
@@ -716,6 +791,44 @@ int ClipSelectionActivity::textXOffset() const {
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const WordBox& cursor = words[selected];
   return selectionGeometry::keepVisible(cursor.x, cursor.width, safe.x, safe.width);
+}
+
+// Every selection frame ends here: its hints, the selection preview, then one fast refresh.
+void ClipSelectionActivity::showFrame() {
+  if (usesHandles()) {
+    const bool swapped = mappedInput.isNavDirectionSwapped();
+    const char* left = handleLabel(MappedInputManager::Button::Left);
+    const char* right = handleLabel(MappedInputManager::Button::Right);
+    const auto labels =
+        mappedInput.mapLabels(tr(STR_CANCEL), tr(STR_DONE), swapped ? right : left, swapped ? left : right);
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  } else {
+    const auto labels = mappedInput.mapLabels(
+        tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : (isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE)), tr(STR_DIR_LEFT),
+        tr(STR_DIR_RIGHT));
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  }
+  if (selectionPreview && wordCount != 0) {
+    const int first = rangeStart < 0 ? selected : std::min(rangeStart, selected);
+    const int last = rangeStart < 0 ? selected : std::max(rangeStart, selected);
+    // buildSelectedText() reserves the clipping limit once (reserve() aborts on OOM) and sorts the range.
+    const auto heap = HalMemory::getDefaultHeap();
+    const size_t orderBytes = (last - first + 1) * sizeof(uint16_t) + 1024;
+    const bool room =
+        previewText.capacity() >= CLIPPING_TEXT_MAX
+            ? heap.freeBytes >= orderBytes
+            : heap.largestBlockBytes >= CLIPPING_TEXT_MAX + 1 && heap.freeBytes >= CLIPPING_TEXT_MAX + 1 + orderBytes;
+    if ((first != previewFirst || last != previewLast) && room) {
+      const bool fits = buildSelectedText(first, last, previewText);
+      // An empty text here means the sort order could not be allocated.
+      if (fits || !previewText.empty()) {
+        selectionPreview(previewText, fits);
+        previewFirst = first;
+        previewLast = last;
+      }
+    }
+  }
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
 void ClipSelectionActivity::prewarmWord(const int index) const {
@@ -803,10 +916,7 @@ bool ClipSelectionActivity::renderIncremental() {
     drawWordHighlight(selected, selected, selected, offsetX, offset);
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);
-
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    showFrame();
 
     lastRenderedSelected = selected;
     return true;
@@ -814,28 +924,21 @@ bool ClipSelectionActivity::renderIncremental() {
 
   // Case 2: Transition from rangeStart < 0 to rangeStart >= 0 (user just confirmed rangeStart)
   if (rangeStart >= 0 && lastRenderedRangeStart < 0 && rangeStart == selected && selected == lastRenderedSelected) {
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE),
-                                              tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    showFrame();
 
     lastRenderedRangeStart = rangeStart;
     return true;
   }
 
-  // Case 3: Moving cursor to choose end word (rangeStart >= 0, expanding or shrinking selection)
-  if (rangeStart >= 0 && lastRenderedRangeStart == rangeStart) {
-    if (selected == lastRenderedSelected) return true;
+  // Case 3: an end of the range moved (the cursor, or either handle in two-handle selection). Words on
+  // other pages draw nothing, so a range that runs off this page still redraws only what changed here.
+  if (rangeStart >= 0 && lastRenderedRangeStart >= 0 && lastRenderedRangeStart < static_cast<int>(wordCount)) {
+    if (selected == lastRenderedSelected && rangeStart == lastRenderedRangeStart) return true;
 
-    const int firstOld = std::min(rangeStart, lastRenderedSelected);
-    const int lastOld = std::max(rangeStart, lastRenderedSelected);
+    const int firstOld = std::min(lastRenderedRangeStart, lastRenderedSelected);
+    const int lastOld = std::max(lastRenderedRangeStart, lastRenderedSelected);
     const int firstNew = std::min(rangeStart, selected);
     const int lastNew = std::max(rangeStart, selected);
-
-    if (words[firstOld].pageOffset != currentPageOffset || words[lastOld].pageOffset != currentPageOffset ||
-        words[firstNew].pageOffset != currentPageOffset || words[lastNew].pageOffset != currentPageOffset) {
-      return false;
-    }
 
     for (int i = firstOld; i <= lastOld; ++i) {
       if (i < firstNew || i > lastNew) {
@@ -855,13 +958,10 @@ bool ClipSelectionActivity::renderIncremental() {
 
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);
-
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE),
-                                              tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    showFrame();
 
     lastRenderedSelected = selected;
+    lastRenderedRangeStart = rangeStart;
     return true;
   }
 
@@ -918,12 +1018,7 @@ void ClipSelectionActivity::render(RenderLock&&) {
   pageAt(currentPageOffset).render(renderer, fontId, marginLeft + offsetX, marginTop + offset);
   if (wordCount != 0) drawSelection();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
-
-  const auto labels = mappedInput.mapLabels(
-      tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : (isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE)), tr(STR_DIR_LEFT),
-      tr(STR_DIR_RIGHT));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  renderer.displayBuffer();
+  showFrame();
 
   lastRenderedPageOffset = currentPageOffset;
   lastRenderedTextOffset = offset;

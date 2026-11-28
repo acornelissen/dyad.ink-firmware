@@ -21,6 +21,7 @@
 #include "CrossPointSettings.h"
 #include "DyadLogo.h"
 #include "DyadellFonts.h"
+#include "HighlightPreview.h"
 #include "PanelBVisit.h"
 #include "PetSprites.h"
 #include "PreviewDelay.h"
@@ -1067,6 +1068,62 @@ void showPassage(const char* chapter, const char* position, const char* text, co
       pos = take;
     }
     pos = end + 1;
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showSelection(const std::string& text, const bool fits) {
+  visitState.claimed = true;
+  if (!panelBPresent) return;
+  settle();  // the last step's refresh, started a frame ago, is done by now
+  shownKey = "\x01";
+  rendererB.clearScreen();
+  const int width = rendererB.getScreenWidth();
+  const int height = rendererB.getScreenHeight();
+  constexpr int SIDE = 44;  // clear of the side button hints
+  const int textWidth = width - 2 * SIDE;
+  const int lineHeight = rendererB.getLineHeight(UI_12_FONT_ID);
+  const int smallHeight = rendererB.getLineHeight(UI_10_FONT_ID);
+  const auto help = rendererB.wrappedText(UI_10_FONT_ID, tr(STR_SELECTION_KEYS_HINT), textWidth, 3);
+  const int footY = height - 40 - smallHeight * static_cast<int>(help.size());
+  int y = dyadink_hints::TAB_H + 40;
+  // The text, then a gap and the word count line, above the help.
+  constexpr int COUNT_GAP = 12;
+  const int room = std::max(0, (footY - 24 - COUNT_GAP - 2 * smallHeight - y) / lineHeight);
+  const int space = rendererB.getSpaceWidth(UI_12_FONT_ID);
+  const auto lines = highlight_preview::wrap(text, textWidth, space, [](const std::string_view run) {
+    return rendererB.getTextWidth(UI_12_FONT_ID, std::string(run).c_str());
+  });
+  const auto window = highlight_preview::fitLines(lines.size(), static_cast<size_t>(room));
+  const auto drawLine = [&y, lineHeight](const std::string_view line) {
+    rendererB.drawText(UI_12_FONT_ID, SIDE, y, std::string(line).c_str());
+    y += lineHeight;
+  };
+  for (size_t i = 0; i < window.head; ++i) drawLine(lines[i]);
+  if (window.gap) drawLine("\xE2\x80\xA6");
+  for (size_t i = lines.size() - window.tail; i < lines.size(); ++i) drawLine(lines[i]);
+  y += COUNT_GAP;
+  if (fits) {
+    const int words = highlight_preview::countWords(text);
+    char count[32];
+    if (words == 1) {
+      snprintf(count, sizeof(count), "%s", tr(STR_SELECTION_ONE_WORD));
+    } else {
+      snprintf(count, sizeof(count), tr(STR_SELECTION_WORDS), words);
+    }
+    rendererB.drawText(UI_10_FONT_ID, SIDE, y, count);
+  } else {
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, tr(STR_CLIPPING_TOO_LONG), textWidth, 2)) {
+      rendererB.drawText(UI_10_FONT_ID, SIDE, y, line.c_str(), true, EpdFontFamily::BOLD);
+      y += smallHeight;
+    }
+  }
+  int helpY = footY;
+  for (const auto& line : help) {
+    rendererB.drawText(UI_10_FONT_ID, SIDE, helpY, line.c_str());
+    helpY += smallHeight;
   }
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);

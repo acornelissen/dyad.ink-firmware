@@ -141,6 +141,9 @@ struct ClipSelectionActivity {
   void loopButtons() {
     actionPopup.handleButtons(false, false, mappedInput.confirm, mappedInput.back, [this] { requestUpdate(); });
   }
+  // Two-handle selection is not bound here: buttons take the one-cursor path.
+  bool usesHandles() const { return false; }
+  void loopHandles() {}
   void loop();
 };
 """ + loop_prefix + r"""
