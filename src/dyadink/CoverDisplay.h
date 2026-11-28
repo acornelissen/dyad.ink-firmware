@@ -10,6 +10,16 @@
 
 class Epub;
 
+namespace cover_display {
+// A cover frame on the SD card: a cover_frame file (cover_art::ensureFrame),
+// or the frame at `offset` in one (dip-q1f.39, the literary clock's pack).
+struct Frame {
+  std::string path;
+  uint32_t offset = 0;
+  bool empty() const { return path.empty(); }
+};
+}  // namespace cover_display
+
 // dyad.ink cover display: the Sharp LS032B7DD02 memory LCD on panel A's SPI bus
 // (spec HalCoverDisplay). It is powered whenever SYS is up and keeps its image
 // through deep sleep, so it is initialised only on a cold start and DISP is held
@@ -25,9 +35,9 @@ class HalCoverDisplay {
   void clear();
   // Rows [firstRow, firstRow + lines), sharp_lcd::ROW_BYTES each.
   bool writeRows(int firstRow, int lines, const uint8_t* rows);
-  // A cover_frame file (cover_art::ensureFrame), streamed a few lines at a
-  // time, with rows [whiteFrom, whiteFrom + whiteRows) left white.
-  bool writeFrameFile(const std::string& path, int whiteFrom = 0, int whiteRows = 0);
+  // A frame, streamed a few lines at a time, with rows
+  // [whiteFrom, whiteFrom + whiteRows) left white.
+  bool writeFrameFile(const cover_display::Frame& frame, int whiteFrom = 0, int whiteRows = 0);
 
   // Power-off (LD-29205C figure 6-2): clears the pixel memory, then drives
   // every input it owns low. The caller stops EXTCOMIN and waits >= 30 us
@@ -73,6 +83,16 @@ void timerWakeMaintenance();
 // place of the layout; puts the layout back once the power is gone. Otherwise,
 // on a timer wake, timerWakeMaintenance().
 void chargerWakeMaintenance(bool timer);
+
+// dip-q1f.39: microseconds until the frame on the display stops being right
+// (the literary clock's next slot), for the sleep that ends in time to replace
+// it; 0 when it stays right, and never less than a minute once past. RTC
+// memory only: any sleep path may ask.
+uint64_t refreshWakeUs();
+
+// The display is switched off (a flat cell): no frame is kept right, so no
+// wake comes for one.
+void forgetRefresh();
 }  // namespace cover_display
 
 #endif

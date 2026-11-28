@@ -308,7 +308,8 @@ std::vector<std::string> readIfFound() {
 }
 
 // Without a heading, the details start at the top: the setup hint is for the
-// owner, so it is not drawn under "If found, please return to".
+// owner, so it is not drawn under "If found, please return to". The literary
+// clock's how-to page is drawn the same way.
 void drawIfFound(const char* heading, const std::vector<std::string>& details) {
   renderer.clearScreen();  // the strip only
   const int top = heading ? drawLines(NOTOSANS_14_FONT_ID, heading, 2, EpdFontFamily::BOLD, 40) + 24 : 40;
@@ -356,6 +357,10 @@ bool buildIfFoundFrame(std::string& outPath) {
     return writeFrame([&] { drawIfFound(nullptr, {tr(STR_IF_FOUND_MISSING)}); }, outPath);
   }
   return writeFrame([&] { drawIfFound(tr(STR_IF_FOUND_HEADING), details); }, outPath);
+}
+
+bool buildLiteraryClockHowTo(std::string& outPath) {
+  return writeFrame([&] { drawIfFound(nullptr, {tr(STR_LITERARY_CLOCK_MISSING)}); }, outPath);
 }
 
 bool buildLogoFrame(std::string& outPath) {

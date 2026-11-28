@@ -402,7 +402,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       StrId::STR_COVER_LAYOUT, &CrossPointSettings::coverLayout,
       {StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,
        StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO, StrId::STR_COVER_LAYOUT_HIGHLIGHT,
-       StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE},
+       StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE, StrId::STR_COVER_LAYOUT_LITERARY_CLOCK},
       "coverLayout", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_DECK, &CrossPointSettings::coverDeck, "coverDeck", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CLOCK, &CrossPointSettings::coverShowClock, "coverShowClock",

@@ -115,14 +115,14 @@ void keepPage(const Floor& floor, const PageRow& row) {
   storeFloor(floor);
 }
 
-void keepFrameFile(const Floor& floor, const std::string& path) {
+void keepFrameFile(const Floor& floor, const cover_display::Frame& frame) {
   if (!chosen() || !floorFits(floor)) return;
   HalFile file;
-  const bool read = Storage.openFileForRead("PET", path, file) &&
-                    file.seek(static_cast<size_t>(floor.row - PET_HEIGHT) * sharp_lcd::ROW_BYTES) &&
+  const bool read = Storage.openFileForRead("PET", frame.path, file) &&
+                    file.seek(frame.offset + static_cast<size_t>(floor.row - PET_HEIGHT) * sharp_lcd::ROW_BYTES) &&
                     file.read(page, PAGE_BYTES) == PAGE_BYTES;
   if (!read) {
-    LOG_ERR("PET", "Page rows not read from %s", path.c_str());
+    LOG_ERR("PET", "Page rows not read from %s", frame.path.c_str());
     memset(page, 0xFF, PAGE_BYTES);
   }
   storeFloor(floor);

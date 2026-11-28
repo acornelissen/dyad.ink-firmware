@@ -75,7 +75,8 @@ bool bandShown() {
   const uint8_t layout = cover_deck::shownLayout();
   if (layout != CrossPointSettings::COVER_LAYOUT_COVER_CLOCK && layout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO &&
       layout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT && layout != CrossPointSettings::COVER_LAYOUT_IF_FOUND &&
-      layout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
+      layout != CrossPointSettings::COVER_LAYOUT_LAST_LINE &&
+      layout != CrossPointSettings::COVER_LAYOUT_LITERARY_CLOCK) {
     return false;
   }
   return SETTINGS.coverShowClock || SETTINGS.coverShowProgress || SETTINGS.coverShowGoal || SETTINGS.coverShowBattery;
@@ -456,9 +457,15 @@ void drawNow() {
 
 void handBack() {
   // Every sleep path: keep the cover display on, and wake within the hour to
-  // rewrite its frame (FW-19; the charger may ask for a sooner wake after this).
+  // rewrite its frame (FW-19; the charger may ask for a sooner wake after this),
+  // or sooner when the frame says so (dip-q1f.39, the literary clock's next
+  // slot), keeping the charger's timer from sleeping past it.
   coverDisplay.prepareForDeepSleep();
-  esp_sleep_enable_timer_wakeup(60ULL * 60 * 1000 * 1000);
+  uint64_t wakeUs = 60ULL * 60 * 1000 * 1000;
+  const uint64_t refreshUs = cover_display::refreshWakeUs();
+  if (refreshUs > 0 && refreshUs < wakeUs) wakeUs = refreshUs;
+  esp_sleep_enable_timer_wakeup(wakeUs);
+  HalPowerManager::capChargerTimerUs(refreshUs > 0 ? wakeUs : 0);
   panelSelectHold(true);  // the panels ignore any traffic on SCLK and MOSI
   if (!running) {
     lcdPinsHold(true);
@@ -484,13 +491,13 @@ void handBack() {
     ulpWord(ulp_time_known) = 0;
   }
   // The date under the clock changes at midnight: wake for it when that comes
-  // before the hourly rewrite, and keep the charger's timer from sleeping past it.
-  HalPowerManager::capChargerTimerUs(0);
+  // before the other wakes, and keep the charger's timer from sleeping past it.
   if (ulpWord(ulp_clock_mode) != CLOCK_MODE_OFF && ulpWord(ulp_time_known)) {
-    const uint32_t seconds = cover_date::secondsToMidnight(ulpWord(ulp_minute_of_day));
-    if (seconds < 60 * 60) {
-      esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(seconds) * 1000 * 1000);
-      HalPowerManager::capChargerTimerUs(static_cast<uint64_t>(seconds) * 1000 * 1000);
+    const uint64_t midnightUs =
+        static_cast<uint64_t>(cover_date::secondsToMidnight(ulpWord(ulp_minute_of_day))) * 1000 * 1000;
+    if (midnightUs < wakeUs) {
+      esp_sleep_enable_timer_wakeup(midnightUs);
+      HalPowerManager::capChargerTimerUs(midnightUs);
     }
   }
   ulpWord(ulp_main_owns_bus) = 0;

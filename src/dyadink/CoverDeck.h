@@ -20,6 +20,7 @@ constexpr uint8_t BOOK_INFO = 4;
 constexpr uint8_t HIGHLIGHT = 5;
 constexpr uint8_t IF_FOUND = 6;
 constexpr uint8_t LAST_LINE = 7;
+constexpr uint8_t LITERARY_CLOCK = 8;  // not in the deck
 }  // namespace layout
 
 // The layouts about the open book, in the order they come. The cover's slot

@@ -58,6 +58,7 @@ void shutdown(const bool panelsAwake) {
     coverDisplay.begin(halClock.oneHzClockOut());
   }
   coverDisplay.powerOff();
+  cover_display::forgetRefresh();  // dip-q1f.39: no slot wake for a display that is off
   halClock.setClockOutput(false);  // EXTCOMIN low with the other inputs
   delayMicroseconds(50);           // T6: >= 30 us before 5 V goes
   Storage.prepareForDeepSleep();

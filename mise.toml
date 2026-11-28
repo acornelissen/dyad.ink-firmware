@@ -43,6 +43,15 @@ run = [
 ]
 description = "Write preview PNGs of the cover display's typographic jacket to .pio/jacket-preview (needs zlib)"
 
+[tasks.literary-clock]
+run = [
+  "cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release",
+  "cmake --build build/test --target DyadinkLiteraryClockPack",
+  "mkdir -p .pio/literary-clock",
+  "build/test/dyadink_literary_clock/DyadinkLiteraryClockPack scripts/literary_clock/passages.txt .pio/literary-clock 15",
+]
+description = "Build the cover's literary clock pack, .pio/literary-clock/literary_clock.bin (copy it to the SD card's root), and its contact sheets (needs zlib)"
+
 [tasks."fonts:dyadell"]
 run = "uv run --no-project --with-requirements lib/EpdFont/scripts/requirements.txt python lib/EpdFont/scripts/convert-dyadell-fonts.py"
 description = "Regenerate Dyadell's Archivo UI faces in lib/EpdFont/builtinFonts (dip-7cg.55)"

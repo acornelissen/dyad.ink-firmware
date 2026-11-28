@@ -1,0 +1,52 @@
+# Passages for the cover's literary clock. `mise run literary-clock` builds
+# them into literary_clock.bin (docs/dyadink-literary-clock.md).
+#
+# One passage a line, its fields split by |:
+#   HH:MM | passage | title | author | source URL
+# and, for a translation, a sixth field naming the translator (kept here for
+# the record; the page shows the title and author only).
+#
+# The rules:
+# - HH:MM is 24-hour time on a slot's start: 00, 15, 30 or 45 minutes past.
+#   A passage fills the slot that starts at its time.
+# - The passage has exactly one time phrase, in {braces}; it is set in bold.
+# - No | anywhere in a field.
+# - A page holds about 200 characters of passage; the tool says when one does
+#   not fit.
+# - Most slots have no passage and show the time in words. That is normal.
+#
+# The licence rule: only public-domain text. The author, and the translator of
+# a translation, both died over 70 years ago (UK), and the book was published
+# before 1930 (US). Copy the passage word for word from the book's Project
+# Gutenberg text, and put that book's Gutenberg URL in the source field.
+
+00:00 | It was now hard upon {twelve o’clock}. | Moby Dick | Herman Melville | https://www.gutenberg.org/ebooks/2701
+00:45 | “I’m hanged if it isn’t {a quarter to one},” said the Journalist. | The Time Machine | H. G. Wells | https://www.gutenberg.org/ebooks/35
+01:00 | He apologised for having disturbed me so late, saying that it was nearly {one o’clock}. | His Last Bow | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/2350
+01:45 | I waited in vain till the clock on the front staircase struck {the quarter to two}. | The Moonstone | Wilkie Collins | https://www.gutenberg.org/ebooks/155
+03:00 | It was {three o’clock} when he threw himself on the bed. | The Count of Monte Cristo | Alexandre Dumas | https://www.gutenberg.org/ebooks/1184 | anonymous, Chapman and Hall, 1846
+04:00 | When I had made an end of these labors, it was {four o’clock}—still dark as midnight. | The Tell-Tale Heart | Edgar Allan Poe | https://www.gutenberg.org/ebooks/2148
+05:00 | {Five o’clock} had hardly struck on the morning of the 19th of January, when Bessie brought a candle into my closet and found me already up and nearly dressed. | Jane Eyre | Charlotte Brontë | https://www.gutenberg.org/ebooks/1260
+06:00 | It was {six o’clock} in the morning, the dawn was just breaking, and its feeble ray came into the dungeon, and paled the ineffectual light of the lamp. | The Count of Monte Cristo | Alexandre Dumas | https://www.gutenberg.org/ebooks/1184 | anonymous, Chapman and Hall, 1846
+08:00 | At {eight o’clock} in the morning Morrel entered their chamber. | The Count of Monte Cristo | Alexandre Dumas | https://www.gutenberg.org/ebooks/1184 | anonymous, Chapman and Hall, 1846
+09:00 | At {nine o’clock} the next morning his servant came in with a cup of chocolate on a tray and opened the shutters. | The Picture of Dorian Gray | Oscar Wilde | https://www.gutenberg.org/ebooks/174
+10:00 | It was at {ten o’clock} today that the first of all Time Machines began its career. | The Time Machine | H. G. Wells | https://www.gutenberg.org/ebooks/35
+11:00 | At {eleven o’clock} next morning my friend and I were walking up the famous yew avenue of Holdernesse Hall. | The Return of Sherlock Holmes | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/108
+12:00 | It was {twelve o’clock} before I got any satisfactory hint of such a building, and this I got at a coffee-shop, where some workmen were having their dinner. | Dracula | Bram Stoker | https://www.gutenberg.org/ebooks/345
+13:00 | It was {one o’clock} when we left No. 3, Lauriston Gardens. | A Study in Scarlet | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/244
+14:00 | It was about {two o’clock} when my brother, having paid their fares at the gangway, found himself safely aboard the steamboat with his charges. | The War of the Worlds | H. G. Wells | https://www.gutenberg.org/ebooks/36
+15:00 | It was {three o’clock}; the church bell tolled as I passed under the belfry: the charm of the hour lay in its approaching dimness, in the low-gliding and pale-beaming sun. | Jane Eyre | Charlotte Brontë | https://www.gutenberg.org/ebooks/1260
+16:30 | The steamer entered the road formed by the islands in the bay, and at {half-past four} she hauled up at the quays of Bombay. | Around the World in Eighty Days | Jules Verne | https://www.gutenberg.org/ebooks/103 | George M. Towle
+17:00 | It was about {five o’clock}, and the shadows of the March evening were beginning to fall, when an excited rustic rushed into our room. | His Last Bow | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/2350
+18:15 | It was {a quarter past six} when we left Baker Street, and it still wanted ten minutes to the hour when we found ourselves in Serpentine Avenue. | The Adventures of Sherlock Holmes | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/1661
+18:30 | It was {half-past six} when we reached Benson’s lock, and dusk was drawing on, and she began to get excited then. | Three Men in a Boat | Jerome K. Jerome | https://www.gutenberg.org/ebooks/308
+19:30 | It was {half-past seven} when we were through, and we all got in, and sculled up close to the left bank, looking out for a spot to haul up in. | Three Men in a Boat | Jerome K. Jerome | https://www.gutenberg.org/ebooks/308
+20:00 | It is {eight o’clock} now, and the day is fast drawing in. | Bleak House | Charles Dickens | https://www.gutenberg.org/ebooks/1023
+20:45 | The clock indicated {a quarter before nine} when he appeared in the great saloon. | Around the World in Eighty Days | Jules Verne | https://www.gutenberg.org/ebooks/103 | George M. Towle
+21:00 | Suddenly, about {nine o’clock} in the evening, Edmond heard a hollow sound in the wall against which he was lying. | The Count of Monte Cristo | Alexandre Dumas | https://www.gutenberg.org/ebooks/1184 | anonymous, Chapman and Hall, 1846
+22:00 | The clock on the mantelpiece struck {ten o’clock}. | The Thirty-Nine Steps | John Buchan | https://www.gutenberg.org/ebooks/558
+22:30 | It was just {half-past ten} by the hall clock. | The Return of Sherlock Holmes | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/108
+22:45 | At {a quarter to eleven} they had all gone to their rooms with the exception of Ames, who was in the pantry. | The Valley of Fear | Arthur Conan Doyle | https://www.gutenberg.org/ebooks/3289
+23:00 | It was late--past {eleven o’clock}. | The Pickwick Papers | Charles Dickens | https://www.gutenberg.org/ebooks/580
+23:30 | At {half-past eleven}, then, Passepartout found himself alone in the house in Saville Row. | Around the World in Eighty Days | Jules Verne | https://www.gutenberg.org/ebooks/103 | George M. Towle
+23:45 | It was just {a quarter before twelve o’clock} when we got into the churchyard over the low wall. | Dracula | Bram Stoker | https://www.gutenberg.org/ebooks/345

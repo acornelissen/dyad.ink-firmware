@@ -25,11 +25,13 @@
 #include "CoverArt.h"
 #include "CoverClock.h"
 #include "CoverDeckPlace.h"
+#include "CoverFrame.h"
 #include "CoverInfo.h"
 #include "CoverPet.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "LabelSheet.h"
+#include "LiteraryClock.h"
 #include "PaceStore.h"
 #include "PetFloor.h"
 #include "RecentBooksStore.h"
@@ -53,10 +55,32 @@ const auto DISP = static_cast<gpio_num_t>(BoardConfig::DYADINK_LCD_DISP);
 constexpr uint32_t FRAME_MAGIC = 0x4652414D;  // 'FRAM'
 RTC_NOINIT_ATTR uint32_t lastFrameMagic;
 RTC_NOINIT_ATTR char lastFramePath[128];
+RTC_NOINIT_ATTR uint32_t lastFrameOffset;  // where in that file the frame starts
 RTC_NOINIT_ATTR uint32_t bookFrameMagic;
 RTC_NOINIT_ATTR char bookFramePath[128];   // the open book's own cover, kept across layout changes
 RTC_NOINIT_ATTR uint32_t lastRewriteTick;  // cover_clock::ticks() at the last write
 constexpr uint32_t REWRITE_MINUTES = 55;
+
+// dip-q1f.39: when the frame on the display stops being right (the literary
+// clock's next slot), on esp_rtc_get_time_us(), which runs through deep sleep.
+// The wake armed for it may find the clock's calibration moved a little.
+constexpr uint32_t STALE_MAGIC = 0x534C4F54;  // 'SLOT'
+RTC_NOINIT_ATTR uint32_t staleMagic;
+RTC_NOINIT_ATTR uint64_t staleAtUs;
+constexpr uint64_t STALE_SLACK_US = 60ULL * 1000 * 1000;
+
+static_assert(cover_frame::FRAME_BYTES == static_cast<uint32_t>(sharp_lcd::ROW_BYTES) * sharp_lcd::HEIGHT,
+              "a cover frame is the display's rows");
+
+using cover_display::Frame;
+
+// A frame the layout asks for, and how many seconds it shows the right thing
+// (the literary clock's slot); 0 for ever.
+struct Choice {
+  Frame frame;
+  uint32_t staleIn = 0;
+  bool empty() const { return frame.empty(); }
+};
 
 // dip-q1f.15: the charging screen in place of the layout, and its estimate.
 constexpr uint32_t CHARGING_MAGIC = 0x43484752;  // 'CHGR'
@@ -104,35 +128,103 @@ bool store(char* dst, const size_t size, const std::string& path) {
 
 std::string storedPath(const char* src, const size_t size) { return std::string(src, strnlen(src, size)); }
 
-void rememberFrame(const std::string& path) {
+// A frame stays right until showFrame() says otherwise: one remembered under
+// the charging screen wakes nothing.
+void rememberFrame(const Frame& frame) {
   lastFrameMagic = 0;  // until the new path is whole
-  if (!store(lastFramePath, sizeof(lastFramePath), path)) return;
+  staleMagic = 0;
+  if (!store(lastFramePath, sizeof(lastFramePath), frame.path)) return;
+  lastFrameOffset = frame.offset;
   lastFrameMagic = FRAME_MAGIC;
   lastRewriteTick = cover_clock::ticks();
 }
 
-// The frame the layout shown (dip-q1f.36) asks for: the book info page,
-// /cover.bmp for the custom layout (falling back to the book), the book's
-// cover otherwise. Empty when there is none.
-std::string shownFrame() {
+// The frame on the display, from RTC memory (noise after a power-on or an
+// update): empty when none is kept. Only the literary clock's pack has an
+// offset, and only a frame's start in one.
+Frame lastFrame() {
+  if (lastFrameMagic != FRAME_MAGIC) return Frame{};
+  Frame frame{storedPath(lastFramePath, sizeof(lastFramePath))};
+  if (frame.path != literary_clock::PATH) return frame;
+  if (!literary_clock::frameStart(lastFrameOffset, cover_frame::FRAME_BYTES)) return Frame{};
+  frame.offset = lastFrameOffset;
+  return frame;
+}
+
+void markStale(const uint32_t seconds) {
+  if (seconds == 0) return;
+  staleAtUs = esp_rtc_get_time_us() + static_cast<uint64_t>(seconds) * 1000000ULL;
+  staleMagic = STALE_MAGIC;
+}
+
+bool staleValid() { return staleMagic == STALE_MAGIC && esp_reset_reason() != ESP_RST_POWERON; }
+
+// The frame's time is up, as on the wake armed for it. Taken: a wake that
+// cannot write the next one falls back to the hourly rewrite rather than
+// waking again at once.
+bool takeStale() {
+  if (!staleValid() || !literary_clock::due(esp_rtc_get_time_us(), staleAtUs, STALE_SLACK_US)) return false;
+  staleMagic = 0;
+  return true;
+}
+
+bool literaryPage() { return cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_LITERARY_CLOCK; }
+
+// dip-q1f.39: the literary clock's frame for the local time: its slot in the
+// pack (literary_clock::PATH, untrusted, checked whole first) and when the
+// next slot starts. False with no valid pack, or no time (the clock never
+// set): no passage may claim a time that is not known.
+bool literaryFrame(Choice& out) {
+  HalFile file;
+  if (!Storage.openFileForRead("LCD", literary_clock::PATH, file)) return false;
+  uint8_t bytes[literary_clock::HEADER_BYTES];
+  literary_clock::Header header;
+  if (file.read(bytes, sizeof(bytes)) != static_cast<int>(sizeof(bytes)) ||
+      !literary_clock::read(bytes, sizeof(bytes), file.fileSize64(), cover_frame::FRAME_BYTES, header)) {
+    LOG_ERR("LCD", "Literary clock: %s is not a valid pack", literary_clock::PATH);
+    return false;
+  }
+  struct tm now{};
+  if (halClock.localTime(now)) {
+    const auto second = static_cast<uint32_t>(now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec);
+    out = Choice{
+        Frame{literary_clock::PATH, literary_clock::frameOffset(header, literary_clock::slotAt(second, header.step))},
+        literary_clock::secondsToNext(second, header.step)};
+    return true;
+  }
+  LOG_INF("LCD", "Literary clock: no time to show");
+  return false;
+}
+
+// The frame the layout shown (dip-q1f.36) asks for: the book info page, the
+// literary clock's slot (its how-to page without one), /cover.bmp for the
+// custom layout (falling back to the book), the book's cover otherwise.
+// Empty when there is none.
+Choice shownFrame() {
   const uint8_t layout = cover_deck::shownLayout();
   std::string frame;
+  if (literaryPage()) {
+    Choice literary;
+    if (literaryFrame(literary)) return literary;
+    return Choice{Frame{cover_info::buildLiteraryClockHowTo(frame) ? frame : std::string()}};
+  }
   if (layout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
-    return cover_info::buildFrame(frame) ? frame : std::string();
+    return Choice{Frame{cover_info::buildFrame(frame) ? frame : std::string()}};
   }
   if (layout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) {
-    return cover_info::buildHighlightFrame(frame) ? frame : std::string();
+    return Choice{Frame{cover_info::buildHighlightFrame(frame) ? frame : std::string()}};
   }
   if (layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND) {
-    return cover_info::buildIfFoundFrame(frame) ? frame : std::string();
+    return Choice{Frame{cover_info::buildIfFoundFrame(frame) ? frame : std::string()}};
   }
   if (layout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
-    return cover_info::buildLastLineFrame(frame) ? frame : std::string();
+    return Choice{Frame{cover_info::buildLastLineFrame(frame) ? frame : std::string()}};
   }
   if (layout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
-    return frame;
+    return Choice{Frame{frame}};
   }
-  return bookFrameMagic == FRAME_MAGIC ? storedPath(bookFramePath, sizeof(bookFramePath)) : std::string();
+  return Choice{
+      Frame{bookFrameMagic == FRAME_MAGIC ? storedPath(bookFramePath, sizeof(bookFramePath)) : std::string()}};
 }
 
 bool clockPage() { return cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
@@ -147,14 +239,12 @@ bool colophonFrame(std::string& frame) {
 }
 
 // Whether the colophon is the frame on the display, or under the charging screen.
-bool colophonShown() {
-  return lastFrameMagic == FRAME_MAGIC && storedPath(lastFramePath, sizeof(lastFramePath)) == cover_info::COLOPHON_PATH;
-}
+bool colophonShown() { return lastFrame().path == cover_info::COLOPHON_PATH; }
 
 // The frame to show: the colophon when one is due, else the layout's.
-std::string layoutFrame() {
+Choice layoutFrame() {
   std::string frame;
-  return colophonFrame(frame) ? frame : shownFrame();
+  return colophonFrame(frame) ? Choice{Frame{frame}} : shownFrame();
 }
 
 // dip-q1f.23: what the cover pet stands on. The clock band is its floor and
@@ -182,41 +272,46 @@ cover_pet::Floor petFloor() {
   return bandFloor();
 }
 
-void showFrame(const std::string& path) {
-  if (path.empty() || !coverDisplay.writeFrameFile(path)) return;
-  rememberFrame(path);
-  cover_pet::keepFrameFile(petFloor(), path);
+void showFrame(const Choice& choice) {
+  if (choice.empty() || !coverDisplay.writeFrameFile(choice.frame)) return;
+  rememberFrame(choice.frame);
+  markStale(choice.staleIn);
+  cover_pet::keepFrameFile(petFloor(), choice.frame);
   cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
 }
 
-// The layouts drawn from the book's text rather than its cover picture.
+// The layouts drawn afresh as the reader closes rather than from a cached
+// picture: from the book's text, and the literary clock's time.
 bool textPage() {
   const uint8_t layout = cover_deck::shownLayout();
   return layout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO || layout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT ||
-         layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND || layout == CrossPointSettings::COVER_LAYOUT_LAST_LINE;
+         layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND || layout == CrossPointSettings::COVER_LAYOUT_LAST_LINE ||
+         literaryPage();
 }
 
-void showLayoutFrame(const std::string& path) {
-  if (path.empty()) {
+void showLayoutFrame(const Choice& choice) {
+  if (choice.empty()) {
     // No frame yet (no book on the card): the dyad.ink lockup (dip-7cg.26),
     // or white if it cannot be drawn, never the last layout.
     std::string logo;
     if (cover_info::buildLogoFrame(logo)) {
-      showFrame(logo);
+      showFrame(Choice{Frame{logo}});
       return;
     }
     lastFrameMagic = 0;  // white goes on show: no older frame for a rewrite to bring back
     coverDisplay.clear();
+    staleMagic = 0;
     cover_pet::keepWhite(bandFloor());
     cover_clock::drawNow();
     return;
   }
-  showFrame(path);
+  showFrame(choice);
 }
 
 // The layout's whole picture: Clock (large) is drawn by cover_clock alone.
 void showLayout() {
   if (clockPage()) {
+    staleMagic = 0;
     cover_pet::keepWhite(petFloor());
     cover_clock::drawNow();
     lastRewriteTick = cover_clock::ticks();
@@ -263,6 +358,7 @@ bool showCharging() {
     if (!coverDisplay.writeRows(first, n, rows)) return false;
   }
   chargingShownMagic = CHARGING_MAGIC;
+  staleMagic = 0;  // the layout under the screen is drawn again when it goes
   lastRewriteTick = cover_clock::ticks();
   cover_pet::keepPage(bandFloor(), [&view, &labels](const int row, uint8_t* out) {
     charging_page::row(view, labels.get(), row, out);
@@ -345,10 +441,12 @@ bool HalCoverDisplay::writeRows(const int firstRow, const int lines, const uint8
   return true;
 }
 
-bool HalCoverDisplay::writeFrameFile(const std::string& path, const int whiteFrom, const int whiteRows) {
+bool HalCoverDisplay::writeFrameFile(const cover_display::Frame& frame, const int whiteFrom, const int whiteRows) {
   if (!ready_) return false;
   HalFile file;
-  if (!Storage.openFileForRead("LCD", path, file)) return false;
+  if (!Storage.openFileForRead("LCD", frame.path, file) || (frame.offset > 0 && !file.seek(frame.offset))) {
+    return false;
+  }
   for (int row = 0; row < sharp_lcd::HEIGHT; row += LINES_PER_BURST) {
     const int n = std::min(LINES_PER_BURST, sharp_lcd::HEIGHT - row);
     const size_t bytes = static_cast<size_t>(n) * sharp_lcd::ROW_BYTES;
@@ -480,8 +578,8 @@ void beforeSleep() {
   // which Last line read shows.
   cover_clock::refreshProgress();
   if (!coverDisplay.ready()) return;
-  std::string frame;
-  const bool colophon = colophonFrame(frame);
+  std::string colophonPath;
+  const bool colophon = colophonFrame(colophonPath);
   // dip-q1f.36: closing the lid moves the deck on, but not under a colophon,
   // whose band would change under it; the deck goes on once the card goes.
   const bool moved = !colophon && halLid.isClosed() && cover_deck::advance();
@@ -505,12 +603,13 @@ void beforeSleep() {
   // layout the deck moved to: shown, or kept under the charging screen for
   // when the reader is unplugged.
   const bool redraw = moved || colophon || textPage() || (colophonShown() && !clockPage());
+  Choice frame{Frame{colophonPath}};
   if (redraw && !colophon) frame = shownFrame();
   if (showCharging()) {
     // Under the screen, the frame unplugging brings back: none for a layout
     // drawn afresh with no frame, so it comes back white, not an older picture.
     if (!frame.empty()) {
-      rememberFrame(frame);
+      rememberFrame(frame.frame);
     } else if (redraw) {
       lastFrameMagic = 0;
     }
@@ -537,38 +636,63 @@ bool bringUpForRewrite() {
   return coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin();
 }
 
-// The last frame written again, after the clock is up: Book info's finish
-// forecast left white once its words no longer hold (dip-q1f.37), as the
-// page is not drawn again before the reader is opened. The forecast's rows
-// reach the display only through writeFrameFile: the pet's kept page
-// (cover_pet::keepFrameFile) holds rows above the bar, never the forecast
-// under it. A pet floor below the bar would break that.
-bool writeStoredFrame(const std::string& path) {
+// The last frame written again, after the clock is up, into `written`: Book
+// info's finish forecast left white once its words no longer hold
+// (dip-q1f.37), as the page is not drawn again before the reader is opened.
+// The forecast's rows reach the display only through writeFrameFile: the
+// pet's kept page (cover_pet::keepFrameFile) holds rows above the bar, never
+// the forecast under it. A pet floor below the bar would break that.
+// dip-q1f.39: from the literary clock's pack, the slot for the time now.
+// A pack that is gone or cut short, or no clock: white, with nothing kept to
+// write again, rather than a passage claiming a time it is not.
+bool writeStoredFrame(Frame& written) {
+  written = lastFrame();
+  if (written.empty()) return false;
+  if (written.path == literary_clock::PATH) {
+    Choice now;
+    if (literaryFrame(now) && coverDisplay.writeFrameFile(now.frame)) {
+      written = now.frame;
+      rememberFrame(written);
+      markStale(now.staleIn);
+      return true;
+    }
+    // No passage that may name the wrong time: white, with the band. The
+    // pack stays the last frame, so the hourly wake tries again (a card or
+    // clock error may pass); without a slot mark it waits the hour.
+    LOG_ERR("LCD", "Literary clock: slot not written, cover left white");
+    coverDisplay.clear();
+    staleMagic = 0;
+    cover_pet::keepWhite(bandFloor());
+    written = Frame{};
+    return true;
+  }
   int firstRow = 0;
   int rows = 0;
-  cover_info::staleForecastRows(path, pace_store::today(), firstRow, rows);
-  return coverDisplay.writeFrameFile(path, firstRow, rows);
+  cover_info::staleForecastRows(written.path, pace_store::today(), firstRow, rows);
+  return coverDisplay.writeFrameFile(written, firstRow, rows);
 }
 
 // The last frame again (FW-19), or the large clock's page, which
 // cover_clock::begin() drew. False when there is no frame to write.
 bool rewriteLast() {
-  const std::string path = storedPath(lastFramePath, sizeof(lastFramePath));
-  if (!clockPage() && (lastFrameMagic != FRAME_MAGIC || !writeStoredFrame(path))) return false;
+  Frame written;
+  if (!clockPage() && !writeStoredFrame(written)) return false;
   lastRewriteTick = cover_clock::ticks();
   if (clockPage()) {
     cover_pet::keepWhite(petFloor());
     cover_pet::draw(CLOCK_MINUTE_UNKNOWN, true);
   } else {
-    cover_pet::keepFrameFile(petFloor(), path);  // the charging screen may have been under it
+    // The charging screen may have been under it.
+    if (!written.empty()) cover_pet::keepFrameFile(petFloor(), written);
     cover_clock::drawNow();
   }
   return true;
 }
 
-// The hourly rewrite, or the midnight one for the date under the clock.
+// The hourly rewrite, the midnight one for the date under the clock, or the
+// literary clock's next slot (taken first, so it is always taken when due).
 bool rewriteDue() {
-  return !cover_clock::ulpStarted() || cover_clock::ticks() - lastRewriteTick >= REWRITE_MINUTES ||
+  return takeStale() || !cover_clock::ulpStarted() || cover_clock::ticks() - lastRewriteTick >= REWRITE_MINUTES ||
          cover_clock::crossedMidnightSince(lastRewriteTick);
 }
 }  // namespace
@@ -620,16 +744,22 @@ void timerWakeMaintenance() {
   if (clockPage() || lastFrameMagic == FRAME_MAGIC) {
     SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
     // begin() draws the large clock's whole page, or the band before the frame.
-    const std::string path = storedPath(lastFramePath, sizeof(lastFramePath));
+    Frame written;
     if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-        (clockPage() || writeStoredFrame(path))) {
+        (clockPage() || writeStoredFrame(written))) {
       lastRewriteTick = cover_clock::ticks();
+      // A new slot's page is new behind the pet too.
+      if (written.path == literary_clock::PATH) cover_pet::keepFrameFile(petFloor(), written);
       if (!clockPage()) cover_clock::drawNow();  // with the pet, over the page it kept
       LOG_INF("LCD", "Hourly cover rewrite");
     }
   }
   Storage.prepareForDeepSleep();
 }
+
+uint64_t refreshWakeUs() { return literary_clock::waitUs(staleValid(), esp_rtc_get_time_us(), staleAtUs); }
+
+void forgetRefresh() { staleMagic = 0; }
 
 }  // namespace cover_display
 

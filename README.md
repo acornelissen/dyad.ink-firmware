@@ -41,6 +41,9 @@ and open source, and private until they are ready for public use.
 - The open book's cover, its details, a random highlight or the last sentence
   you read. A book with no cover image gets a jacket made from its title and
   author.
+- A literary clock: the time told by a line from a book that names it,
+  changed every quarter hour while the reader is closed (see
+  [Literary clock](#literary-clock)).
 - Battery and progress beside the clock, the time to full while charging, and
   an "If found" card read from the SD card.
 - An optional cover pet (Howard the duck, Bernard the cat or Maude the donkey)
@@ -109,6 +112,22 @@ Generated files have their own tasks; never edit them by hand:
 | `mise run clock-atlas` | the cover clock's digits, and the date and band glyphs |
 | `mise run logo` | the dyad.ink wordmark |
 | `mise run fonts:dyadell` | Dyadell's Archivo UI faces |
+| `mise run literary-clock` | the literary clock's pack and contact sheets, in `.pio/literary-clock/` (not checked in) |
+
+### Literary clock
+
+The Literary clock cover layout reads a pack file built on a computer from
+`scripts/literary_clock/passages.txt`:
+
+```sh
+mise run literary-clock
+```
+
+Copy `.pio/literary-clock/literary_clock.bin` to the top of the SD card, then
+choose Settings > Display > Cover display > Literary clock. Look at
+`passages.png` and `day.png` beside it to see the pages. Without the pack, the
+cover says how to add it. The format, the rules for adding passages and their
+licence are in [docs/dyadink-literary-clock.md](docs/dyadink-literary-clock.md).
 
 ## Releases
 
@@ -157,7 +176,7 @@ with it. Press a key to wake it before flashing.
 | `lib/I18n/overrides/dyadink-english.yaml` | dyad.ink's English: sentence case and plainer wording |
 | `test/` | host tests; the dyad.ink ones are `test/dyadink_*` |
 | `scripts/` | build scripts, generators and the bench driver |
-| `docs/` | CrossPoint's docs, plus the dyad.ink ULP build notes |
+| `docs/` | CrossPoint's docs, plus the dyad.ink ULP build and literary clock notes |
 
 ## Working on it
 
