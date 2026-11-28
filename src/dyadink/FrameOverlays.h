@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "CoverDust.h"
+#include "CoverScenery.h"
 #include "SharpLcd.h"
 
 // What the main core draws over a stored cover frame's rows as they stream
@@ -17,13 +18,16 @@
 namespace frame_overlays {
 
 struct Overlays {
-  cover_dust::Overlay dust;  // dip-q1f.35
+  cover_dust::Overlay dust;        // dip-q1f.35
+  cover_scenery::Overlay scenery;  // dip-q1f.40
 };
 
 // Draws the overlays over display row `row` (sharp_lcd::ROW_BYTES). The
-// overlays keep work between the rows of one frame, hence not const.
+// overlays keep work between the rows of one frame, hence not const. The
+// scenery goes over the dust, its white rings clearing any under its marks.
 inline void applyRow(Overlays& o, const int row, uint8_t out[sharp_lcd::ROW_BYTES]) {
   cover_dust::applyRow(o.dust, row, out);
+  cover_scenery::applyRow(o.scenery, row, out);
 }
 
 // A key no overlays have (key() is 0 or odd): recorded when a frame did not
@@ -34,9 +38,15 @@ constexpr uint32_t UNKNOWN_KEY = 2;
 // draw the same over the same frame with the same rows kept clear.
 inline uint32_t key(const Overlays& o) {
   uint32_t k = 0;
-  const auto add = [&k](const uint32_t part) { k = k * 0x9E3779B1u + part; };
+  bool any = false;
+  const auto add = [&k, &any](const uint32_t part) {
+    if (part == 0) return;  // one overlay drawing alone keeps its own key
+    k = k * 0x9E3779B1u + part;
+    any = true;
+  };
   add(cover_dust::key(o.dust));
-  return k == 0 ? 0 : (k | 1);
+  add(cover_scenery::key(o.scenery));
+  return any ? (k | 1) : 0;
 }
 
 }  // namespace frame_overlays

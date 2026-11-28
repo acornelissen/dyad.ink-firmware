@@ -5,6 +5,7 @@
 #include <HalStorage.h>
 #include <Logging.h>
 
+#include <cstring>
 #include <memory>
 #include <new>
 
@@ -13,6 +14,14 @@
 namespace cover_art {
 namespace {
 constexpr char CUSTOM_BMP[] = "/cover.bmp";
+constexpr char FILL_NAME[] = "/cover_lcd_fill.bin";
+constexpr char FIT_NAME[] = "/cover_lcd_fit.bin";
+constexpr char CUSTOM_PREFIX[] = "/.crosspoint/cover_custom_";
+
+bool endsWith(const std::string& s, const char* tail) {
+  const size_t n = strlen(tail);
+  return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
+}
 }  // namespace
 
 bool frameCached(const std::string& path) {
@@ -21,7 +30,7 @@ bool frameCached(const std::string& path) {
 }
 
 std::string framePath(const Epub& epub, const cover_frame::Fit fit) {
-  return epub.getCachePath() + (fit == cover_frame::Fit::Fill ? "/cover_lcd_fill.bin" : "/cover_lcd_fit.bin");
+  return epub.getCachePath() + (fit == cover_frame::Fit::Fill ? FILL_NAME : FIT_NAME);
 }
 
 std::string jacketPath(const Epub& epub) {
@@ -85,10 +94,14 @@ bool ensureCustomFrame(std::string& outPath) {
   if (!Storage.openFileForRead("COV", CUSTOM_BMP, source)) return false;
   // Keyed by the file's size and modification time, so replacing /cover.bmp
   // rebuilds the frame, even with one the same size (dip-7cg.44).
-  outPath = "/.crosspoint/cover_custom_" + std::to_string(source.fileSize()) + "_" +
-            std::to_string(source.modificationTime()) + ".bin";
+  outPath =
+      CUSTOM_PREFIX + std::to_string(source.fileSize()) + "_" + std::to_string(source.modificationTime()) + ".bin";
   source.close();
   return frameCached(outPath) || buildFrame(CUSTOM_BMP, outPath, cover_frame::Fit::Fill);
+}
+
+bool isPicture(const std::string& path) {
+  return endsWith(path, FILL_NAME) || endsWith(path, FIT_NAME) || path.rfind(CUSTOM_PREFIX, 0) == 0;
 }
 
 }  // namespace cover_art

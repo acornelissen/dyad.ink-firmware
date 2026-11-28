@@ -107,6 +107,7 @@ RTC_NOINIT_ATTR uint32_t overlaysShown;
 static_assert(cover_dust::NO_DAY == reading_log::NO_DAY, "one day unknown");
 static_assert(cover_dust::WIDTH == sharp_lcd::WIDTH && cover_dust::HEIGHT == sharp_lcd::HEIGHT,
               "the dust is the display's size");
+static_assert(cover_scenery::PET_STRIP == PET_HEIGHT, "the scenery's band holds the pet's strip");
 
 // The estimate, from RTC memory. The RTC counter runs through deep sleep; a
 // power-on restarts it and loses RTC memory, so the estimate starts again.
@@ -380,14 +381,55 @@ void dustFor(const Frame& frame, const cover_pet::Floor& floor, cover_dust::Over
   }
 }
 
+// dip-q1f.40: cover_scenery::firstRow over `frame`'s rows on the card.
+int sceneryFirstRow(const Frame& frame, const int floorRow) {
+  HalFile file;
+  const bool open = openFrame(frame, file);
+  int next = -1;  // the row the file is at, or -1 to seek
+  return cover_scenery::firstRow(floorRow, [&](const int y, uint8_t* row) {
+    const bool ok = open && (y == next || file.seek(frame.offset + static_cast<size_t>(y) * sharp_lcd::ROW_BYTES)) &&
+                    file.read(row, sharp_lcd::ROW_BYTES) == sharp_lcd::ROW_BYTES;
+    next = ok ? y + 1 : -1;
+    return ok;
+  });
+}
+
+// dip-q1f.40: the season's scenery behind the pet on `floor`, by the date
+// alone (none with the clock not set), on the frames cover_scenery::choose
+// gives it: in the band of rows over the floor, which on a page set in type
+// starts under the page's lowest ink, so no title or passage is drawn over.
+void sceneryFor(const Frame& frame, const cover_pet::Floor& floor, cover_scenery::Overlay& scenery) {
+  cover_scenery::Facts facts;
+  facts.petChosen = cover_pet::chosen();
+  facts.largeClock = clockPage();
+  facts.literaryClock = literaryPage();
+  facts.ifFound = cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_IF_FOUND;
+  facts.colophon = frame.path == cover_info::COLOPHON_PATH;
+  facts.literaryPack = frame.path == literary_clock::PATH;
+  facts.logo = frame.path == cover_info::LOGO_PATH;
+  facts.picture = cover_art::isPicture(frame.path);
+  const cover_scenery::Backdrop backdrop = cover_scenery::choose(facts);
+  if (backdrop == cover_scenery::Backdrop::NONE) return;
+  const int32_t today = pace_store::today();
+  scenery.season = pet_season::at(today);
+  if (scenery.season == pet_season::NONE) return;
+  scenery.day = today;
+  scenery.floor = floor.row;
+  scenery.left = floor.left;
+  scenery.right = floor.right;
+  scenery.onPicture = backdrop == cover_scenery::Backdrop::PICTURE;
+  scenery.first = scenery.onPicture ? floor.row - cover_scenery::BAND_ROWS : sceneryFirstRow(frame, floor.row);
+}
+
 // What is drawn over `frame` as it streams (FrameOverlays.h), with the pet on
 // `floor`: worked out afresh, nothing kept from the frame before.
 void overlaysFor(const Frame& frame, const cover_pet::Floor& floor, frame_overlays::Overlays& out) {
   out = frame_overlays::Overlays{};
   dustFor(frame, floor, out.dust);
+  sceneryFor(frame, floor, out.scenery);
 }
 
-// One frame's overlays and their work, off the stack (about 220 bytes).
+// One frame's overlays and their work, off the stack (about 250 bytes).
 frame_overlays::Overlays frameOverlays;
 
 // The one way a frame file goes up with its overlays: works them out, plays
@@ -795,7 +837,8 @@ void beforeSleep() {
   } else if (!clockPage()) {
     // A layout not drawn afresh: its frame, already up, put up again to play
     // the flourish, or when its overlays are no longer what is due (dip-q1f.35:
-    // the dust gone after reading, or the setting changed). Not the literary
+    // the dust gone after reading, or the setting changed; dip-q1f.40: a new
+    // day's scenery, or a season begun or over). Not the literary
     // pack: replayed through rememberFrame, its slot mark would be cleared.
     const Frame shown = lastFrame();
     if (!shown.empty() && shown.path != literary_clock::PATH) {

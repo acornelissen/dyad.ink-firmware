@@ -1,7 +1,8 @@
 # ulp/pet.c is plain C, built as C here as the ULP builds it: the dust and the
 # cover pet's mood must agree.
 enable_language(C)
-add_executable(DyadinkDustTest CoverDustTest.cpp ${REPO_ROOT}/src/dyadink/CoverDust.cpp ${REPO_ROOT}/ulp/pet.c)
+add_executable(DyadinkDustTest CoverDustTest.cpp ${REPO_ROOT}/src/dyadink/CoverDust.cpp
+  ${REPO_ROOT}/src/dyadink/CoverScenery.cpp ${REPO_ROOT}/ulp/pet.c)
 target_include_directories(DyadinkDustTest PRIVATE ${REPO_ROOT}/src ${REPO_ROOT}/ulp)
 target_link_libraries(DyadinkDustTest PRIVATE crosspoint_test_common GTest::gtest_main)
 gtest_discover_tests(DyadinkDustTest)

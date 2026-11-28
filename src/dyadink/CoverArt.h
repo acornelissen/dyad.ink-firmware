@@ -37,4 +37,8 @@ bool buildFrame(const std::string& bmpPath, const std::string& outPath, cover_fr
 // cached in /.crosspoint. False when there is no usable /cover.bmp.
 bool ensureCustomFrame(std::string& outPath);
 
+// dip-q1f.40: whether `path` is a picture's frame (a book's cover or the
+// custom image) rather than a page set in type (the jacket, cover_info's).
+bool isPicture(const std::string& path);
+
 }  // namespace cover_art
