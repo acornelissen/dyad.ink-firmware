@@ -554,6 +554,12 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   SdFontIdResolver sdFontIdResolver = nullptr;
   void* sdFontResolverCtx = nullptr;
 
+  // A power key the firmware can read: a GPIO, or one held buttons stand in for
+  // (DigitalTwoButton). Boards without one get no power-button settings.
+  static bool hasPowerKey() {
+    return BoardConfig::ACTIVE.input.power >= 0 ||
+           BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalTwoButton;
+  }
   // Every board offers a power double-click action except those whose power
   // button is also Confirm.
   static bool hasPowerDoubleClick() {

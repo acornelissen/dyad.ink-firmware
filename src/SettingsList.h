@@ -338,6 +338,11 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
     // power click (other touch boards) cover these shortcuts.
     case StrId::STR_LONG_PRESS_MENU:
       return BoardConfig::hasTouch();
+    // Nothing to set without a power key.
+    case StrId::STR_SHORT_PWR_BTN:
+    case StrId::STR_POWER_DOUBLE_CLICK:
+    case StrId::STR_PWR_BTN_FOOTNOTE_BACK:
+      return !CrossPointSettings::hasPowerKey();
     default:
       return false;
   }
