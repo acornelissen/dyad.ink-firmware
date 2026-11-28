@@ -2,6 +2,7 @@
 
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalMemory.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
 #include <Logging.h>
@@ -102,7 +103,17 @@ int32_t jpegSeek(JPEGFILE* pFile, int32_t pos) {
 // JPEGDEC object is ~17 KB due to internal decode buffers.
 // Heap-allocate on demand so memory is only used during active decode.
 constexpr size_t JPEG_DECODER_APPROX_SIZE = 20 * 1024;
-constexpr size_t MIN_FREE_HEAP_FOR_JPEG = JPEG_DECODER_APPROX_SIZE + 16 * 1024;
+// Left free beside the decoder, and in internal RAM when it lands in PSRAM.
+constexpr size_t JPEG_HEAP_RESERVE = 16 * 1024;
+
+bool jpegDecoderFits() {
+  if (HalMemory::canAllocate(JPEG_DECODER_APPROX_SIZE, JPEG_HEAP_RESERVE)) return true;
+  LOG_ERR("JPG", "Not enough heap for JPEG decoder (%u internal free, %u largest block, need %u + %u)",
+          static_cast<unsigned>(HalMemory::getInternalHeap().freeBytes),
+          static_cast<unsigned>(HalMemory::heapFor(JPEG_DECODER_APPROX_SIZE).largestBlockBytes),
+          static_cast<unsigned>(JPEG_DECODER_APPROX_SIZE), static_cast<unsigned>(JPEG_HEAP_RESERVE));
+  return false;
+}
 
 // Choose JPEGDEC's built-in scale factor for coarse downscaling.
 // Returns the scale denominator (1, 2, 4, or 8) and sets jpegScaleOption.
@@ -367,11 +378,7 @@ int jpegDrawCallback(JPEGDRAW* pDraw) {
 }  // namespace
 
 bool JpegToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
-  size_t freeHeap = ESP.getFreeHeap();
-  if (freeHeap < MIN_FREE_HEAP_FOR_JPEG) {
-    LOG_ERR("JPG", "Not enough heap for JPEG decoder (%u free, need %u)", freeHeap, MIN_FREE_HEAP_FOR_JPEG);
-    return false;
-  }
+  if (!jpegDecoderFits()) return false;
 
   std::unique_ptr<JPEGDEC> jpeg(new (std::nothrow) JPEGDEC());
   if (!jpeg) {
@@ -405,11 +412,7 @@ bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& imagePat
   cacheWritten = false;
   LOG_DBG("JPG", "Decoding JPEG: %s", imagePath.c_str());
 
-  size_t freeHeap = ESP.getFreeHeap();
-  if (freeHeap < MIN_FREE_HEAP_FOR_JPEG) {
-    LOG_ERR("JPG", "Not enough heap for JPEG decoder (%u free, need %u)", freeHeap, MIN_FREE_HEAP_FOR_JPEG);
-    return false;
-  }
+  if (!jpegDecoderFits()) return false;
 
   std::unique_ptr<JPEGDEC> jpeg(new (std::nothrow) JPEGDEC());
   if (!jpeg) {

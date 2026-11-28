@@ -33,4 +33,9 @@ class HalMemory {
   // this does not count that. Use it to ask whether a block fits, not to keep
   // internal headroom.
   static HeapStats heapFor(size_t bytes);
+
+  // True when one malloc() of `bytes` should fit in the pool heapFor() names
+  // and leave `reserveBytes` free there and in internal RAM. Without PSRAM
+  // routing this is internal free >= bytes + reserve, plus the block.
+  static bool canAllocate(size_t bytes, size_t reserveBytes);
 };

@@ -40,6 +40,13 @@ HalMemory::HeapStats HalMemory::heapFor(const size_t bytes) {
   return getInternalHeap();
 }
 
+bool HalMemory::canAllocate(const size_t bytes, const size_t reserveBytes) {
+  // A block in PSRAM still needs internal headroom for everything else.
+  const HeapStats pool = heapFor(bytes);
+  return pool.largestBlockBytes >= bytes && pool.freeBytes >= bytes + reserveBytes &&
+         getInternalHeap().freeBytes >= reserveBytes;
+}
+
 void HalMemory::PsramDeleter::operator()(uint8_t* buffer) const { heap_caps_free(buffer); }
 
 HalMemory::PsramBuffer HalMemory::allocatePsram(size_t bytes) {

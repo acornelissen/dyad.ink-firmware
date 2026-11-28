@@ -1,6 +1,7 @@
 #include "JpegToBmpConverter.h"
 
 #include <HalDisplay.h>
+#include <HalMemory.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
 #include <Logging.h>
@@ -18,7 +19,8 @@ namespace {
 // Max MCU height supported by any JPEG (4:2:0 chroma = 16 rows, 4:4:4 = 8 rows)
 constexpr int MAX_MCU_HEIGHT = 16;
 constexpr size_t JPEG_DECODER_SIZE = 20 * 1024;
-constexpr size_t MIN_FREE_HEAP = JPEG_DECODER_SIZE + 32 * 1024;
+// Left free beside the decoder, and in internal RAM when it lands in PSRAM.
+constexpr size_t HEAP_RESERVE = 32 * 1024;
 constexpr uint32_t FP_ONE = 1UL << 16;
 
 // Static file pointer for JPEGDEC open callback.
@@ -243,8 +245,11 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
                                                      bool originalThresholds) {
   LOG_DBG("JPG", "Converting JPEG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
 
-  if (ESP.getFreeHeap() < MIN_FREE_HEAP) {
-    LOG_ERR("JPG", "Not enough heap for JPEG decoder (%u free, need %u)", ESP.getFreeHeap(), MIN_FREE_HEAP);
+  if (!HalMemory::canAllocate(JPEG_DECODER_SIZE, HEAP_RESERVE)) {
+    LOG_ERR("JPG", "Not enough heap for JPEG decoder (%u internal free, %u largest block, need %u + %u)",
+            static_cast<unsigned>(HalMemory::getInternalHeap().freeBytes),
+            static_cast<unsigned>(HalMemory::heapFor(JPEG_DECODER_SIZE).largestBlockBytes),
+            static_cast<unsigned>(JPEG_DECODER_SIZE), static_cast<unsigned>(HEAP_RESERVE));
     return false;
   }
 

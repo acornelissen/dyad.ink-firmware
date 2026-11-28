@@ -66,4 +66,43 @@ TEST_F(HeapFor, InternalFiguresMatchGetInternalHeap) {
   EXPECT_EQ(small.largestBlockBytes, internal.largestBlockBytes);
 }
 
+// A decoder-sized block above the limit, with a 16 KB reserve.
+constexpr size_t BIG = 45 * 1024;
+constexpr size_t RESERVE = 16 * 1024;
+
+TEST_F(HeapFor, CanAllocateWhenBothPoolsHaveRoom) {
+  fakeheap::internal = {BIG + RESERVE, 300000, 40000, BIG};
+  EXPECT_TRUE(HalMemory::canAllocate(BIG, RESERVE));
+}
+
+TEST_F(HeapFor, CanAllocateAsksInternalRamForTheBlockOnlyWhenItLandsThere) {
+  // Internal RAM keeps the reserve but cannot also take the block.
+  fakeheap::internal = {RESERVE, 300000, RESERVE, RESERVE};
+  EXPECT_EQ(HalMemory::canAllocate(BIG, RESERVE), EXPECT_PSRAM_ROUTING);
+  fakeheap::internal = {BIG + RESERVE - 1, 300000, 40000, BIG};
+  EXPECT_EQ(HalMemory::canAllocate(BIG, RESERVE), EXPECT_PSRAM_ROUTING);
+}
+
+TEST_F(HeapFor, CanAllocateKeepsInternalReserveWhenTheBlockGoesToPsram) {
+  fakeheap::internal = {RESERVE - 1, 300000, RESERVE - 1, RESERVE - 1};
+  EXPECT_FALSE(HalMemory::canAllocate(BIG, RESERVE));
+}
+
+TEST_F(HeapFor, CanAllocateNeedsTheBlockInItsPool) {
+  if (EXPECT_PSRAM_ROUTING) {
+    fakeheap::psram = {8000000, 8388608, 7000000, BIG - 1};
+  } else {
+    fakeheap::internal = {BIG + RESERVE, 300000, 40000, BIG - 1};
+  }
+  EXPECT_FALSE(HalMemory::canAllocate(BIG, RESERVE));
+}
+
+TEST_F(HeapFor, CanAllocateSmallBlockCountsAgainstInternalRam) {
+  // At or below the limit the block is internal in every build.
+  fakeheap::internal = {4096 + RESERVE - 1, 300000, 40000, 30000};
+  EXPECT_FALSE(HalMemory::canAllocate(4096, RESERVE));
+  fakeheap::internal = {4096 + RESERVE, 300000, 40000, 30000};
+  EXPECT_TRUE(HalMemory::canAllocate(4096, RESERVE));
+}
+
 }  // namespace

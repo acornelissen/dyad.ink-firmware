@@ -5,6 +5,7 @@
 #include <GifCommon.h>
 #include <GifImageLayout.h>
 #include <HalDisplay.h>
+#include <HalMemory.h>
 #include <Logging.h>
 #include <Memory.h>
 
@@ -122,7 +123,8 @@ void gifBmpDrawCallback(GIFDRAW* pDraw) {
 }
 
 constexpr size_t GIF_DECODER_APPROX_SIZE = sizeof(AnimatedGIF);
-constexpr size_t MIN_FREE_HEAP = GIF_DECODER_APPROX_SIZE + 32 * 1024;
+// Left free beside the decoder, and in internal RAM when it lands in PSRAM.
+constexpr size_t HEAP_RESERVE = 32 * 1024;
 
 }  // namespace
 
@@ -130,8 +132,11 @@ bool GifToBmpConverter::gifFileToBmpStreamInternal(HalFile& gifFile, Print& bmpO
                                                    bool oneBit, bool crop, bool originalThresholds) {
   LOG_DBG("GIF", "Converting GIF to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
 
-  if (ESP.getFreeHeap() < MIN_FREE_HEAP) {
-    LOG_ERR("GIF", "Not enough heap for GIF decoder (%u free, need %u)", ESP.getFreeHeap(), MIN_FREE_HEAP);
+  if (!HalMemory::canAllocate(GIF_DECODER_APPROX_SIZE, HEAP_RESERVE)) {
+    LOG_ERR("GIF", "Not enough heap for GIF decoder (%u internal free, %u largest block, need %u + %u)",
+            static_cast<unsigned>(HalMemory::getInternalHeap().freeBytes),
+            static_cast<unsigned>(HalMemory::heapFor(GIF_DECODER_APPROX_SIZE).largestBlockBytes),
+            static_cast<unsigned>(GIF_DECODER_APPROX_SIZE), static_cast<unsigned>(HEAP_RESERVE));
     return false;
   }
 

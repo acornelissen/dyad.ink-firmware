@@ -224,7 +224,8 @@ bool readGifInfoFromPath(const std::string& imagePath, GifBasicInfo& info) {
 }
 
 constexpr size_t GIF_DECODER_APPROX_SIZE = sizeof(AnimatedGIF);
-constexpr size_t MIN_FREE_HEAP_FOR_GIF = GIF_DECODER_APPROX_SIZE + 16 * 1024;
+// Left free beside the decoder, and in internal RAM when it lands in PSRAM.
+constexpr size_t GIF_HEAP_RESERVE = 16 * 1024;
 
 }  // namespace
 
@@ -260,9 +261,11 @@ bool GifToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath
   ImageDimensions sourceDimensions;
   if (!validateAndStoreDimensions(info.canvasWidth, info.canvasHeight, sourceDimensions, "GIF")) return false;
 
-  const size_t freeHeap = HalMemory::getInternalHeap().freeBytes;
-  if (freeHeap < MIN_FREE_HEAP_FOR_GIF) {
-    LOG_ERR("GIF", "Not enough heap for GIF decoder (%u free, need %u)", freeHeap, MIN_FREE_HEAP_FOR_GIF);
+  if (!HalMemory::canAllocate(GIF_DECODER_APPROX_SIZE, GIF_HEAP_RESERVE)) {
+    LOG_ERR("GIF", "Not enough heap for GIF decoder (%u internal free, %u largest block, need %u + %u)",
+            static_cast<unsigned>(HalMemory::getInternalHeap().freeBytes),
+            static_cast<unsigned>(HalMemory::heapFor(GIF_DECODER_APPROX_SIZE).largestBlockBytes),
+            static_cast<unsigned>(GIF_DECODER_APPROX_SIZE), static_cast<unsigned>(GIF_HEAP_RESERVE));
     return false;
   }
 

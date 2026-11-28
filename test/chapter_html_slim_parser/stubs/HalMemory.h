@@ -43,4 +43,9 @@ class HalMemory {
   static HeapStats getPsramHeap() {
     return {halMemoryTestPsramBytes, halMemoryTestPsramBytes, halMemoryTestPsramBytes, halMemoryTestPsramBytes};
   }
+
+  // Internal RAM is never the limit in these tests.
+  static HeapStats getInternalHeap() { return {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX}; }
+  static HeapStats heapFor(size_t) { return getInternalHeap(); }
+  static bool canAllocate(size_t, size_t) { return true; }
 };
