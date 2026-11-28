@@ -41,7 +41,6 @@
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
-#include "SafeWrite.h"
 #include "SdCardFontSystem.h"
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
@@ -80,6 +79,7 @@
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
 #include "util/SlideSwitch.h"
+#include "util/StoreRecovery.h"
 #include "util/TaskWatchdog.h"
 #include "util/Timezones.h"
 
@@ -834,15 +834,27 @@ void setup() {
   // temp file; finish that rename before anything reads the stores. Nothing
   // writes them yet.
   static const char* const STORES[] = {
-      "/.crosspoint/settings.json",      "/.crosspoint/state.json",          "/.crosspoint/recent.json",
-      "/.crosspoint/wifi.json",          "/.crosspoint/opds.json",           "/.crosspoint/opds_tokens.json",
-      "/.crosspoint/koreader.json",      "/.crosspoint/lcp_device.json",     "/.crosspoint/lcp_passphrases.json",
-      "/.crosspoint/pace.bin",           "/.crosspoint/reading_log.bin",     "/.crosspoint/reading_week.bin",
-      "/.crosspoint/home_place.txt",     "/.crosspoint/cover_info.bin",      "/.crosspoint/cover_logo.bin",
-      "/.crosspoint/cover_charging.bin", "/.crosspoint/cover_highlight.txt", "/.crosspoint/last_line.txt",
-      "/.crosspoint/sleep_frame.bin",
+      "settings.json",
+      "state.json",
+      "recent.json",
+      "wifi.json",
+      "opds.json",
+      "opds_tokens.json",
+      "koreader.json",
+      "lcp_device.json",
+      "lcp_passphrases.json",
+      "pace.bin",
+      "reading_log.bin",
+      "reading_week.bin",
+      "home_place.txt",
+      "cover_info.bin",
+      "cover_logo.bin",
+      "cover_charging.bin",
+      "cover_highlight.txt",
+      "last_line.txt",
+      "sleep_frame.bin",
   };
-  for (const char* store : STORES) safe_write::recoverInterrupted(store);
+  store_recovery::recoverInterrupted("/.crosspoint", STORES, sizeof(STORES) / sizeof(STORES[0]));
 
   APP_STATE.loadFromFile();
   const bool isSleepWake = wakeupReason == HalGPIO::WakeupReason::PowerButton;
@@ -965,6 +977,20 @@ void setup() {
 
   setupDisplayAndFonts(resume != BootResume::Splash);
 
+  // Reopen the last book unless none is open, the last sleep was not from the
+  // reader, Back is held, or the reader crashed (readerActivityLoadCount > 0).
+  // Decided before any painting so a splashless wake saves state only once.
+  const bool resumeReader = !recoveryFirmwareMode && !rebootedFromPanic && resume != BootResume::Silent &&
+                            !APP_STATE.openEpubPath.empty() && APP_STATE.lastSleepFromReader &&
+                            !mappedInputManager.isPressed(MappedInputManager::Button::Back) &&
+                            APP_STATE.readerActivityLoadCount == 0;
+  const std::string readerPath = resumeReader ? APP_STATE.openEpubPath : std::string();
+  if (resumeReader) {
+    // Clear app state to avoid getting into a boot loop if the epub doesn't load
+    APP_STATE.openEpubPath = "";
+    APP_STATE.readerActivityLoadCount++;
+  }
+
   switch (resume) {
     case BootResume::Silent:
       // Splash skipped: the routing block below picks the target activity; the
@@ -973,7 +999,8 @@ void setup() {
     case BootResume::SplashlessWake:
       // One-shot flag: re-arm the splash for the next ordinary boot. Save
       // before any painting so a hang in the blocking paint path can't strand
-      // us in a splashless-with-no-frame loop on the next boot.
+      // us in a splashless-with-no-frame loop on the next boot. This save also
+      // carries the reader's boot-loop guard set above.
       APP_STATE.showBootScreen = true;
       APP_STATE.saveToFile();
       if (Storage.exists(SLEEP_FRAME_FILE) && loadSleepFrameBuffer()) {
@@ -1018,18 +1045,12 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
-    // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
-    // crashed (indicated by readerActivityLoadCount > 0)
+  } else if (!resumeReader) {
     activityManager.goHome(HomeMenuItem::NONE, needsWakeRefresh);
   } else {
-    // Clear app state to avoid getting into a boot loop if the epub doesn't load
-    const auto path = APP_STATE.openEpubPath;
-    APP_STATE.openEpubPath = "";
-    APP_STATE.readerActivityLoadCount++;
-    APP_STATE.saveToFile();
-    activityManager.goToReader(path, allowFastInitialReaderRefresh);
+    // Save the boot-loop guard before the book loads; a splashless wake saved it already.
+    if (resume != BootResume::SplashlessWake) APP_STATE.saveToFile();
+    activityManager.goToReader(readerPath, allowFastInitialReaderRefresh);
   }
 
   if (resume == BootResume::Silent) {
