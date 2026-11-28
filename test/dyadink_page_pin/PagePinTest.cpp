@@ -55,9 +55,20 @@ TEST(PagePin, OnePageShownPinsThatPage) {
   // chapter, so panel A keeps the page until the next turn leaves it.
   expectChoice(page_pin::choose(Pick::Only, 8, 9, WHOLE, UPRIGHT), 8, false, 8);
   expectChoice(page_pin::choose(Pick::Only, 8, 9, WHOLE, UPSIDE_DOWN), 8, true, 8);
-  // The companion held panel B: the page being read, and reading goes on.
-  expectChoice(page_pin::choose(Pick::Only, 3, 10, STAGGERED, UPRIGHT), 3, true, 4);
-  expectChoice(page_pin::choose(Pick::Only, 4, 10, WHOLE, UPRIGHT), 4, false, 5);
+}
+
+TEST(PagePin, FromAHeldPanelBPinsThePageOnPanelA) {
+  // dip-q1f.41: the companion or Word notes held panel B, so panel A showed
+  // the reading page alone, odd or even, whole spreads or staggered; reading
+  // goes on from the page after it.
+  for (const bool staggered : {WHOLE, STAGGERED}) {
+    for (const uint16_t page : {3, 4, 5}) {
+      expectChoice(page_pin::choose(Pick::Only, page, 10, staggered, UPRIGHT, true), page, false, page + 1);
+      expectChoice(page_pin::choose(Pick::Only, page, 10, staggered, UPSIDE_DOWN, true), page, false, page + 1);
+    }
+  }
+  // The chapter's last page stays on panel A until the next turn leaves it.
+  expectChoice(page_pin::choose(Pick::Only, 9, 10, WHOLE, UPRIGHT, true), 9, false, 9);
 }
 
 TEST(PagePin, ASideWithNoPagePinsTheReadingPage) {

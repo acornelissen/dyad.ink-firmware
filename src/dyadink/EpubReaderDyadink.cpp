@@ -615,6 +615,7 @@ void EpubReaderActivity::requestPin(const page_pin::Pick pick) {
     if (frame) {
       pinFrame = std::move(frame);
       pinRequest = pick;
+      pinFromHeld = companionActive() || glossActive();  // before they go, below
       pinOrientation = dual_panel::orientationOf(renderer);
       ++pinSerial;
       // The companion, a pinned page and Word notes exclude each other.
@@ -639,7 +640,7 @@ void EpubReaderActivity::takePinnedPage(const int orientedMarginLeft) {
   const bool staggered = SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED;
   const bool mirrored = dual_panel::spreadMirrored(renderer);
   const auto reading = static_cast<uint16_t>(section->currentPage);
-  const auto choice = page_pin::choose(pick, reading, section->pageCount, staggered, mirrored);
+  const auto choice = page_pin::choose(pick, reading, section->pageCount, staggered, mirrored, pinFromHeld);
   auto page = choice.page >= 0 ? section->loadPage(choice.page) : nullptr;
   if (!page) {
     LOG_ERR("ERS", "Pin: could not load page %d; nothing pinned", choice.page);

@@ -353,6 +353,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // asked for; the next render draws the page into it (pinRequest, then None).
   HalMemory::PsramBuffer pinFrame;
   page_pin::Pick pinRequest = page_pin::Pick::None;
+  bool pinFromHeld = false;  // the request was made with panel B held (dip-q1f.41)
   spread::Orientation pinOrientation = spread::Orientation::Portrait;
   uint32_t pinSerial = 0;     // panel B's redraw key for this pin
   bool pinCapturing = false;  // the pinned page is being drawn, with its spread's bars

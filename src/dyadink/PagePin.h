@@ -38,8 +38,11 @@ struct Choice {
 // with no page there pins the reading page. Reading goes on from the reading
 // page, or from the page after it when that is the one pinned, so nothing is
 // skipped or repeated; with no page after it in the chapter, it stays.
+// `held`: panel B held the companion or Word notes, so panel A showed the
+// reading page alone, whatever the spread would show (dip-q1f.41).
 constexpr Choice choose(const Pick pick, const uint16_t page, const uint16_t pageCount, const bool staggered,
-                        const bool mirrored) {
+                        const bool mirrored, const bool held = false) {
+  if (held) return Choice{page, false, page + 1 < pageCount ? page + 1 : page};
   const int reading = staggered ? page : spread::leftPageOf(page);
   const spread::Shown shown = spreadBefore(page, pageCount, staggered, mirrored);
   bool fromB = shown.b == reading;
