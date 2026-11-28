@@ -121,6 +121,11 @@ class HalDisplay {
   void cleanupGrayscaleBuffers(const uint8_t* bwBuffer);
 
   void displayGrayBuffer(bool turnOffScreen = false);
+  // Starts the grey waveform and returns true while it runs, where
+  // grayscaleCapabilities().asyncGray is set; otherwise displayGrayBuffer().
+  // Finish with waitRefreshComplete() or cleanupGrayscaleBuffers() before any
+  // other call on this display. See EInkDisplay::displayGrayBufferAsync.
+  bool displayGrayBufferAsync();
 
   // Tiled grayscale: stream one band of a plane (lsbPlane selects LSB/MSB RAM)
   // straight to the controller; supportsStripGrayscale() gates the path. See

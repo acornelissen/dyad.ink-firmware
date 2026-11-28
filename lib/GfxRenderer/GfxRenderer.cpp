@@ -1780,7 +1780,10 @@ bool GfxRenderer::supportsAsyncRefresh() const { return !fadingFix && display.su
 
 HalDisplay::GrayscaleCapabilities GfxRenderer::grayscaleCapabilities(HalDisplay::GrayscaleMode mode) const {
   auto caps = display.grayscaleCapabilities(mode);
-  if (fadingFix) caps.asyncBase = false;
+  if (fadingFix) {
+    caps.asyncBase = false;
+    caps.asyncGray = false;
+  }
   return caps;
 }
 
@@ -2445,6 +2448,17 @@ void GfxRenderer::copyGrayscaleMsbBuffers() const { display.copyGrayscaleMsbBuff
 void GfxRenderer::displayGrayBuffer() const {
   display.displayGrayBuffer(fadingFix);
   absoluteGrayPlanes = false;
+}
+
+bool GfxRenderer::displayGrayBufferAsync() const {
+  // The fading fix powers the panel off after the grey, which needs the blocking path.
+  if (fadingFix) {
+    displayGrayBuffer();
+    return false;
+  }
+  const bool started = display.displayGrayBufferAsync();
+  absoluteGrayPlanes = false;
+  return started;
 }
 
 void GfxRenderer::setRenderMode(RenderMode mode) {

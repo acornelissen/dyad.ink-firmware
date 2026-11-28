@@ -402,6 +402,10 @@ class GfxRenderer {
   void copyGrayscaleLsbBuffers() const;
   void copyGrayscaleMsbBuffers() const;
   void displayGrayBuffer() const;
+  // Returns true while the grey waveform runs (grayscaleCapabilities().asyncGray);
+  // else displayGrayBuffer(). Finish with waitRefreshComplete() or
+  // cleanupGrayscaleWithFrameBuffer(), leaving the framebuffer as it is until then.
+  bool displayGrayBufferAsync() const;
   // Active input encoding, used when drawing monochrome overlays into planes.
   bool grayPlanesAreAbsolute() const { return absoluteGrayPlanes; }
   // B/W pass: draw 2-bit image pixels as a 2x2 ordered dither instead of
