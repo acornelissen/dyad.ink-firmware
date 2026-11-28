@@ -24,6 +24,7 @@ add_executable(DyadinkJacketPreview
   ${REPO_ROOT}/ulp/clock_band.c
 )
 target_include_directories(DyadinkJacketPreview PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/../dyadink_preview
   ${REPO_ROOT}/src
   ${REPO_ROOT}/ulp
   ${REPO_ROOT}/lib/EpdFont
