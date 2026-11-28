@@ -2,13 +2,17 @@
 #include <Epub/Page.h>
 #include <Epub/converters/ImageDimsProbe.h>
 #include <GfxRenderer.h>
+#include <HalMemory.h>
 #include <gtest/gtest.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -2390,4 +2394,106 @@ TEST_F(ChapterHtmlSlimParserTest, VisibleTextScannerCountsOffsetsAsTheLayoutDoes
     checked++;
   }
   EXPECT_GT(checked, 40u);
+}
+
+namespace {
+
+// Lays out a chapter file step by step; returns each page's serialized bytes and, after every
+// step, the bytes the parser reports as consumed.
+std::vector<std::string> parsePagesByStep(const std::string& htmlPath, std::vector<size_t>& consumed,
+                                          size_t& readAheadFill) {
+  GfxRenderer renderer;
+  CssParser cssParser{"/tmp"};
+  const std::string path = htmlPath;
+  ChapterHtmlSlimParser parser{nullptr,
+                               path,
+                               renderer,
+                               0,
+                               1.0f,
+                               false,
+                               0,
+                               static_cast<uint16_t>(renderer.getScreenWidth()),
+                               static_cast<uint16_t>(renderer.getScreenHeight()),
+                               false,
+                               false,
+                               {},
+                               true,
+                               "",
+                               "",
+                               0,
+                               {},
+                               nullptr,
+                               &cssParser};
+  const std::string pagePath = htmlPath + ".page";
+  std::vector<std::string> pages;
+  parser.completePageFn = [&](std::unique_ptr<Page> page, auto, auto, auto) {
+    {
+      HalFile file;
+      ASSERT_TRUE(file.open(pagePath.c_str(), "wb"));
+      ASSERT_TRUE(page->serialize(file));
+    }
+    std::ifstream in(pagePath, std::ios::binary);
+    pages.emplace_back((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  };
+  EXPECT_TRUE(parser.beginParse());
+  readAheadFill = 0;
+  for (;;) {
+    const auto status = parser.parseStep();
+    readAheadFill = std::max(readAheadFill, parser.readAheadFill_);
+    if (status == ChapterHtmlSlimParser::ParseStatus::Error) {
+      ADD_FAILURE() << "parse error";
+      break;
+    }
+    if (status == ChapterHtmlSlimParser::ParseStatus::Done) break;
+    consumed.push_back(parser.parseBytesConsumed());
+  }
+  EXPECT_TRUE(parser.finishParse());
+  std::filesystem::remove(pagePath);
+  return pages;
+}
+
+}  // namespace
+
+// With PSRAM the card is read 8 KB at a time, yet each step still parses 1 KB and the pages come
+// out byte for byte the same as reading 1 KB per step.
+TEST(ChapterHtmlSlimParserReadAhead, PsramReadsAheadWithoutChangingStepsOrPages) {
+  std::string html = "<?xml version=\"1.0\" encoding=\"utf-8\"?><html><body>";
+  for (int i = 0; html.size() < 64 * 1024; i++) {
+    html += "<p class=\"c" + std::to_string(i) + "\" title=\"" + std::string(i % 7 * 90, 'a') + "\">Paragraph " +
+            std::to_string(i) + " has <b>bold</b> words, an &amp; entity, a space and caf\xC3\xA9 text. " +
+            std::string(12, ' ') +
+            "Every line of this sentence needs enough words to wrap across the page more than once.</p>";
+    if (i % 11 == 0) html += "<!-- " + std::string(1500, 'x') + " -->";
+  }
+  // The last 8 KB read then holds several steps' worth.
+  while (html.size() % 8192 != 4000) html += ' ';
+  html += "</body></html>";
+  const auto htmlPath = (std::filesystem::temp_directory_path() / "crosspoint-read-ahead.xhtml").string();
+  {
+    std::ofstream out(htmlPath, std::ios::binary);
+    out << html;
+  }
+
+  std::vector<size_t> plainConsumed;
+  size_t plainFill = 0;
+  halMemoryTestPsramBytes = 0;
+  halMemoryTestPsramAllocations = 0;
+  const auto plain = parsePagesByStep(htmlPath, plainConsumed, plainFill);
+  EXPECT_EQ(halMemoryTestPsramAllocations, 0);
+  EXPECT_EQ(plainFill, 0u);
+
+  std::vector<size_t> psramConsumed;
+  size_t psramFill = 0;
+  halMemoryTestPsramBytes = 8u << 20;
+  const auto withPsram = parsePagesByStep(htmlPath, psramConsumed, psramFill);
+  halMemoryTestPsramBytes = 0;
+  EXPECT_EQ(halMemoryTestPsramAllocations, 1);
+  EXPECT_EQ(halMemoryTestPsramLive, 0u);
+  EXPECT_EQ(psramFill, 8192u);
+
+  ASSERT_GT(plain.size(), 3u);
+  EXPECT_EQ(withPsram, plain);
+  EXPECT_EQ(psramConsumed, plainConsumed);
+  for (size_t i = 0; i < psramConsumed.size(); i++) EXPECT_EQ(psramConsumed[i], (i + 1) * 1024) << "step " << i;
+  std::filesystem::remove(htmlPath);
 }

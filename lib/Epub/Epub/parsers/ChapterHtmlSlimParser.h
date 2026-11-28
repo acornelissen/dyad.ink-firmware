@@ -1,5 +1,6 @@
 #pragma once
 
+#include <HalMemory.h>
 #include <HalStorage.h>
 #include <expat.h>
 
@@ -239,6 +240,12 @@ class ChapterHtmlSlimParser {
   // boundaries.
   XML_Parser xmlParser_ = nullptr;
   HalFile parseFile_;
+  // With PSRAM the file is read 8 KB at a time into this buffer and still fed to expat 1 KB per
+  // parseStep(), so each step lays out as much as before. Bytes in [readAheadPos_, readAheadFill_)
+  // are read but not yet parsed.
+  HalMemory::PsramBuffer readAhead_;
+  size_t readAheadFill_ = 0;
+  size_t readAheadPos_ = 0;
   uint32_t parseStartTime_ = 0;
 
   void updateEffectiveInlineStyle();
@@ -348,6 +355,6 @@ class ChapterHtmlSlimParser {
   // Byte progress of the in-flight parse, used to estimate a still-building section's total page
   // count (a giant single-spine book never fully lays out, so its real count is unknown). Valid
   // between beginParse() and finishParse()/abortParse().
-  size_t parseBytesConsumed() { return parseFile_ ? parseFile_.position() : 0; }
+  size_t parseBytesConsumed() { return parseFile_ ? parseFile_.position() - (readAheadFill_ - readAheadPos_) : 0; }
   size_t parseTotalBytes() { return parseFile_ ? parseFile_.size() : 0; }
 };

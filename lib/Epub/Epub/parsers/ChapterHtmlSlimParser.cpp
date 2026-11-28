@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 #include <new>
 
@@ -26,7 +27,9 @@
 
 // Minimum file size (in bytes) to show indexing popup - smaller chapters don't benefit from it
 constexpr size_t MIN_SIZE_FOR_POPUP = 10 * 1024;  // 10KB
+// Expat gets 1 KB per parse step; with PSRAM the card is read 8 KB at a time (see readAhead_).
 constexpr size_t PARSE_BUFFER_SIZE = 1024;
+constexpr size_t READ_AHEAD_SIZE = 8 * 1024;
 
 // This number comes from PR #73
 // If we have > 750 words buffered up, perform the layout and consume out all but the last line
@@ -2887,6 +2890,17 @@ bool ChapterHtmlSlimParser::beginParse() {
     return false;
   }
 
+  readAheadFill_ = 0;
+  readAheadPos_ = 0;
+  readAhead_.reset();
+  // Decided the way the font caches decide; without the buffer the file is read 1 KB per step.
+  if (HalMemory::getPsramHeap().totalBytes > 0) {
+    readAhead_ = HalMemory::allocatePsram(READ_AHEAD_SIZE);
+    if (!readAhead_) {
+      LOG_ERR("EHP", "OOM: %u B PSRAM read-ahead; reading 1 KB per step", static_cast<unsigned>(READ_AHEAD_SIZE));
+    }
+  }
+
   // Get file size to decide whether to show indexing popup.
   if (popupFn && parseFile_.size() >= MIN_SIZE_FOR_POPUP) {
     popupFn();
@@ -2915,14 +2929,26 @@ ChapterHtmlSlimParser::ParseStatus ChapterHtmlSlimParser::parseStep() {
     return ParseStatus::Error;
   }
 
-  const size_t len = parseFile_.read(buf, PARSE_BUFFER_SIZE);
+  size_t len = 0;
+  if (readAhead_) {
+    if (readAheadPos_ == readAheadFill_) {
+      const int got = parseFile_.read(readAhead_.get(), READ_AHEAD_SIZE);
+      readAheadFill_ = got > 0 ? static_cast<size_t>(got) : 0;
+      readAheadPos_ = 0;
+    }
+    len = std::min(PARSE_BUFFER_SIZE, readAheadFill_ - readAheadPos_);
+    memcpy(buf, readAhead_.get() + readAheadPos_, len);
+    readAheadPos_ += len;
+  } else {
+    len = parseFile_.read(buf, PARSE_BUFFER_SIZE);
+  }
 
   if (len == 0 && parseFile_.available() > 0) {
     LOG_ERR("EHP", "File read error");
     return ParseStatus::Error;
   }
 
-  const int done = parseFile_.available() == 0;
+  const int done = parseFile_.available() == 0 && readAheadPos_ == readAheadFill_;
 
   if (XML_ParseBuffer(xmlParser_, static_cast<int>(len), done) == XML_STATUS_ERROR) {
     if (stopRequested) return ParseStatus::Error;
@@ -2947,6 +2973,9 @@ void ChapterHtmlSlimParser::abortParse() {
   if (parseFile_.isOpen()) {
     parseFile_.close();
   }
+  readAhead_.reset();
+  readAheadFill_ = 0;
+  readAheadPos_ = 0;
 }
 
 void ChapterHtmlSlimParser::requestStop() {
@@ -2970,6 +2999,9 @@ bool ChapterHtmlSlimParser::finishParse() {
     xmlParser_ = nullptr;
   }
   parseFile_.close();
+  readAhead_.reset();
+  readAheadFill_ = 0;
+  readAheadPos_ = 0;
 
   // Process last page if there is still text
   if (currentTextBlock) {
