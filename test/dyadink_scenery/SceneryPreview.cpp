@@ -11,19 +11,14 @@
 //   DyadinkSceneryPreview <output directory>
 // Each sample gets NAME-SEASON.png, a column for each pet and pose, and
 // NAME-SEASON-zoom.png, the rows round the floor of each column at 3x.
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
-#include "../dyadink_jacket/JacketFaces.h"
-#include "PreviewDraw.h"
+#include "PreviewPages.h"
 #include "clock_band.h"
-#include "dyadink/CoverFrame.h"
 #include "dyadink/CoverScenery.h"
-#include "dyadink/JacketPattern.h"
-#include "dyadink/JacketType.h"
 #include "dyadink/PetSprites.h"
 #include "dyadink/ReadingLog.h"
 #include "pet.h"
@@ -32,51 +27,11 @@ namespace {
 constexpr int W = cover_scenery::WIDTH;
 constexpr int H = cover_scenery::HEIGHT;
 constexpr int ROW_BYTES = cover_scenery::ROW_BYTES;
-using Frame = std::vector<uint8_t>;  // H rows of ROW_BYTES, 1 = white
-
-preview::Face titleFaces[] = {preview::Face(jacket_host::TITLE_DATA[0]), preview::Face(jacket_host::TITLE_DATA[1]),
-                              preview::Face(jacket_host::TITLE_DATA[2])};
-preview::Face authorFaces[] = {preview::Face(jacket_host::AUTHOR_DATA[0]), preview::Face(jacket_host::AUTHOR_DATA[1])};
-
-bool white(const Frame& f, const int x, const int y) { return (f[y * ROW_BYTES + x / 8] >> (7 - x % 8)) & 1; }
-
-void drawText(preview::Face& face, Frame& f, const int x, const int y, const std::string& text) {
-  preview::drawText(face, preview::plotPacked(f, W, H, ROW_BYTES), x, y, text);
-}
-
-int lineHeight(const preview::Face& face) { return face.data->advanceY; }
-
-// Greedy word wrap to `width`, each line drawn from `x`, or centred.
-int drawParagraph(preview::Face& face, Frame& f, const int x, int y, const int width, const std::string& text,
-                  const bool centred, const int maxLines = 64) {
-  std::string line;
-  size_t start = 0;
-  int lines = 0;
-  const auto flush = [&] {
-    if (lines++ >= maxLines) return;
-    const int w = jacket_host::width(face.font, line);
-    drawText(face, f, centred ? (W - w) / 2 : x, y, line);
-    y += lineHeight(face);
-    line.clear();
-  };
-  while (start < text.size()) {
-    size_t end = text.find(' ', start);
-    if (end == std::string::npos) end = text.size();
-    const std::string word = text.substr(start, end - start);
-    const std::string tried = line.empty() ? word : line + " " + word;
-    if (!line.empty() && jacket_host::width(face.font, tried) > width) {
-      flush();
-      line = word;
-    } else {
-      line = tried;
-    }
-    start = end + 1;
-  }
-  if (!line.empty()) flush();
-  return y;
-}
-
-Frame whitePage() { return Frame(static_cast<size_t>(H) * ROW_BYTES, 0xFF); }
+namespace page = preview::page;
+using page::Frame;
+using preview::authorFaces;
+using preview::titleFaces;
+static_assert(W == page::WIDTH && H == page::HEIGHT, "the scenery is a frame's size");
 
 void fillRect(Frame& f, const int x0, const int y0, const int w, const int h) {
   const auto plot = preview::plotPacked(f, W, H, ROW_BYTES);
@@ -93,10 +48,10 @@ struct PetFloor {
 };
 Frame bookInfoPage(const std::string& title, const std::string& author, const int percent, PetFloor& floor) {
   constexpr int MARGIN = 24, TEXT_WIDTH = W - 2 * MARGIN, BAR_HEIGHT = 14;
-  Frame f = whitePage();
-  const int y = drawParagraph(titleFaces[0], f, MARGIN, 48, TEXT_WIDTH, title, true, 5);
-  drawParagraph(authorFaces[0], f, MARGIN, y + 16, TEXT_WIDTH, author, true, 2);
-  const int percentHeight = lineHeight(authorFaces[0]);
+  Frame f = page::whitePage();
+  const int y = page::drawParagraph(titleFaces[0], f, MARGIN, 48, TEXT_WIDTH, title, true, 5);
+  page::drawParagraph(authorFaces[0], f, MARGIN, y + 16, TEXT_WIDTH, author, true, 2);
+  const int percentHeight = page::lineHeight(authorFaces[0]);
   const int barY = CLOCK_BAND_FIRST_ROW - 32 - percentHeight - 10 - BAR_HEIGHT;
   fillRect(f, MARGIN, barY, TEXT_WIDTH, 2);
   fillRect(f, MARGIN, barY + BAR_HEIGHT - 2, TEXT_WIDTH, 2);
@@ -105,7 +60,8 @@ Frame bookInfoPage(const std::string& title, const std::string& author, const in
   const int fill = (TEXT_WIDTH - 8) * percent / 100;
   fillRect(f, MARGIN + 4, barY + 4, fill, BAR_HEIGHT - 8);
   const std::string label = std::to_string(percent) + "%";
-  drawText(authorFaces[0], f, (W - jacket_host::width(authorFaces[0].font, label)) / 2, barY + BAR_HEIGHT + 10, label);
+  page::drawText(authorFaces[0], f, (W - jacket_host::width(authorFaces[0].font, label)) / 2, barY + BAR_HEIGHT + 10,
+                 label);
   floor = PetFloor{barY, MARGIN, MARGIN + 4 + fill};
   return f;
 }
@@ -114,8 +70,8 @@ Frame bookInfoPage(const std::string& title, const std::string& author, const in
 // the title, then the line down to TEXT_BOTTOM - 24.
 Frame lastLinePage() {
   constexpr int MARGIN = 24;
-  Frame f = whitePage();
-  const int top = drawParagraph(titleFaces[2], f, MARGIN, 40, W - 2 * MARGIN, "Middlemarch", true) + 28;
+  Frame f = page::whitePage();
+  const int top = page::drawParagraph(titleFaces[2], f, MARGIN, 40, W - 2 * MARGIN, "Middlemarch", true) + 28;
   const int bottom = CLOCK_BAND_FIRST_ROW - 24;
   const std::string line =
       "But the effect of her being on those around her was incalculably diffusive: for the growing good of the "
@@ -123,7 +79,7 @@ Frame lastLinePage() {
       "have been, is half owing to the number who lived faithfully a hidden life, and rest in unvisited tombs. "
       "Her finely touched spirit had still its fine issues, though they were not widely visible.";
   // As drawLastLine does: lines from the top, centred in the room, that fit.
-  const int lh = lineHeight(titleFaces[0]);
+  const int lh = page::lineHeight(titleFaces[0]);
   std::vector<std::string> lines;
   {
     std::string cur;
@@ -147,62 +103,10 @@ Frame lastLinePage() {
   if (static_cast<int>(lines.size()) > fits) lines.erase(lines.begin(), lines.end() - fits);
   int y = top + std::max(0, (bottom - top - static_cast<int>(lines.size()) * lh) / 2);
   for (const auto& l : lines) {
-    drawText(titleFaces[0], f, MARGIN, y, l);  // the 18 px face's metrics
+    page::drawText(titleFaces[0], f, MARGIN, y, l);  // the 18 px face's metrics
     y += lh;
   }
   return f;
-}
-
-// CoverInfo.cpp's buildJacketFrame, as JacketPreview.cpp draws it.
-Frame jacketPage() {
-  using namespace jacket;
-  const Plan plan = jacket::plan("Wuthering Heights", "Emily Bronte", "/Books/wuthering.epub", jacket_host::Faces{});
-  Frame f = whitePage();
-  for (size_t i = 0; i < plan.titleLines.size(); ++i) {
-    drawText(titleFaces[plan.titleSize], f, MARGIN, plan.layout.titleTop + static_cast<int>(i) * plan.titleLeading,
-             plan.titleLines[i]);
-  }
-  if (!plan.author.empty()) drawText(authorFaces[plan.authorSize], f, MARGIN, plan.layout.authorTop, plan.author);
-  uint8_t row[ROW_BYTES];
-  for (int y = 0; y < H; ++y) {
-    if (artRow(plan.pattern, plan.layout.fieldRows, y, row)) memcpy(&f[y * ROW_BYTES], row, ROW_BYTES);
-  }
-  return f;
-}
-
-// A picture cover: soft light and dark shapes, dithered as a real cover is,
-// dark low down where the pet stands.
-Frame picturePage() {
-  Frame f = whitePage();
-  const auto source = [](const int y, uint8_t* grey) {
-    for (int x = 0; x < W; ++x) {
-      const float dx = (x - 120.0f) / 150, dy = (y - 200.0f) / 220;
-      const float sun = std::exp(-(dx * dx + dy * dy) * 2.5f);
-      const float hill = y > 380 + 40 * std::sin(x / 50.0f) ? 0.35f : 0.0f;
-      const float v = 0.25f + 0.7f * sun - hill + 0.25f * static_cast<float>(x) / W;
-      grey[x] = static_cast<uint8_t>(std::fmax(0, std::fmin(255, v * 255)));
-    }
-    return true;
-  };
-  const auto sink = [&f](const int y, const uint8_t* row) {
-    memcpy(&f[y * ROW_BYTES], row, ROW_BYTES);
-    return true;
-  };
-  cover_frame::render(W, H, cover_frame::Fit::Fill, source, sink);
-  return f;
-}
-
-void bandOver(Frame& f) {
-  int8_t cells[5];
-  clock_band_glyphs(10 * 60 + 24, 0, cells);
-  for (int y = CLOCK_BAND_FIRST_ROW; y < H; ++y) {
-    const int bandRow = y - CLOCK_BAND_FIRST_ROW;
-    if (bandRow < CLOCK_BAND_ROWS) {
-      clock_band_line(cells, nullptr, nullptr, bandRow, &f[y * ROW_BYTES]);
-    } else {
-      memset(&f[y * ROW_BYTES], 0, ROW_BYTES);  // the date's rows, left black as JacketPreview does
-    }
-  }
 }
 
 struct Sample {
@@ -244,7 +148,7 @@ Frame shown(const Sample& s, const cover_scenery::Overlay& o, const int characte
   const int top = s.floor.row - PET_HEIGHT;
   Frame kept = s.frame;
   for (int r = 0; r < PET_HEIGHT; ++r) cover_scenery::applyRow(o, top + r, &kept[(top + r) * ROW_BYTES]);
-  if (s.band) bandOver(f);
+  if (s.band) page::bandOver(f);
   for (int r = 0; r < PET_HEIGHT; ++r) {
     pet_strip_line(&pet_sprites::SPRITES[character - 1][0][0], &pose, r, &kept[(top + r) * ROW_BYTES],
                    &f[(top + r) * ROW_BYTES]);
@@ -255,7 +159,7 @@ Frame shown(const Sample& s, const cover_scenery::Overlay& o, const int characte
 std::vector<uint8_t> grey(const Frame& f) {
   std::vector<uint8_t> g(static_cast<size_t>(W) * H);
   for (int y = 0; y < H; ++y) {
-    for (int x = 0; x < W; ++x) g[y * W + x] = white(f, x, y) ? 255 : 0;
+    for (int x = 0; x < W; ++x) g[y * W + x] = page::white(f, x, y) ? 255 : 0;
   }
   return g;
 }
@@ -280,9 +184,12 @@ int main(const int argc, char** argv) {
                                 "Robert Louis Stevenson", 35, longFloor);
   const PetFloor band{CLOCK_BAND_FIRST_ROW, 0, W};
   Sample samples[] = {
-      {"picture", picturePage(), true, true, band},        {"picture-noband", picturePage(), true, false, {H, 0, W}},
-      {"jacket", jacketPage(), false, true, band},         {"bookinfo", book, false, true, bookFloor},
-      {"bookinfo-long", longBook, false, true, longFloor}, {"lastline", lastLinePage(), false, true, band},
+      {"picture", page::picturePage(0.25f), true, true, band},
+      {"picture-noband", page::picturePage(0.25f), true, false, {H, 0, W}},
+      {"jacket", page::jacketPage(), false, true, band},
+      {"bookinfo", book, false, true, bookFloor},
+      {"bookinfo-long", longBook, false, true, longFloor},
+      {"lastline", lastLinePage(), false, true, band},
   };
   const Column columns[] = {
       {PET_HOWARD, PET_FRAME_STAND, 0, 0.0f}, {PET_HOWARD, PET_FRAME_WALK_A, 1, 0.5f},

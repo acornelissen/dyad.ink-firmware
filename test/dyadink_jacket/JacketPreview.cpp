@@ -9,26 +9,19 @@
 // all under the clock band (its digits from ulp/clock_band.c; the date rows
 // are left black).
 #include <cstdio>
-#include <cstring>
 #include <iterator>
 #include <string>
 #include <vector>
 
 #include "JacketFaces.h"
-#include "PreviewDraw.h"
-#include "clock_band.h"
+#include "PreviewPages.h"
 #include "dyadink/JacketPattern.h"
 #include "dyadink/JacketType.h"
 
 namespace {
+using preview::authorFaces;
 using preview::Image;
-
-// JacketFaces.h's faces, drawn with PreviewDraw.h.
-preview::Face titleFaces[] = {preview::Face(jacket_host::TITLE_DATA[0]), preview::Face(jacket_host::TITLE_DATA[1]),
-                              preview::Face(jacket_host::TITLE_DATA[2])};
-preview::Face authorFaces[] = {preview::Face(jacket_host::AUTHOR_DATA[0]), preview::Face(jacket_host::AUTHOR_DATA[1])};
-static_assert(std::size(titleFaces) == jacket_host::TITLE_SIZES && std::size(authorFaces) == jacket_host::AUTHOR_SIZES,
-              "one drawing face per JacketFaces.h face");
+using preview::titleFaces;
 
 struct Book {
   const char* name;
@@ -56,21 +49,6 @@ Image jacketFor(const Book& book, jacket::Plan& plan) {
     for (int x = 0; x < WIDTH; ++x) image[y * WIDTH + x] = ((row[x / 8] >> (7 - x % 8)) & 1) ? 0 : 1;
   }
   return image;
-}
-
-void bandOver(Image& image) {
-  int8_t cells[5];
-  clock_band_glyphs(10 * 60 + 24, 0, cells);
-  uint8_t line[CLOCK_LCD_ROW_BYTES];
-  for (int y = CLOCK_BAND_FIRST_ROW; y < CLOCK_LCD_HEIGHT; ++y) {
-    const int bandRow = y - CLOCK_BAND_FIRST_ROW;
-    if (bandRow < CLOCK_BAND_ROWS) {
-      clock_band_line(cells, nullptr, nullptr, bandRow, line);
-    } else {
-      std::memset(line, 0, sizeof(line));
-    }
-    for (int x = 0; x < jacket::WIDTH; ++x) image[y * jacket::WIDTH + x] = ((line[x / 8] >> (7 - x % 8)) & 1) ? 0 : 1;
-  }
 }
 
 const char* familyName(const jacket::Family family) {
@@ -136,7 +114,7 @@ int main(const int argc, char** argv) {
            familyName(p.family), p.period, p.ink, p.variant, p.flip ? " flipped" : "", p.inverse ? " inverse" : "",
            plan.layout.fieldRows, 18 - 2 * plan.titleSize, plan.titleLines.size(),
            plan.author.empty() ? "none" : (plan.authorSize == 0 ? "14 pt" : "12 pt"));
-    bandOver(image);
+    preview::page::bandOverImage(image);
     const int left = GUTTER + (i % COLUMNS) * (jacket::WIDTH + GUTTER);
     const int top = GUTTER + (i / COLUMNS) * (jacket::HEIGHT + GUTTER);
     for (int y = 0; y < jacket::HEIGHT; ++y) {
