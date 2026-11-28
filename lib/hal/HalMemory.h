@@ -24,4 +24,13 @@ class HalMemory {
   static HeapStats getDefaultHeap();
   static HeapStats getInternalHeap();
   static HeapStats getPsramHeap();
+
+  // Figures for the pool malloc() and new try first for one block of `bytes`.
+  // When the build routes malloc to PSRAM and PSRAM is present, a request above
+  // CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL reads the PSRAM heap. Every other
+  // request reads the internal heap, the same figures as ESP.getFreeHeap() and
+  // ESP.getMaxAllocHeap(). malloc tries the other pool if the first is full;
+  // this does not count that. Use it to ask whether a block fits, not to keep
+  // internal headroom.
+  static HeapStats heapFor(size_t bytes);
 };
