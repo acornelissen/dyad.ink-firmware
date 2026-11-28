@@ -73,7 +73,7 @@ enum class Layout : uint8_t {
   Single,     // one page
   Spread,     // whole spreads: two pages a turn
   Staggered,  // a spread, one page a turn
-  Companion,  // one page, panel B held (the companion or a pinned page)
+  Companion,  // one page, panel B held (the companion, a pinned page or Word notes)
 };
 
 struct Pages {

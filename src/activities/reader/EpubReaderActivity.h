@@ -22,6 +22,8 @@
 #include "components/OptionPopup.h"
 #include "dyadink/ChapterCard.h"
 #include "dyadink/ColophonRecord.h"
+#include "dyadink/Gloss.h"
+#include "dyadink/GlossSession.h"
 #include "dyadink/JumpBack.h"
 #include "dyadink/PagePin.h"
 #include "dyadink/PetStats.h"
@@ -339,12 +341,13 @@ class EpubReaderActivity final : public ReaderActivity {
   bool spreadOnePage() const;
   // The companion shows only on portrait spreads (dip-q1f.8).
   bool companionActive() const;
-  // Panel B held by the companion or a pinned page: panel A reads one page at
-  // a time and carries the whole status bar.
+  // Panel B held by the companion, a pinned page or Word notes, one at a time:
+  // panel A reads one page at a time and carries the whole status bar.
   bool panelBHeld() const;
   // Running heads and a status bar on each panel: a spread with a page on each,
   // or the page a pin is taking from one.
   bool spreadBarsShown() const;
+  void toggleCompanion();
   // dip-q1f.24: a page pinned to panel B, kept as a black and white copy of
   // its panel's framebuffer in PSRAM for this reader's life. Allocated when
   // asked for; the next render draws the page into it (pinRequest, then None).
@@ -361,6 +364,23 @@ class EpubReaderActivity final : public ReaderActivity {
   void dropPin();         // under the render lock
   StrId pinRowLabel() const;
   bool pinRowAsks() const;
+  // dip-q1f.25: Word notes, the page's uncommon words defined on panel B.
+  // Portrait spreads only, as the companion.
+  bool glossShown = false;
+  bool glossActive() const;
+  void toggleWordNotes();
+  void dropWordNotes();  // under the render lock
+  // While Word notes are on: the list, the dictionary and the pages done.
+  std::unique_ptr<gloss_panel::Session, gloss_panel::SessionDeleter> glossSession;
+  // The page panel A shows with Word notes, set by the render that drew it.
+  gloss::PageKey glossPage;
+  // Panel B's Word notes in renderSpreadRightPage(), into panel A's framebuffer.
+  void drawGlossInRender();
+  // One bounded step of Word notes' work after the page shows, in a loop
+  // frame whose input did nothing. True when it did some.
+  bool glossTick();
+  // The words of `page` as text (last_line::joinWords), and whether it opens a paragraph.
+  static std::string pageText(const Page& page, bool* startsParagraph);
   // dip-q1f.3: the footnote action shows the notes on panel B, beside the page.
   bool notesBesidePage() const;
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for

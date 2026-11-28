@@ -183,6 +183,13 @@ void showPassage(const char* chapter, const char* position, const char* text, si
 // keys move it. Refreshed in the background, so the next step is not held up.
 void showSelection(const std::string& text, bool fits);
 
+// dip-q1f.25: panel B drawn by `draw` between renders, in the reader's
+// `orientation`, for a panel B the reader fills once its page shows. Panel B's
+// hints are left off (the reader's keys are on panel A's side). Refreshed in
+// the background; call with the render lock held.
+void showDrawn(GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
+               const void* context);
+
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).
 void deepSleep();

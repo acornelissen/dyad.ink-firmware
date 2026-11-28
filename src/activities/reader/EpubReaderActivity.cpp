@@ -67,6 +67,7 @@
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/CoverInfo.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/GlossPanel.h"
 #include "dyadink/NotesPanelActivity.h"
 #include "dyadink/PaceStore.h"
 #include "dyadink/SpreadLayout.h"
@@ -753,8 +754,9 @@ void EpubReaderActivity::onExit() {
   saveCoverHighlight();
   saveLastLineForCover();
   saveHomePlace();
-  turnPages.clear();  // dip-7cg.76.4
-  dropPin();          // dip-q1f.24
+  turnPages.clear();     // dip-7cg.76.4
+  dropPin();             // dip-q1f.24
+  glossSession.reset();  // dip-q1f.25: its list file, list and dictionary
 #endif
   ReaderActivity::onExit();
 }
@@ -1206,6 +1208,7 @@ void EpubReaderActivity::loop() {
       cover_display::showBook(*epub);
       return;
     }
+    if (glossTick()) return;  // dip-q1f.25: Word notes before more of the chapter
 #endif
     backgroundBuildTick();
     return;
@@ -1414,22 +1417,16 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       openLoupe();  // dip-q1f.27
       break;
     }
-    case EpubReaderMenuActivity::MenuAction::COMPANION: {
-      // dip-q1f.5: panel B switches between the next page and the companion.
-      if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
-        {
-          RenderLock lock;
-          dropPin();  // dip-q1f.24: the companion and a pinned page exclude each other
-        }
-        companionShown = !companionShown;
-      }
-      requestUpdate();
+    case EpubReaderMenuActivity::MenuAction::COMPANION:
+      toggleCompanion();  // dip-q1f.5
       break;
-    }
     case EpubReaderMenuActivity::MenuAction::PIN_PAGE: {
       pinOrUnpinPage();  // dip-q1f.24
       break;
     }
+    case EpubReaderMenuActivity::MenuAction::WORD_NOTES:
+      toggleWordNotes();  // dip-q1f.25
+      break;
     case EpubReaderMenuActivity::MenuAction::SEARCH: {
       // dip-q1f.31: from the page being read; a hit comes back as a position.
       uint32_t offset = 0;
@@ -2946,8 +2943,8 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
   }
 
 #if FREEINK_DEVICE_DYADINK
-  // dip-q1f.5: with panel B held (the companion, a pinned page), panel A
-  // carries the whole bar.
+  // dip-q1f.5: with panel B held (the companion, a pinned page, Word notes),
+  // panel A carries the whole bar.
   if (spreadBarsShown()) {
     // dip-7cg.30: running heads, as in a printed book. The left (or top) page
     // carries the book title, or a note in its place; the right the chapter.

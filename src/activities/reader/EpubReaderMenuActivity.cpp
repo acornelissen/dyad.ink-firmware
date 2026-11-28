@@ -48,11 +48,11 @@ void EpubReaderMenuActivity::arrangeForDyadink() {
   // Go home third, not first: the menu opens on the first row, and a stray
   // SELECT should not leave the book.
   static constexpr MenuAction ORDER[] = {
-      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,        MenuAction::SEARCH,
-      MenuAction::BOOKMARKS,      MenuAction::FOOTNOTES,       MenuAction::SAVE_CLIPPING,  MenuAction::VIEW_CLIPPINGS,
-      MenuAction::COMPANION,      MenuAction::PIN_PAGE,        MenuAction::TEXT_SETTINGS,  MenuAction::NIGHT_MODE,
-      MenuAction::FRONTLIGHT,     MenuAction::ROTATE_SCREEN,   MenuAction::AUTO_PAGE_TURN, MenuAction::GO_TO_PERCENT,
-      MenuAction::DICTIONARY,     MenuAction::BLUETOOTH,       MenuAction::SYNC,
+      MenuAction::SELECT_CHAPTER, MenuAction::TOGGLE_BOOKMARK, MenuAction::GO_HOME,       MenuAction::SEARCH,
+      MenuAction::BOOKMARKS,      MenuAction::FOOTNOTES,       MenuAction::SAVE_CLIPPING, MenuAction::VIEW_CLIPPINGS,
+      MenuAction::COMPANION,      MenuAction::PIN_PAGE,        MenuAction::WORD_NOTES,    MenuAction::TEXT_SETTINGS,
+      MenuAction::NIGHT_MODE,     MenuAction::FRONTLIGHT,      MenuAction::ROTATE_SCREEN, MenuAction::AUTO_PAGE_TURN,
+      MenuAction::GO_TO_PERCENT,  MenuAction::DICTIONARY,      MenuAction::BLUETOOTH,     MenuAction::SYNC,
   };
   static constexpr MenuAction RARE[] = {MenuAction::SCREENSHOT, MenuAction::DISPLAY_QR, MenuAction::DELETE_CACHE};
   std::vector<MenuItem> arranged;
@@ -140,7 +140,8 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   // reader in portrait (tall mode's landscape spreads show no companion).
   if (dual_panel::present() && spread::isPortrait(static_cast<spread::Orientation>(SETTINGS.orientation))) {
     items.push_back({MenuAction::COMPANION, StrId::STR_COMPANION_PANEL});
-    items.push_back({MenuAction::PIN_PAGE, StrId::STR_PIN_PAGE});  // dip-q1f.24, relabelled by the reader
+    items.push_back({MenuAction::PIN_PAGE, StrId::STR_PIN_PAGE});      // dip-q1f.24, relabelled by the reader
+    items.push_back({MenuAction::WORD_NOTES, StrId::STR_WORD_NOTES});  // dip-q1f.25
   }
   items.push_back({MenuAction::SEARCH, StrId::STR_SEARCH});                         // dip-q1f.31
   if (loupe_entry::take()) items.push_back({MenuAction::LOUPE, StrId::STR_LOUPE});  // dip-q1f.27
@@ -335,8 +336,8 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
     else if (action == MenuAction::SELECT_CHAPTER || action == MenuAction::BOOKMARKS ||
              action == MenuAction::FOOTNOTES || action == MenuAction::VIEW_CLIPPINGS ||
              action == MenuAction::TEXT_SETTINGS || action == MenuAction::GO_TO_PERCENT ||
-             action == MenuAction::DICTIONARY || action == MenuAction::COMPANION || action == MenuAction::MORE ||
-             (action == MenuAction::PIN_PAGE && pinRowOpensScreen)) {
+             action == MenuAction::DICTIONARY || action == MenuAction::COMPANION || action == MenuAction::WORD_NOTES ||
+             action == MenuAction::MORE || (action == MenuAction::PIN_PAGE && pinRowOpensScreen)) {
       menuRowItems[i].value = "\u203A";
     }
 #endif

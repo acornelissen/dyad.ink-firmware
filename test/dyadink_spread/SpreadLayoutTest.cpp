@@ -301,6 +301,17 @@ TEST(SpreadLayout, CompanionStaysOnPanelBAcrossTurns) {
   EXPECT_EQ(refresh(before, (spread::Shown{0, spread::COMPANION}), chapter), spread::BOTH);
 }
 
+// dip-q1f.25: Word notes hold panel B as the companion does; the reader
+// refreshes panel B itself once the new page's notes are ready.
+TEST(SpreadLayout, WordNotesStayOnPanelBAcrossTurns) {
+  const spread::Shown before{4, spread::GLOSS};
+  EXPECT_EQ(refresh(before, (spread::Shown{5, spread::GLOSS})), spread::PANEL_A);
+  // Turned on from a page, or from the companion: panel B is refreshed, panel A
+  // keeps its page.
+  EXPECT_EQ(refresh((spread::Shown{4, 5}), before), spread::PANEL_B);
+  EXPECT_EQ(refresh((spread::Shown{4, spread::COMPANION}), before), spread::PANEL_B);
+}
+
 // dip-q1f.8: tall mode, two landscape pages stacked.
 TEST(SpreadLayout, SpreadsInPortraitAndInLandscapeWithTallMode) {
   using O = spread::Orientation;

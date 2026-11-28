@@ -1130,6 +1130,22 @@ void showSelection(const std::string& text, const bool fits) {
   refreshPending = true;
 }
 
+void showDrawn(const GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
+               const void* context) {
+  visitState.claimed = true;
+  if (!panelBPresent || !draw) return;
+  settle();
+  shownKey = "\x01";
+  shownHints = NO_HINTS;
+  const auto previous = rendererB.getOrientation();
+  rendererB.setOrientation(orientation);
+  rendererB.clearScreen();
+  draw(rendererB, context);
+  rendererB.setOrientation(previous);
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
 void showSleepScreen(const std::string& bookPath) {
   visitState.claimed = true;
   if (!panelBPresent) return;

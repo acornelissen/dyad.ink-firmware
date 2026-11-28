@@ -1,6 +1,6 @@
 // dip-2hi.5: EpubReaderActivity's dyad.ink-only members, kept out of upstream's
 // file so a CrossPoint sync does not have to merge them: two-page spreads,
-// panel B's chapter card and companion, the notes panel, the closing bookmark,
+// panel B's chapter card, companion and Word notes, the notes panel, the closing bookmark,
 // the cover's highlight and last line, jump-back and button chords.
 #include <BoardConfig.h>
 
@@ -77,6 +77,7 @@
 #include "dyadink/CoverHighlight.h"
 #include "dyadink/CoverInfo.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/GlossPanel.h"
 #include "dyadink/HomePlace.h"
 #include "dyadink/LastLine.h"
 #include "dyadink/LoupeActivity.h"
@@ -144,15 +145,11 @@ void EpubReaderActivity::saveCoverHighlight() const {
   cover_info::saveHighlight(bookPath, text);
 }
 
-std::string EpubReaderActivity::lastLineHere() const {
-  // dip-q1f.9: the last sentence on the page before the reading position,
-  // one the reader has read. The words are joined by their places in the
-  // source, so a word split at an italic stays whole.
-  if (!section || section->currentPage <= 0) return std::string();
-  const auto page = section->loadPage(section->currentPage - 1);
-  if (!page) return std::string();
+std::string EpubReaderActivity::pageText(const Page& page, bool* const startsParagraph) {
+  // The words are joined by their places in the source, so a word split at an
+  // italic stays whole.
   std::vector<last_line::Word> words;
-  for (const auto& element : page->elements) {
+  for (const auto& element : page.elements) {
     if (element->getTag() != TAG_PageLine) continue;
     const TextBlock* block = static_cast<const PageLine&>(*element).getBlock();
     if (!block) continue;
@@ -163,8 +160,19 @@ std::string EpubReaderActivity::lastLineHere() const {
                        i + 1 == count, block->wordStartsParagraph(i), source.start, source.end});
     }
   }
-  const bool startsParagraph = !words.empty() && words.front().startsParagraph;
-  return last_line::lastSentence(last_line::joinWords(words), last_line::MAX_CHARS, startsParagraph);
+  if (startsParagraph) *startsParagraph = !words.empty() && words.front().startsParagraph;
+  return last_line::joinWords(words);
+}
+
+std::string EpubReaderActivity::lastLineHere() const {
+  // dip-q1f.9: the last sentence on the page before the reading position,
+  // one the reader has read.
+  if (!section || section->currentPage <= 0) return std::string();
+  const auto page = section->loadPage(section->currentPage - 1);
+  if (!page) return std::string();
+  bool startsParagraph = false;
+  const std::string text = pageText(*page, &startsParagraph);
+  return last_line::lastSentence(text, last_line::MAX_CHARS, startsParagraph);
 }
 
 void EpubReaderActivity::saveHomePlace() const {
@@ -363,6 +371,14 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
                            dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB;
     if (unchanged) return;
     drawCompanion();
+  } else if (glossActive()) {
+    // dip-q1f.25: a turn leaves Word notes on panel B as they are, when nothing
+    // else has drawn there; glossTick() fills in the new page's once it shows.
+    glossPage = gloss::PageKey{sectionSerial, currentSpineIndex, left};
+    const bool unchanged = spreadRenderIsTurn && spreadShown.valid && spreadShown.b == spread::GLOSS &&
+                           dual_panel::refreshCount(dual_panel::PANEL_B) == spreadShown.refreshesB;
+    if (unchanged) return;
+    drawGlossInRender();
   } else if (!dual_panel::spreadMirrored(renderer) && chapterCardShows(right == spread::NONE, left)) {
     drawChapterCard();
   } else if (right >= 0) {
@@ -527,10 +543,22 @@ bool EpubReaderActivity::companionActive() const {
   return companionShown && spread::isPortrait(dual_panel::orientationOf(renderer));
 }
 
-bool EpubReaderActivity::panelBHeld() const { return companionActive() || pagePinned(); }
+bool EpubReaderActivity::panelBHeld() const { return companionActive() || pagePinned() || glossActive(); }
 
 bool EpubReaderActivity::spreadBarsShown() const {
   return dual_panel::spreadActive(renderer) && (!panelBHeld() || pinCapturing);
+}
+
+void EpubReaderActivity::toggleCompanion() {
+  // dip-q1f.5: panel B switches between the next page and the companion. It,
+  // a pinned page and Word notes exclude each other.
+  if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
+    RenderLock lock;
+    dropPin();
+    companionShown = !companionShown;
+    if (companionShown) dropWordNotes();
+  }
+  requestUpdate();
 }
 
 bool EpubReaderActivity::pagePinned() const {
@@ -589,7 +617,9 @@ void EpubReaderActivity::requestPin(const page_pin::Pick pick) {
       pinRequest = pick;
       pinOrientation = dual_panel::orientationOf(renderer);
       ++pinSerial;
-      companionShown = false;  // the companion and a pinned page exclude each other
+      // The companion, a pinned page and Word notes exclude each other.
+      companionShown = false;
+      dropWordNotes();
     } else {
       LOG_ERR("ERS", "OOM: pinned page (%u bytes of PSRAM); nothing pinned", static_cast<unsigned>(bytes));
       // The reader's timed message popup.
@@ -663,6 +693,119 @@ void EpubReaderActivity::dropPin() {
   pinFrame.reset();
   pinRequest = page_pin::Pick::None;
   spreadShown.valid = false;  // the next spread refreshes both panels
+}
+
+bool EpubReaderActivity::glossActive() const {
+  // dip-q1f.25: where the companion shows, and in its place.
+  return glossShown && spread::isPortrait(dual_panel::orientationOf(renderer));
+}
+
+void EpubReaderActivity::toggleWordNotes() {
+  // dip-q1f.25: panel B switches between the next page and Word notes. Their
+  // session is made by the first render that draws them and freed here; turned
+  // to landscape they stay on, hidden, as the companion does.
+  if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
+    RenderLock lock;
+    glossShown = !glossShown;
+    glossSession.reset();
+    glossPage = gloss::PageKey{};
+    if (glossShown) {
+      companionShown = false;
+      dropPin();
+    }
+  }
+  requestUpdate();
+}
+
+void EpubReaderActivity::dropWordNotes() {
+  glossShown = false;
+  glossSession.reset();
+  glossPage = gloss::PageKey{};
+}
+
+void EpubReaderActivity::drawGlossInRender() {
+  if (!glossSession) {
+    glossSession.reset(new (std::nothrow) gloss_panel::Session());
+    if (!glossSession) {
+      LOG_ERR("GLOS", "OOM: Word notes (%u bytes)", static_cast<unsigned>(sizeof(gloss_panel::Session)));
+    }
+  }
+  const auto status = glossSession ? glossSession->wanted(glossPage) : gloss_panel::Status::LowMemory;
+  gloss_panel::draw(renderer, status, glossSession ? glossSession->notesFor(glossPage) : nullptr);
+  if (glossSession) glossSession->showing(glossPage, status);
+}
+
+bool EpubReaderActivity::glossTick() {
+  // dip-q1f.25: after the page shows, never before. A key down or a turn
+  // queued goes first, so a turn waits for one step at most: a list chunk, a
+  // page's words or one lookup.
+  if (!glossActive() || inputOverPage() || isAtEndOfBook()) return false;
+  if (gpio.rawInputActive() || anyButtonPressed() || pendingManualTurn != 0) return false;
+  // The render task reads the session and draws on the panels.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !glossSession || !section || !glossPage.valid()) return false;
+  // Panel A shows glossPage once its render is done, until the next turn.
+  if (glossPage.layout != sectionSerial || glossPage.spine != currentSpineIndex ||
+      glossPage.page != section->currentPage) {
+    return false;
+  }
+  auto& session = *glossSession;
+  if (session.loadListStep() || session.openDictionaryStep()) return true;
+
+  const auto showOnB = [this](const gloss_panel::Status status) {
+    struct Shown {
+      gloss_panel::Status status;
+      const gloss::PageNotes* notes;
+    } shown{status, glossSession->notesFor(glossPage)};
+    dual_panel::showDrawn(
+        renderer.getOrientation(),
+        [](GfxRenderer& r, const void* context) {
+          const auto* c = static_cast<const Shown*>(context);
+          gloss_panel::draw(r, c->status, c->notes);
+        },
+        &shown);
+    glossSession->showing(glossPage, status);
+    // The reader drew panel B itself: the next turn may leave it alone.
+    if (spreadShown.valid) {
+      spreadShown.b = spread::GLOSS;
+      spreadShown.refreshesB = dual_panel::refreshCount(dual_panel::PANEL_B);
+      spreadShown.imageB = dual_panel::imageHash(dual_panel::PANEL_B);
+    }
+  };
+
+  const auto status = session.wanted(glossPage);
+  if (status == gloss_panel::Status::NoList && session.shown.key != glossPage) {
+    // Once a page: the list may have been copied to the card since.
+    session.retryMissingList();
+    session.showing(glossPage, status);
+    return true;
+  }
+  if (status != gloss_panel::Status::Working) {
+    if (!session.showsAlready(glossPage, status)) {
+      showOnB(status);
+      return true;
+    }
+    if (status != gloss_panel::Status::Indexing) return false;  // panel B is up to date
+    // Shown first, so panel B says why the keys wait. Once per dictionary;
+    // the session is the loop task's alone meanwhile.
+    lock.unlock();
+    auto result = Dictionary::IndexResult::Ok;
+    const bool built = session.buildIndex(result);
+    RenderLock relock;
+    session.indexBuilt(built, result);
+    return true;
+  }
+  // Panel B keeps what it shows while this page's words are looked up.
+  if (!session.working(glossPage)) {
+    const auto page = section->loadPage(glossPage.page);
+    if (!page) LOG_ERR("GLOS", "Page %d did not load; no words to note", glossPage.page);
+    bool startsParagraph = false;
+    const std::string text = page ? pageText(*page, &startsParagraph) : std::string();
+    session.startPage(glossPage, text, startsParagraph);
+    return true;
+  }
+  if (session.lookupStep()) showOnB(gloss_panel::Status::Notes);
+  return true;
 }
 
 int EpubReaderActivity::contentsChapterKey() const {
@@ -1346,6 +1489,7 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
     }
     spreadPages = companionActive() ? spread::Shown{page, spread::COMPANION}
                   : pagePinned()    ? spread::Shown{page, spread::PINNED}
+                  : glossActive()   ? spread::Shown{page, spread::GLOSS}
                                     : spread::shownPages(page, section->pageCount, staggered);
     // dip-2hi.9: panel B first in reading order takes the first page.
     if (!panelBHeld() && dual_panel::spreadMirrored(renderer)) spreadPages = spread::mirror(spreadPages);

@@ -30,6 +30,10 @@ description = "Regenerate ulp/clock_atlas.h, the cover display clock's digits"
 run = "uv run --no-project --with pillow python scripts/gen_pets.py"
 description = "Regenerate src/dyadink/PetSprites.h, the cover pets' poses, from scripts/pets/*.txt"
 
+[tasks.common-words]
+run = "uv run --no-project --with wordfreq==3.1.1 python scripts/gen_common_words.py"
+description = "Regenerate sdcard/dictionaries/common-words.txt, Word notes' common English words (dip-q1f.25; copy it to /dictionaries/ on the SD card)"
+
 [tasks.logo]
 run = "uv run --no-project --with fonttools --with brotli --with pillow scripts/gen_logo.py"
 description = "Regenerate src/dyadink/LogoWordmark.h, the dyad.ink wordmark"

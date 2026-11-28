@@ -31,11 +31,12 @@ class EpubReaderMenuActivity final : public UiListActivity {
     SYNC,
     DELETE_CACHE,
     DICTIONARY,
-    COMPANION,  // dip-q1f.5, dyad.ink spreads
-    SEARCH,     // dip-q1f.31, dyad.ink: search inside the book
-    PIN_PAGE,   // dip-q1f.24, dyad.ink spreads: pin a page to panel B, or unpin it
-    LOUPE,      // dip-q1f.27, dyad.ink: an image enlarged on panel B
-    MORE        // dip-7cg.52: dyad.ink, the rarely used actions in one list
+    COMPANION,   // dip-q1f.5, dyad.ink spreads
+    SEARCH,      // dip-q1f.31, dyad.ink: search inside the book
+    PIN_PAGE,    // dip-q1f.24, dyad.ink spreads: pin a page to panel B, or unpin it
+    LOUPE,       // dip-q1f.27, dyad.ink: an image enlarged on panel B
+    WORD_NOTES,  // dip-q1f.25, dyad.ink spreads: the page's uncommon words on panel B
+    MORE         // dip-7cg.52: dyad.ink, the rarely used actions in one list
   };
 
   struct MenuItem {
@@ -73,8 +74,9 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
 #if FREEINK_DEVICE_DYADINK
-  // With Companion panel (dip-q1f.5), Search (dip-q1f.31), Pin a page (dip-q1f.24) and Loupe (dip-q1f.27).
-  static constexpr size_t MAX_MENU_ITEMS = 23;
+  // With Companion panel (dip-q1f.5), Search (dip-q1f.31), Pin a page (dip-q1f.24), Loupe (dip-q1f.27) and
+  // Word notes (dip-q1f.25).
+  static constexpr size_t MAX_MENU_ITEMS = 24;
 #else
   static constexpr size_t MAX_MENU_ITEMS = 19;
 #endif

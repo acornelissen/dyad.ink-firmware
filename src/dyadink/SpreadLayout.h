@@ -41,10 +41,11 @@ constexpr uint16_t buildTarget(const uint16_t left) { return static_cast<uint16_
 constexpr int NONE = -1;       // a blank panel
 constexpr int COMPANION = -2;  // panel B shows the companion panel (dip-q1f.5)
 constexpr int PINNED = -3;     // panel B shows a pinned page (dip-q1f.24)
+constexpr int GLOSS = -4;      // panel B shows Word notes (dip-q1f.25)
 
 struct Shown {
   int a;  // page on panel A, or NONE
-  int b;  // page on panel B, NONE, COMPANION or PINNED
+  int b;  // page on panel B, NONE, COMPANION, PINNED or GLOSS
   constexpr bool operator==(const Shown& o) const { return a == o.a && b == o.b; }
 };
 
@@ -97,8 +98,8 @@ constexpr bool mirrored(const Orientation o) {
 // A spread's pages on the other panels: panel B shows what panel A would.
 constexpr Shown mirror(const Shown s) { return Shown{s.b, s.a}; }
 
-// One page per turn (staggered turns, or panel B held by the companion or a
-// pinned page): portrait spreads only; tall mode turns whole spreads.
+// One page per turn (staggered turns, or panel B held by the companion, a
+// pinned page or Word notes): portrait spreads only; tall mode turns whole spreads.
 constexpr bool onePageAtATime(const bool portrait, const bool staggered, const bool panelBHeld) {
   return portrait && (staggered || panelBHeld);
 }
