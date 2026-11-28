@@ -18,6 +18,7 @@
 #include "dyadink/HomePet.h"
 #include "dyadink/HomePlace.h"
 #include "dyadink/PaceStore.h"
+#include "dyadink/PanelARefresh.h"
 #include "dyadink/PetPickerActivity.h"
 #include "util/BookProgress.h"
 #endif
@@ -234,6 +235,16 @@ void openBookRowLabels(const open_book_rows::Rows& list, const int pet, const ch
   }
 }
 
+// dip-7cg.76.13: what panel A last showed from this screen. Kept here, not in
+// HomeActivity, so the upstream header stays as it is; `owner` tells a new
+// screen instance, whose first render always refreshes.
+struct ShownOnA {
+  const void* owner = nullptr;
+  uint32_t hash = 0;
+  uint32_t count = 0;
+};
+ShownOnA shownOnA;
+
 }  // namespace
 
 void HomeActivity::renderOpenBook() {
@@ -332,7 +343,15 @@ void HomeActivity::renderOpenBook() {
       mappedInput.mapLabels(books > 0 ? tr(STR_RESUME) : "", tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   GUI.drawSideButtonHints(renderer, books > 1 ? tr(STR_NEWER) : "", books > 1 ? tr(STR_OLDER) : "");
-  renderer.displayBuffer();
+  // dip-7cg.76.13: a focus move often changes only panel B, so panel A keeps
+  // its picture rather than wait out a fast waveform. The polarity is part of
+  // the hash: night mode changes the panel without changing the frame.
+  const uint32_t hash = dual_panel::imageHash(dual_panel::PANEL_A) ^ (display.isInverted() ? 0x9e3779b9u : 0u);
+  if (!panel_a_refresh::canSkip({shownOnA.owner != this, shownOnA.hash, hash, shownOnA.count,
+                                 dual_panel::refreshCount(dual_panel::PANEL_A)})) {
+    renderer.displayBuffer();
+    shownOnA = {this, hash, dual_panel::refreshCount(dual_panel::PANEL_A)};
+  }
   // Panel B's covers, generated once at its height (thumbs are cropped, not
   // rescaled, so each height is its own file).
   if (!recentsLoaded && !recentsLoading) {

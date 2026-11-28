@@ -1,0 +1,4 @@
+add_executable(DyadinkPanelARefreshTest PanelARefreshTest.cpp)
+target_include_directories(DyadinkPanelARefreshTest PRIVATE ../../src)
+target_link_libraries(DyadinkPanelARefreshTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkPanelARefreshTest)
