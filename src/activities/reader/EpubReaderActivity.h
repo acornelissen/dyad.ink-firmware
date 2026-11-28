@@ -31,6 +31,7 @@
 #include "dyadink/ReadingRecords.h"
 #include "dyadink/ReadingWeek.h"
 #include "dyadink/SpreadLayout.h"
+#include "dyadink/TripleClick.h"
 
 class EpubReaderActivity final : public ReaderActivity {
   std::shared_ptr<Epub> epub;
@@ -415,6 +416,33 @@ class EpubReaderActivity final : public ReaderActivity {
   // from the press to the next render, a dropped press, or onExit.
   press_turn::Prepared<Page> turnPages;
   int turnPagesTaken = 0;  // by this render, for its log line
+  // dip-q1f.26: a triple click of a page key opens the contact sheet and
+  // undoes the clicks' turns. What a turn changes, as it was before the first.
+  struct TurnUndo {
+    int spine = 0;
+    int page = 0;
+    int pageCount = 0;       // section->pageCount
+    int estimatedPages = 0;  // section->estimatedTotalPages(), as progress saves it
+    std::optional<uint32_t> textOffset;
+    int lastSavedSpine = -1;
+    int lastSavedPage = -1;
+    int lastSavedPageCount = -1;
+    jump_back::Tracker jumpBack;
+    reading_pace::Tracker pace;
+    chapter_card::ChapterTime chapterTime;
+    colophon::Record colophon;
+    reading_log::Log log;
+    reading_week::Week week;
+    pet_stats::Stats pet;
+    ReaderSession session;
+  };
+  triple_click::Detector tripleClick;
+  triple_click::Keeper<TurnUndo> turnUndo;
+  // Once per loop frame, before the frame's turns: true when it opened the sheet.
+  bool contactSheetClick();
+  // At the top of every turn: the copy, if the clicks want one.
+  void keepTurnUndo();
+  void openContactSheet();
 #endif
   // Where the page's text starts below the viewable top: the screen margin,
   // and on a dyad.ink spread the running heads (dip-7cg.30).

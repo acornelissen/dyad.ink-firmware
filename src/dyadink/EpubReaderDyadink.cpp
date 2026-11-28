@@ -71,6 +71,7 @@
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
+#include "dyadink/ContactSheetActivity.h"
 #include "dyadink/CoverDeckPlace.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/CoverHighlight.h"
@@ -990,6 +991,8 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
   // On the page only: menus, panels and the end-of-book screen keep their own keys.
   if (inputOverPage() || isAtEndOfBook() || !section) return false;
   pendingManualTurn = 0;  // a turn queued by the chord's first key
+  tripleClick.reset();    // dip-q1f.26: and the clicks its first key began
+  turnUndo.disarm();
   {
     // dip-7cg.76.4: and the pages its press loaded. A render under way frees them as it ends.
     RenderLock lock(RenderLock::Mode::Try);
@@ -1106,10 +1109,162 @@ std::unique_ptr<Page> EpubReaderActivity::takeTurnPage(const int page) {
   return taken;
 }
 
+bool EpubReaderActivity::contactSheetClick() {
+  // dip-q1f.26: the page keys of both halves, as detectPageTurn() reads them.
+  using Button = MappedInputManager::Button;
+  const auto front = ReaderUtils::frontPageButtons(mappedInput);
+  const bool next = mappedInput.wasPressed(Button::PageForward) || mappedInput.wasPressed(front.next);
+  const bool prev = mappedInput.wasPressed(Button::PageBack) || mappedInput.wasPressed(front.prev);
+  triple_click::Frame frame;
+  frame.press = static_cast<int8_t>(next == prev ? 0 : (next ? 1 : -1));
+  for (const Button button :
+       {Button::Back, Button::Confirm, Button::Left, Button::Right, Button::Up, Button::Down, Button::Power}) {
+    frame.held += mappedInput.isPressed(button);
+  }
+  frame.otherKey = (next && prev) || mappedInput.wasPressed(Button::Back) || mappedInput.wasPressed(Button::Confirm) ||
+                   mappedInput.wasPressed(Button::Power);
+  frame.remote = mappedInput.hasRemoteClick();
+  // Portrait spreads only, either way up, with the page shown and nothing over it.
+  const bool allowed = epub && buildViewportWidth > 0 && dual_panel::spreadActive(renderer) &&
+                       spread::isPortrait(dual_panel::orientationOf(renderer)) && !inputOverPage() &&
+                       !isAtEndOfBook() && pendingNotes.empty();
+  const auto step = tripleClick.update(frame, millis(), allowed, section && pendingManualTurn == 0);
+  if (step == triple_click::Step::First) turnUndo.arm();
+  if (step != triple_click::Step::Open) {
+    if (!tripleClick.active()) turnUndo.disarm();
+    return false;
+  }
+  openContactSheet();
+  turnUndo.disarm();
+  return true;
+}
+
+void EpubReaderActivity::keepTurnUndo() {
+  // dip-q1f.26: what this turn and the clicks' next will change. Under the
+  // render lock: each page's render writes the jump-back, progress and session
+  // state, and a staggered render moves section->currentPage while it draws.
+  if (!turnUndo.wantsCopy() || !section) return;
+  RenderLock lock;
+  TurnUndo& u = turnUndo.keep();
+  u.spine = currentSpineIndex;
+  u.page = section->currentPage;
+  u.pageCount = section->pageCount;
+  u.estimatedPages = section->estimatedTotalPages();
+  u.textOffset = currentPageVisibleOffset;
+  u.lastSavedSpine = lastSavedSpineIndex;
+  u.lastSavedPage = lastSavedPage;
+  u.lastSavedPageCount = lastSavedPageCount;
+  u.jumpBack = jumpBack;
+  u.pace = paceTracker;
+  u.chapterTime = chapterTime;
+  u.colophon = colophonRecord;
+  u.log = readingLog;
+  u.week = readingWeek;
+  u.pet = petStats;
+  u.session = readerSession;
+}
+
+void EpubReaderActivity::openContactSheet() {
+  // dip-q1f.26: the clicks' turns undone, the section released as for the
+  // chapter list, and the sheet opened on the page the clicks started from.
+  ContactSheetActivity::Opening opening;
+  {
+    // A turn's render under way finishes first; no other starts until this is done.
+    RenderLock lock;
+    pendingManualTurn = 0;  // a turn the clicks queued
+    pendingManualTurnTouch = false;
+    turnPages.clear();
+    spreadTurnPending = false;
+    const int sectionSpine = currentSpineIndex;
+    std::optional<uint32_t> startOffset;
+    int startPageCount = 0;
+    if (turnUndo.hasCopy()) {
+      const TurnUndo& u = turnUndo.copy();
+      jumpBack = u.jumpBack;
+      jumpBackRepositionedSpine = jumpBackRepositionedPage = -1;
+      paceTracker = u.pace;
+      chapterTime = u.chapterTime;
+      colophonRecord = u.colophon;
+      readingLog = u.log;
+      readingWeek = u.week;
+      petStats = u.pet;
+      readerSession = u.session;
+      // The turns' renders saved their pages: the start page goes back on the card.
+      if (lastSavedSpineIndex != u.lastSavedSpine || lastSavedPage != u.lastSavedPage ||
+          lastSavedPageCount != u.lastSavedPageCount) {
+        if (EpubReaderUtils::saveProgress(*epub, u.spine, u.page, u.estimatedPages, u.textOffset)) {
+          lastSavedSpineIndex = u.spine;
+          lastSavedPage = u.page;
+          lastSavedPageCount = u.estimatedPages;
+        } else {
+          LOG_ERR("ERS", "Contact sheet: progress not put back to spine %d page %d", u.spine, u.page);
+        }
+      }
+      opening.spine = u.spine;
+      opening.page = u.page;
+      startOffset = u.textOffset;
+      startPageCount = u.pageCount;
+    } else if (section) {
+      // No turn has run yet (both still queued): nothing to undo.
+      opening.spine = currentSpineIndex;
+      opening.page = section->currentPage;
+      startOffset = currentPageVisibleOffset;
+      startPageCount = section->pageCount;
+    } else {
+      LOG_ERR("ERS", "Contact sheet: no page to open on");
+      return;
+    }
+    int top, right, bottom, left;
+    renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+    opening.marginTop = textTop(top);
+    opening.marginLeft = left + SETTINGS.screenMargin;
+    opening.viewportWidth = buildViewportWidth;
+    opening.viewportHeight = buildViewportHeight;
+    // The reader comes back to the start page, as from the chapter list.
+    if (section && sectionSpine == opening.spine) {
+      section->currentPage = opening.page;
+      rememberCurrentContentOffset();
+    } else {
+      lastLineReleased.reset();
+      cachedVisibleTextOffset = startOffset;
+    }
+    cachedSpineIndex = opening.spine;
+    cachedChapterTotalPageCount = startPageCount;
+    currentSpineIndex = opening.spine;
+    nextPageNumber = opening.page;
+    pendingPageJump.reset();
+    discardOverlayPage();
+    section.reset();
+  }
+  auto sheet = makeUniqueNoThrow<ContactSheetActivity>(renderer, mappedInput, epub, opening);
+  if (!sheet) {
+    LOG_ERR("ERS", "OOM: ContactSheetActivity");
+    requestUpdate();
+    return;
+  }
+  LOG_DBG("ERS", "Contact sheet from spine %d, page %d", opening.spine, opening.page);
+  startActivityForResult(std::move(sheet), [this](const ActivityResult& result) {
+    paceTracker.restart(millis());  // time on the sheet is not reading
+    if (!result.isCancelled) {
+      if (const auto* to = std::get_if<ProgressChangeResult>(&result.data)) {
+        // A jump: jump-back returns to where the clicks started.
+        RenderLock lock;
+        clearDeferredReposition();
+        currentSpineIndex = to->spineIndex;
+        nextPageNumber = to->page;
+        pendingPageJump = static_cast<uint16_t>(std::max(0, to->page));
+        section.reset();
+      }
+    }
+    requestUpdate();
+  });
+}
+
 bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
   // Spreads (FW-02): turn by two within the chapter, or by one when the panels
   // turn one at a time (dip-q1f.1). Leaving it, the single-page branches below
   // do the chapter change from its edge page.
+  keepTurnUndo();  // dip-q1f.26
   if (dual_panel::spreadActive(renderer)) {
     const bool staggered = spreadOnePage();
     const uint16_t page = static_cast<uint16_t>(std::max(0, section->currentPage));

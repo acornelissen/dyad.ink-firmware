@@ -812,6 +812,8 @@ void EpubReaderActivity::loop() {
     lastReaderLoopMs = now;
   }
   preparePressTurn();  // dip-7cg.76.4
+  // dip-q1f.26: a triple click of a page key opens the contact sheet.
+  if (contactSheetClick()) return;
   // dip-q1f.3: notes asked for. They open once panel A shows the spread: at
   // once from a button, after the redraw the reader menu's close already asks
   // for, or after one redraw asked for here when nothing else repaints panel A
