@@ -27,4 +27,9 @@ struct BookmarkEntry {
   int64_t closedAt = 0;
   // The sync server already holds this bookmark, so only its removal needs uploading.
   bool synced = false;
+
+  // A bookmark the device kept by itself (closedAt set) stays on this device:
+  // bookmark sync neither uploads it, nor records its removal, nor matches the
+  // server's copy of a bookmark on the same page to it.
+  bool deviceOnly() const { return closedAt != 0; }
 };

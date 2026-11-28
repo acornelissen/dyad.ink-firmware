@@ -30,7 +30,8 @@ size_t storedBytes(const BookmarkEntry& bookmark) {
 }
 
 bool uploadable(const BookmarkEntry& bookmark) {
-  return !bookmark.synced && !bookmark.xpath.empty() && bookmark.xpath.size() <= MAX_XPATH_LENGTH;
+  return !bookmark.deviceOnly() && !bookmark.synced && !bookmark.xpath.empty() &&
+         bookmark.xpath.size() <= MAX_XPATH_LENGTH;
 }
 
 bool upload(SyncRequest& sync, const std::string& url, JsonDocument& doc, const size_t count) {
@@ -101,7 +102,9 @@ void applyRemote(JsonObjectConst item, std::vector<BookmarkEntry>& bookmarks, st
                  bool& changed) {
   uint64_t id;
   if (!BookmarkUtil::parseSyncId(item["id"] | "", id)) return;  // not created by a CrossPoint device
-  const auto match = std::find(ids.begin(), ids.end(), id);
+  // A device-only bookmark on the same page shares the id; the server's item is never that one.
+  auto match = ids.begin();
+  while (match != ids.end() && (*match != id || bookmarks[match - ids.begin()].deviceOnly())) ++match;
   const auto index = match - ids.begin();
 
   if (item["deleted"].as<unsigned>() != 0) {

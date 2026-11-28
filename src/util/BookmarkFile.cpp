@@ -74,10 +74,12 @@ bool BookmarkFile::save(const std::string& bookPath, const std::vector<BookmarkE
       for (JsonObjectConst obj : previous["bookmarks"].as<JsonArrayConst>()) {
         // After a first sync every removal is recorded: a renamed bookmark loses its synced
         // flag while the server still holds it, and deleting an unknown id is harmless there.
+        // Device-only bookmarks (BookmarkEntry::deviceOnly) never reached the server.
         const char* xpath = obj["xpath"] | "";
-        if (state.account.empty() || !xpath[0]) continue;
-        const bool kept = std::any_of(bookmarks.begin(), bookmarks.end(),
-                                      [xpath](const BookmarkEntry& bookmark) { return bookmark.xpath == xpath; });
+        if (state.account.empty() || !xpath[0] || (obj["at"] | static_cast<int64_t>(0)) != 0) continue;
+        const bool kept = std::any_of(bookmarks.begin(), bookmarks.end(), [xpath](const BookmarkEntry& bookmark) {
+          return bookmark.xpath == xpath && !bookmark.deviceOnly();
+        });
         if (!kept) state.deleted.push_back(BookmarkUtil::syncId(xpath));
       }
     }

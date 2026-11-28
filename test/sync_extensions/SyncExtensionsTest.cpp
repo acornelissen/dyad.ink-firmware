@@ -291,6 +291,67 @@ void sessionsUploadOnce() {
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
 }
 
+// A bookmark the device kept by itself (closedAt set) stays on the device: never uploaded, never a
+// server deletion, and never confused with the reader's own bookmark on the same page.
+BookmarkEntry deviceBookmark(const std::string& xpath) {
+  BookmarkEntry entry = bookmark(xpath, false);
+  entry.closedAt = 1767225600;
+  return entry;
+}
+
+size_t uploadedItemsWith(const std::string& xpath) {
+  size_t n = 0;
+  for (const std::string& body : uploads) {
+    JsonDocument doc;
+    deserializeJson(doc, body);
+    for (JsonObjectConst item : doc["items"].as<JsonArrayConst>()) n += std::string(item["xpath"] | "") == xpath;
+  }
+  return n;
+}
+
+void deviceBookmarksStayLocal() {
+  fake::reset();
+  uploads.clear();
+  const std::string account = SyncRequest::account() + "#" + document;
+  assert(BookmarkFile::save(book, {deviceBookmark("/closed-here"), bookmark("/page", false), deviceBookmark("/page")}));
+  fake::server = [](const std::string& method, const std::string&, const std::string& body) -> std::string {
+    if (method == "PUT") {
+      uploads.push_back(body);
+      return "{\"accepted\":" + std::to_string(acceptedCount(body)) + "}";
+    }
+    // The server holds the reader's bookmark on /page, renamed elsewhere.
+    return "{\"cursor\":1,\"more\":false,\"items\":[{\"id\":\"" + hexId("/page") +
+           "\",\"xpath\":\"/page\",\"percentage\":0.5,\"name\":\"renamed\",\"deleted\":0}]}";
+  };
+  SyncRequest sync;
+  assert(bookmarkSync::run(sync, book, document));
+  // Not uploaded; the reader's bookmark on the same page is, once.
+  assert(uploadedItemsWith("/closed-here") == 0);
+  assert(uploadedItemsWith("/page") == 1);
+  std::vector<BookmarkEntry> bookmarks;
+  BookmarkFile::SyncState state;
+  assert(BookmarkFile::load(book, bookmarks, &state));
+  assert(bookmarks.size() == 3);
+  for (const BookmarkEntry& entry : bookmarks) {
+    if (entry.closedAt != 0) assert(!entry.synced && entry.name.empty());  // the rename is the reader's bookmark's
+  }
+  assert(bookmarks[1].xpath == "/page" && bookmarks[1].closedAt == 0 && bookmarks[1].synced);
+  assert(bookmarks[1].name == "renamed");
+
+  // One rolling off queues no deletion, even beside the reader's bookmark on the same page.
+  assert(BookmarkFile::save(book, {bookmarks[1], bookmarks[2]}));
+  assert(BookmarkFile::load(book, bookmarks, &state));
+  assert(state.deleted.empty());
+  assert(BookmarkFile::save(book, {bookmarks[0]}));
+  assert(BookmarkFile::load(book, bookmarks, &state));
+  assert(state.deleted.empty());
+  // The reader's own bookmark removed while a device bookmark stays on that page: its deletion is recorded.
+  assert(BookmarkFile::saveSynced(book, {bookmark("/page", true), deviceBookmark("/page")}, account));
+  assert(BookmarkFile::save(book, {deviceBookmark("/page")}));
+  assert(BookmarkFile::load(book, bookmarks, &state));
+  assert(state.deleted.size() == 1 && state.deleted[0] == BookmarkUtil::syncId("/page"));
+}
+
 // A sync on the way into sleep runs inside one loop pass, request after request: each request feeds the
 // loop task's watchdog where the task is subscribed, and never where it is not.
 void everyRequestFeedsTheWatchdog() {
@@ -326,5 +387,6 @@ int main() {
   sessionsUploadOnce();
   summaryIsCutOnCharacterBoundary();
   everyRequestFeedsTheWatchdog();
+  deviceBookmarksStayLocal();
   puts("Sync extension tests passed");
 }
