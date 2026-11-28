@@ -25,6 +25,7 @@ constexpr const char* DICT_TMP_FILE = "/.crosspoint/dict.tmp";
 
 // Slack required above a definition buffer before we commit to reading it, so a
 // request that would only just fit is refused rather than left to abort mid-read.
+// Asked of the pool the buffer lands in (HalMemory::heapFor).
 constexpr uint32_t DEFINITION_HEAP_HEADROOM_BYTES = 8 * 1024;
 
 // Sampled-offset sidecar header, shared by the .qidx (over .idx) and .sidx
@@ -194,7 +195,7 @@ Dictionary::LookupResult decodeInlineFields(std::string& text, size_t start, boo
         text.resize(written);
         return Dictionary::LookupResult::Found;
       }
-      if (ESP.getMaxAllocHeap() < decodedSize + 1 + DEFINITION_HEAP_HEADROOM_BYTES) {
+      if (HalMemory::heapFor(decodedSize + 1).largestBlockBytes < decodedSize + 1 + DEFINITION_HEAP_HEADROOM_BYTES) {
         LOG_ERR("DICT", "Low heap for %u byte decoded definition", static_cast<unsigned>(decodedSize));
         return Dictionary::LookupResult::LowMemory;
       }
@@ -693,7 +694,7 @@ bool Dictionary::readDefinition(const DictLocation& location, std::string& out, 
   const size_t requiredBytes = (append ? originalSize : 0) + size;
   // String growth may double capacity; a reserved append needs no new buffer.
   const size_t allocationBytes = requiredBytes > out.capacity() ? std::max(requiredBytes, 2 * out.capacity()) + 1 : 0;
-  if (ESP.getMaxAllocHeap() < allocationBytes + DEFINITION_HEAP_HEADROOM_BYTES) {
+  if (HalMemory::heapFor(allocationBytes).largestBlockBytes < allocationBytes + DEFINITION_HEAP_HEADROOM_BYTES) {
     LOG_ERR("DICT", "Low heap for %lu byte definition", static_cast<unsigned long>(requiredBytes));
     return fail(LookupResult::LowMemory);
   }
@@ -976,7 +977,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       if (labelSize + definitionSize > MAX_DEFINITION_BYTES - combinedSize) continue;
       combinedSize += labelSize + definitionSize;
     }
-    if (ESP.getMaxAllocHeap() < combinedSize + DEFINITION_HEAP_HEADROOM_BYTES) {
+    if (HalMemory::heapFor(combinedSize + 1).largestBlockBytes < combinedSize + DEFINITION_HEAP_HEADROOM_BYTES) {
       LOG_ERR("DICT", "Low heap for combined %lu byte definition", static_cast<unsigned long>(combinedSize));
       setResult(LookupResult::LowMemory);
       return false;
@@ -998,7 +999,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       const size_t requiredBytes = definitionOut.size() + entrySize;
       if (requiredBytes > definitionOut.capacity()) {
         const size_t allocationBytes = std::max(requiredBytes, 2 * definitionOut.capacity()) + 1;
-        if (ESP.getMaxAllocHeap() < allocationBytes + DEFINITION_HEAP_HEADROOM_BYTES) {
+        if (HalMemory::heapFor(allocationBytes).largestBlockBytes < allocationBytes + DEFINITION_HEAP_HEADROOM_BYTES) {
           LOG_ERR("DICT", "Low heap for combined decoded definition");
           setResult(LookupResult::LowMemory);
           return false;

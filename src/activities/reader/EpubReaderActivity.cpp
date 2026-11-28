@@ -2741,9 +2741,10 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 
     constexpr size_t PLANE_BUF_HEADROOM = 60000;
     constexpr size_t PLANE_BUF_MAX_ALLOC_RESERVE = 16 * 1024;
+    // A plane may land in PSRAM; the headroom stays in internal RAM too.
     const auto planeBufFits = [planeBytes] {
-      return ESP.getFreeHeap() >= planeBytes + PLANE_BUF_HEADROOM &&
-             ESP.getMaxAllocHeap() >= planeBytes + PLANE_BUF_MAX_ALLOC_RESERVE;
+      return HalMemory::canAllocate(planeBytes, PLANE_BUF_HEADROOM) &&
+             HalMemory::heapFor(planeBytes).largestBlockBytes >= planeBytes + PLANE_BUF_MAX_ALLOC_RESERVE;
     };
     uint8_t* lsbPlaneBuf = nullptr;
     uint8_t* msbPlaneBuf = nullptr;

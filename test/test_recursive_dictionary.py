@@ -564,12 +564,9 @@ struct HalMemory {
   struct Heap { size_t freeBytes, largestBlockBytes; };
   static inline Heap heap{65536, 65536};
   static Heap getDefaultHeap() { return heap; }
+  static Heap heapFor(size_t) { return {1024 * 1024, 1024 * 1024}; }
 };
 bool isWordByte(unsigned char c) { return c >= 0x80 || std::isalnum(c) != 0; }
-struct EspStub {
-  size_t getMaxAllocHeap() { return 1024 * 1024; }
-};
-EspStub ESP;
 struct TxtToHtml {
   static size_t escapedHtmlSize(std::string_view text) { return text.size(); }
   static void appendEscapedHtml(std::string& out, std::string_view text) { out.append(text); }
