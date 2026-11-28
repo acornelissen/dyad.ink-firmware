@@ -196,6 +196,7 @@ void showLayoutFrame(const std::string& path) {
       showFrame(logo);
       return;
     }
+    lastFrameMagic = 0;  // white goes on show: no older frame for a rewrite to bring back
     coverDisplay.clear();
     cover_pet::keepWhite(bandFloor());
     cover_clock::drawNow();
