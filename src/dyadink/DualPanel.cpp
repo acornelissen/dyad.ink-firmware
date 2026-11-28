@@ -45,6 +45,9 @@ bool panelBPresent = false;
 // draws on panel B settles it first: that waits for the waveform and reseeds
 // the differential baseline the async path skips.
 bool refreshPending = false;
+// dip-7cg.76.14: the splash's refresh of panel A is still running (panel B's is
+// refreshPending). Panel A's framebuffer is read until it is settled.
+bool splashPending = false;
 // What showBookContext() last put on panel B; reset when anything else draws there.
 std::string shownKey = "\x01";
 // dip-7cg.52: whether anything drew on panel B since the last render, so a
@@ -1091,9 +1094,20 @@ void showSplash() {
     rendererB.clearScreen();
     dyad_logo::drawSplashWordmark(rendererB);
   }
+  // dip-7cg.76.14: both waveforms run while setup goes on. Panel B settles on
+  // its next draw; panel A's frame must not change before settleSplash().
   const unsigned long start = millis();
-  displayBoth(HalDisplay::FULL_REFRESH);
-  LOG_INF("DUAL", "Both panels refreshed in %lu ms", millis() - start);
+  startBoth(HalDisplay::FULL_REFRESH);
+  refreshPending = panelBPresent;
+  splashPending = true;
+  LOG_INF("DUAL", "Both panels started in %lu ms", millis() - start);
+}
+
+void settleSplash() {
+  if (!splashPending) return;
+  splashPending = false;
+  renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
+  settle();
 }
 
 void beginRender(const uint32_t visit) {

@@ -177,9 +177,13 @@ void showPassage(const char* chapter, const char* position, const char* text, si
 void deepSleep();
 
 // dip-7cg.49: the power-on splash, the dyad.ink mark on panel A and the
-// wordmark on panel B, in the first full refresh of both panels. A swapped
-// panel select shows as the wordmark on the left.
+// wordmark on panel B, in the first full refresh of both panels, started and
+// not waited for. A swapped panel select shows as the wordmark on the left.
 void showSplash();
+// dip-7cg.76.14: showSplash() returns while the waveforms run. This waits for
+// them and reseeds both panels' baselines; call it before anything draws on
+// panel A (the first activity's render).
+void settleSplash();
 
 // dip-7cg.29: the hints for panel B's buttons (SELECT, R-PREV, R-NEXT). The
 // render loop calls beginHints() before each screen renders and syncHints()

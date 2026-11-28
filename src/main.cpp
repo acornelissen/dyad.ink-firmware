@@ -695,6 +695,11 @@ void setupDisplayAndFonts(bool seamless = false) {
   sdFontSystem.begin(renderer);
 
   LOG_DBG("MAIN", "Fonts setup");
+#if FREEINK_DEVICE_DYADINK
+  // dip-7cg.76.14: the splash's waveforms ran during the setup above; settle
+  // them before the first activity draws.
+  dual_panel::settleSplash();
+#endif
 }
 
 void setup() {
@@ -834,24 +839,12 @@ void setup() {
   // temp file; finish that rename before anything reads the stores. Nothing
   // writes them yet.
   static const char* const STORES[] = {
-      "settings.json",
-      "state.json",
-      "recent.json",
-      "wifi.json",
-      "opds.json",
-      "opds_tokens.json",
-      "koreader.json",
-      "lcp_device.json",
-      "lcp_passphrases.json",
-      "pace.bin",
-      "reading_log.bin",
-      "reading_week.bin",
-      "home_place.txt",
-      "cover_info.bin",
-      "cover_logo.bin",
-      "cover_charging.bin",
-      "cover_highlight.txt",
-      "last_line.txt",
+      "settings.json",      "state.json",          "recent.json",
+      "wifi.json",          "opds.json",           "opds_tokens.json",
+      "koreader.json",      "lcp_device.json",     "lcp_passphrases.json",
+      "pace.bin",           "reading_log.bin",     "reading_week.bin",
+      "home_place.txt",     "cover_info.bin",      "cover_logo.bin",
+      "cover_charging.bin", "cover_highlight.txt", "last_line.txt",
       "sleep_frame.bin",
   };
   store_recovery::recoverInterrupted("/.crosspoint", STORES, sizeof(STORES) / sizeof(STORES[0]));
