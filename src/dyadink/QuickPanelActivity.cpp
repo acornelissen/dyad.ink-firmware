@@ -323,6 +323,7 @@ void QuickPanelActivity::adjustWarmth(const int delta) {
   const int next = std::clamp(static_cast<int>(warmth) + delta, 0, 100);
   if (next == warmth) return;
   warmth = static_cast<uint8_t>(next);
+  frontlight_warmth::chosenByHand();  // dip-q1f.20: it shows tonight, not the evening's
   Frontlight.setWarmth(frontlight_warmth::now(warmth));
   requestUpdate();
 }

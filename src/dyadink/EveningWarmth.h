@@ -31,4 +31,13 @@ inline uint8_t effective(const uint8_t base, const int minuteOfDay) {
   return static_cast<uint8_t>(b + ((100 - b) * share(minuteOfDay) + 500) / 1000);
 }
 
+// Minutes from `minuteOfDay` until the morning ramp ends at MORNING_TO: how
+// long a warmth chosen by hand while the evening shift is under way holds
+// (Albert, 2026-11-28: the reader's change wins for the night). 0 outside
+// the shift's hours, when a change is simply the reader's warmth.
+inline int minutesHeld(const int minuteOfDay) {
+  if (share(minuteOfDay) == 0) return 0;
+  return minuteOfDay < MORNING_TO ? MORNING_TO - minuteOfDay : DAY - minuteOfDay + MORNING_TO;
+}
+
 }  // namespace evening_warmth

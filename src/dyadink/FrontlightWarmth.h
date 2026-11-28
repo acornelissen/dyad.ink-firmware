@@ -22,6 +22,11 @@ void loop();
 // evening picks up from the saved warmth after.
 void panelOpen(bool open);
 
+// The reader changed the warmth by hand. During the evening shift's hours the
+// light then shows the reader's warmth, unshifted, until the morning ramp
+// ends; kept through deep sleep.
+void chosenByHand();
+
 }  // namespace frontlight_warmth
 
 #endif

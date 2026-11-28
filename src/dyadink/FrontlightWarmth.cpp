@@ -6,6 +6,7 @@
 #include <HalClock.h>
 #include <HalFrontlight.h>
 #include <TrustedTime.h>
+#include <esp_attr.h>
 
 #include <ctime>
 
@@ -20,6 +21,19 @@ bool heldByPanel = false;
 int lastTarget = -1;
 unsigned long lastCheck = 0;
 bool wasOn = false;  // the light may show a shifted warmth
+
+// A warmth chosen by hand holds until this time (trusted epoch seconds).
+constexpr uint32_t HELD_MAGIC = 0x57524D48;  // "WRMH"
+RTC_NOINIT_ATTR uint32_t heldMagic;
+RTC_NOINIT_ATTR int64_t heldUntil;
+
+bool heldByHand() {
+  if (heldMagic != HELD_MAGIC) return false;
+  const int64_t t = trustedtime::trustedNow();
+  if (t > 0 && t < heldUntil) return true;
+  heldMagic = 0;  // over, or no clock to say it is not
+  return false;
+}
 
 // Turned off: the reader's own warmth, at once rather than at the next
 // check, so nothing (the quick panel above all) reads a shifted light.
@@ -39,8 +53,16 @@ int minuteOfDay() {
 }  // namespace
 
 uint8_t now(const uint8_t base) {
-  if (!SETTINGS.eveningWarmth) return base;
+  if (!SETTINGS.eveningWarmth || heldByHand()) return base;
   return evening_warmth::effective(base, minuteOfDay());
+}
+
+void chosenByHand() {
+  const int minutes = evening_warmth::minutesHeld(minuteOfDay());
+  const int64_t t = trustedtime::trustedNow();
+  if (minutes <= 0 || t <= 0) return;
+  heldUntil = t + static_cast<int64_t>(minutes) * 60;
+  heldMagic = HELD_MAGIC;
 }
 
 void loop() {

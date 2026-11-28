@@ -74,3 +74,15 @@ TEST(EveningWarmth, NoClockNoChange) {
   EXPECT_EQ(evening_warmth::effective(30, evening_warmth::NO_TIME), 30);
   EXPECT_EQ(evening_warmth::effective(30, 24 * 60), 30);  // out of range
 }
+
+TEST(EveningWarmth, AChangeByHandHoldsUntilTheMorningRampEnds) {
+  using evening_warmth::minutesHeld;
+  EXPECT_EQ(minutesHeld(12 * 60), 0);       // daytime: a change is just the warmth
+  EXPECT_EQ(minutesHeld(19 * 60 + 59), 0);  // before the evening ramp
+  EXPECT_EQ(minutesHeld(20 * 60 + 1), 24 * 60 - (20 * 60 + 1) + 7 * 60);
+  EXPECT_EQ(minutesHeld(22 * 60 + 20), 24 * 60 - (22 * 60 + 20) + 7 * 60);
+  EXPECT_EQ(minutesHeld(3 * 60), 4 * 60);   // after midnight
+  EXPECT_EQ(minutesHeld(6 * 60 + 30), 30);  // in the morning ramp
+  EXPECT_EQ(minutesHeld(7 * 60), 0);        // the ramp is over
+  EXPECT_EQ(minutesHeld(evening_warmth::NO_TIME), 0);
+}
