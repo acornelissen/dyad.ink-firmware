@@ -57,7 +57,8 @@ void refreshProgress();
 // cover display that has been switched off, which nothing may draw on.
 void stop();
 
-// Whether the ULP clock has been running since an earlier boot (no I2C needed).
+// Whether this build's ULP program is running: started earlier in this boot, or
+// carried over from an earlier one (no I2C needed).
 bool ulpStarted();
 
 // Whether this boot has the ULP running: started earlier, or loaded by begin().

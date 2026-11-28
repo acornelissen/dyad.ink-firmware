@@ -64,6 +64,7 @@ RTC_NOINIT_ATTR uint32_t drainMagic;
 RTC_NOINIT_ATTR battery_days::State drain;
 
 bool running = false;
+bool startedThisBoot = false;  // begin() loaded and ran the program in this boot
 
 bool large() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
 
@@ -406,6 +407,7 @@ bool begin() {
       return false;
     }
     startedMagic = ulpIdentity();
+    startedThisBoot = true;
     running = true;
     LOG_INF("CLK", "ULP clock started (%u bytes)", static_cast<unsigned>(ulpMainBinEnd - ulpMainBinStart));
   }
@@ -420,10 +422,13 @@ void stop() {
   ulp_riscv_halt();
   CLEAR_PERI_REG_MASK(RTC_CNTL_ULP_CP_TIMER_REG, RTC_CNTL_ULP_CP_GPIO_WAKEUP_ENA);  // halt leaves the pulse armed
   startedMagic = 0;
+  startedThisBoot = false;
   running = false;
 }
 
-bool ulpStarted() { return esp_reset_reason() != ESP_RST_POWERON && startedMagic == ulpIdentity(); }
+bool ulpStarted() {
+  return ulp_minute::running(startedThisBoot, esp_reset_reason() == ESP_RST_POWERON, startedMagic == ulpIdentity());
+}
 
 bool ulpRunning() { return running; }
 

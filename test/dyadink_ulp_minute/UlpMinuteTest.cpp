@@ -83,3 +83,17 @@ TEST(UlpMinute, NothingReadNothingStored) {
   EXPECT_FALSE(ulp_minute::store({}, ulp));
   EXPECT_EQ(ulp.minuteOfDay, 7u);
 }
+
+// Whether the ULP program is already running, so begin() must not load it
+// again (a load clears its counters and the pet's kept rows).
+TEST(UlpMinute, RunningIsStartedThisBootOrCarriedOverASleep) {
+  // Started earlier in this boot: running, whatever RTC memory said at boot.
+  EXPECT_TRUE(ulp_minute::running(true, true, false));
+  EXPECT_TRUE(ulp_minute::running(true, false, false));
+  // Carried over a deep sleep by this build: running.
+  EXPECT_TRUE(ulp_minute::running(false, false, true));
+  // After a power-on, RTC memory is noise until this boot starts it.
+  EXPECT_FALSE(ulp_minute::running(false, true, true));
+  // Another build's program, or none.
+  EXPECT_FALSE(ulp_minute::running(false, false, false));
+}

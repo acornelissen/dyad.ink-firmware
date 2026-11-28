@@ -10,6 +10,14 @@ namespace ulp_minute {
 
 constexpr uint32_t MINUTES_PER_DAY = 1440;
 
+// Whether the ULP program is running, so it must not be loaded again (a load
+// clears its counters and the pet's kept rows): started earlier in this boot,
+// or carried over a deep sleep by this build. After a power-on, RTC memory is
+// noise until this boot starts it.
+constexpr bool running(const bool startedThisBoot, const bool powerOn, const bool identityKept) {
+  return startedThisBoot || (!powerOn && identityKept);
+}
+
 struct Anchor {
   bool set = false;
   uint16_t minute = 0;  // local minute of the day at the read
