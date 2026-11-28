@@ -10,6 +10,7 @@
 #include <Epub/Page.h>
 #include <Epub/blocks/ImageBlock.h>
 #include <Epub/blocks/TextBlock.h>
+#include <Epub/converters/ImageDecoderFactory.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -77,6 +78,7 @@
 #include "dyadink/DualPanel.h"
 #include "dyadink/HomePlace.h"
 #include "dyadink/LastLine.h"
+#include "dyadink/LoupeActivity.h"
 #include "dyadink/NoteText.h"
 #include "dyadink/NotesPanelActivity.h"
 #include "dyadink/PaceStore.h"
@@ -270,6 +272,49 @@ void EpubReaderActivity::saveColophon() {
   pace_store::saveColophon(epub->getCachePath(), colophonRecord);
   colophonOnCard = colophonRecord;
   colophonStored = true;
+}
+
+void EpubReaderActivity::noteLoupeImage() {
+  // dip-q1f.27: with the section released for a child screen, the spread has
+  // not changed since the last look.
+  RenderLock lock;
+  if (section && dual_panel::spreadActive(renderer)) {
+    loupeImagePath.clear();
+    // Panel A's page, then the one beside it; the loupe draws the image itself.
+    const int first = section->currentPage;
+    for (int page = first; page <= first + 1 && page < section->pageCount && loupeImagePath.empty(); ++page) {
+      const auto p = section->loadPage(page);
+      if (!p) continue;
+      for (const auto& element : p->elements) {
+        if (element->getTag() != TAG_PageImage) continue;
+        const std::string& path = static_cast<const PageImage&>(*element).getImageBlock().getImagePath();
+        if (ImageDecoderFactory::isFormatSupported(path)) {
+          loupeImagePath = path;
+          break;
+        }
+      }
+    }
+  } else if (!dual_panel::spreadActive(renderer)) {
+    loupeImagePath.clear();
+  }
+  loupe_entry::offer(!loupeImagePath.empty());
+}
+
+void EpubReaderActivity::openLoupe() {
+  if (loupeImagePath.empty()) {
+    requestUpdate();
+    return;
+  }
+  auto loupe = makeUniqueNoThrow<LoupeActivity>(renderer, mappedInput, loupeImagePath);
+  if (!loupe) {
+    LOG_ERR("ERS", "OOM: LoupeActivity");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(loupe), [this](const ActivityResult&) {
+    pagesUntilFullRefresh = 1;  // the spread replaces both panels cleanly
+    requestUpdate();
+  });
 }
 
 void EpubReaderActivity::openNotesPanel() {

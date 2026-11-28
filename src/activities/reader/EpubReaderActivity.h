@@ -295,6 +295,11 @@ class EpubReaderActivity final : public ReaderActivity {
   static constexpr unsigned long NOTES_REDRAW_GRACE_MS = 300;
   static constexpr unsigned long NOTES_WAIT_MAX_MS = 2000;
   uint32_t pageShownARefreshes = 0;  // panel A's refresh count when the page last showed
+  // dip-q1f.27: the first image on the spread, taken as the reader menu opens
+  // (empty for none), and the loupe that enlarges it.
+  std::string loupeImagePath;
+  void noteLoupeImage();
+  void openLoupe();
   bool coverDisplayShown = false;
   spread::Shown spreadPages{0, spread::NONE};  // this render's pages, panel A and panel B
   // Staggered, panel A can show the page after the reading position: renderBook()

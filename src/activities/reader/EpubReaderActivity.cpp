@@ -391,6 +391,7 @@ void EpubReaderActivity::openReaderMenu() {
     // redraws the spread.
     const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
     breadcrumbs::noteTitle(epub->getTitle().c_str());  // dip-7cg.55: the menu's breadcrumb
+    noteLoupeImage();                                  // dip-q1f.27: whether the menu offers Loupe
     dual_panel::showReadingContext(epub->getTitle(), epub->getAuthor(),
                                    tocIndex >= 0 ? epub->getTocItem(tocIndex).title : std::string(),
                                    bookProgressPercent);
@@ -1407,6 +1408,10 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       break;
     }
 #if FREEINK_DEVICE_DYADINK
+    case EpubReaderMenuActivity::MenuAction::LOUPE: {
+      openLoupe();  // dip-q1f.27
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::COMPANION: {
       // dip-q1f.5: panel B switches between the next page and the companion.
       if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {

@@ -23,12 +23,17 @@
 #include "fontIds.h"
 
 #if FREEINK_DEVICE_DYADINK
+#include <HalMemory.h>
 #include <Logging.h>
 
 #include <cstring>
 
+#include "MappedInputManager.h"
+#include "activities/RenderLock.h"
 #include "dyadink/ComicSpread.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/Loupe.h"
+#include "dyadink/LoupeView.h"
 #include "dyadink/SpreadStatusBar.h"
 #endif
 
@@ -202,6 +207,185 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
   }
   LOG_DBG("XTR", "Rendered spread from page %lu (%u-bit)", static_cast<unsigned long>(start) + 1, bitDepth);
   markPageRendered();
+}
+
+// dip-q1f.27: the reader menu and the loupe.
+
+bool XtcReaderActivity::handleDyadinkInput() {
+  if (readerMenu.isActive()) {
+    readerMenu.handleInput(mappedInput, [this] { requestUpdate(); });
+    return true;
+  }
+  if (loupeOn) return handleLoupeInput();
+  // Spec 6.3: a MENU press opens the reader menu, as in an EPUB; held, MENU
+  // still goes back as upstream. Without spreads there is no loupe, and MENU
+  // stays upstream's.
+  if (dual_panel::spreadActive(renderer) && !isAtEndOfBook() &&
+      mappedInput.wasReleased(MappedInputManager::Button::Back) &&
+      mappedInput.getHeldTime() < ReaderUtils::GO_BACK_OR_HOME_MS) {
+    openReaderMenu();
+    return true;
+  }
+  return false;
+}
+
+void XtcReaderActivity::openReaderMenu() {
+  const bool chapters = xtc->hasChapters() && !xtc->getChapters().empty();
+  const char* labels[3];
+  int count = 0;
+  labels[count++] = tr(STR_LOUPE);
+  if (chapters) labels[count++] = tr(STR_SELECT_CHAPTER);
+  labels[count++] = tr(STR_GO_HOME_BUTTON);
+  {
+    RenderLock lock(*this);
+    // FW-03: the book on panel B while the menu is on panel A.
+    const uint32_t pages = xtc->getPageCount();
+    const uint32_t page = pages > 0 && currentPage >= pages ? pages - 1 : currentPage;
+    dual_panel::showReadingContext(xtc->getTitle(), xtc->getAuthor(), chapterOf(page),
+                                   pages > 0 ? xtc->calculateProgress(page) : -1);
+    readerMenu.show(tr(STR_READER_MENU), labels, count, 0, [this, chapters](const int index) {
+      if (index == 0) {
+        enterLoupe();
+      } else if (chapters && index == 1) {
+        openChapterSelection();
+      } else {
+        onGoHome();
+      }
+    });
+  }
+  requestUpdate();
+}
+
+void XtcReaderActivity::enterLoupe() {
+  {
+    RenderLock lock(*this);
+    const uint32_t count = xtc->getPageCount();
+    if (count == 0 || currentPage >= count) return;
+    // From the spread's first page in reading order.
+    loupeOn = true;
+    loupeSpot = loupe::Spot{comic_spread::startOf(currentPage), 0};
+    loupeCount = 0;
+    currentPage = loupeSpot.page;
+  }
+  requestUpdate();
+}
+
+void XtcReaderActivity::leaveLoupe() {
+  {
+    RenderLock lock(*this);
+    loupeOn = false;
+    loupeCount = 0;
+    currentPage = loupeSpot.page;  // the spread that holds it
+    pagesUntilFullRefresh = 1;     // a clean refresh: the spread replaces both panels
+  }
+  requestUpdate();
+}
+
+bool XtcReaderActivity::handleLoupeInput() {
+  using Button = MappedInputManager::Button;
+  // SELECT or MENU: back to the spread. Everything else stays in the loupe.
+  if (mappedInput.wasReleased(Button::Confirm) || mappedInput.wasReleased(Button::Back)) {
+    leaveLoupe();
+    return true;
+  }
+  // R-NEXT and R-PREV step through the regions; L-NEXT and L-PREV turn pages.
+  const auto front = ReaderUtils::frontPageButtons(mappedInput);
+  const bool regionNext = mappedInput.wasPressed(front.next);
+  const bool regionPrev = mappedInput.wasPressed(front.prev);
+  const bool pageNext = mappedInput.wasPressed(Button::PageForward);
+  const bool pagePrev = mappedInput.wasPressed(Button::PageBack);
+  if (!regionNext && !regionPrev && !pageNext && !pagePrev) return true;
+  {
+    RenderLock lock(*this);
+    if (loupeCount == 0) return true;  // this page's regions are not drawn yet
+    const uint32_t pages = xtc->getPageCount();
+    const loupe::Spot to = regionNext   ? loupe::next(loupeSpot, loupeCount, pages)
+                           : regionPrev ? loupe::prev(loupeSpot, loupeCount)
+                           : pageNext   ? loupe::nextPage(loupeSpot, pages)
+                                        : loupe::prevPage(loupeSpot);
+    if (to == loupeSpot) return true;
+    if (to.page != loupeSpot.page) loupeCount = 0;
+    loupeSpot = to;
+    currentPage = to.page;
+  }
+  requestUpdate();
+  return true;
+}
+
+bool XtcReaderActivity::loadLoupePage(const uint32_t page) {
+  const uint16_t pageWidth = xtc->getPageWidth();
+  const uint16_t pageHeight = xtc->getPageHeight();
+  const uint8_t bitDepth = xtc->getBitDepth();
+  const size_t colBytes = (pageHeight + 7) / 8;
+  const size_t rowBytes = (pageWidth + 7) / 8;
+  const size_t planeSize = static_cast<size_t>(pageWidth) * colBytes;
+  const size_t size = bitDepth == 2 ? planeSize * 2 : rowBytes * pageHeight;
+  // In PSRAM, freed once the page is grey.
+  auto buffer = HalMemory::allocatePsram(size);
+  if (!buffer || xtc->loadPage(page, buffer.get(), size) == 0) {
+    LOG_ERR("XTR", "Loupe: page %lu did not load", static_cast<unsigned long>(page) + 1);
+    return false;
+  }
+  const uint8_t* const data = buffer.get();
+  uint8_t* const out = loupeView->source();
+  if (bitDepth == 2) {
+    // XTH, as renderPage() reads it: columns right to left, two planes;
+    // 0 white, 1 dark grey, 2 light grey, 3 black.
+    static constexpr uint8_t GREY[4] = {255, 85, 170, 0};
+    for (uint16_t x = 0; x < pageWidth; x++) {
+      const size_t column = static_cast<size_t>(pageWidth - 1 - x) * colBytes;
+      for (uint16_t y = 0; y < pageHeight; y++) {
+        const size_t byte = column + y / 8;
+        const int bit = 7 - (y % 8);
+        const uint8_t value =
+            static_cast<uint8_t>((((data[byte] >> bit) & 1) << 1) | ((data[planeSize + byte] >> bit) & 1));
+        out[static_cast<size_t>(y) * pageWidth + x] = GREY[value];
+      }
+    }
+  } else {
+    // XTG: rows, a set bit white.
+    for (uint16_t y = 0; y < pageHeight; y++) {
+      for (uint16_t x = 0; x < pageWidth; x++) {
+        const bool white = (data[y * rowBytes + x / 8] >> (7 - x % 8)) & 1;
+        out[static_cast<size_t>(y) * pageWidth + x] = white ? 255 : 0;
+      }
+    }
+  }
+  return true;
+}
+
+bool XtcReaderActivity::renderLoupe() {
+  // Under the render lock: loupeSpot and loupeCount are this task's to write here.
+  const uint32_t pages = xtc->getPageCount();
+  const loupe::Spot spot = loupeSpot;
+  const auto fail = [this] {
+    loupeOn = false;
+    loupeCount = 0;
+    loupeView.reset();
+    return false;
+  };
+  if (!dual_panel::spreadActive(renderer) || spot.page >= pages) return fail();
+  if (!loupeView) {
+    loupeView = makeUniqueNoThrow<loupe_view::View>();
+    if (!loupeView || !loupeView->reserve(renderer, xtc->getPageWidth(), xtc->getPageHeight())) return fail();
+  }
+  loupe_view::View& view = *loupeView;
+  const bool newPage = view.page() != spot.page;
+  if (newPage) {
+    if (!loadLoupePage(spot.page)) return fail();
+    view.setPage(spot.page, SETTINGS.comicPageOrder == CrossPointSettings::COMIC_PAGES_RIGHT_TO_LEFT);
+  }
+  const int count = view.regions().count;
+  const int index = loupe::resolve(spot.region, count);
+  loupeSpot.region = index;
+  loupeCount = count;
+
+  const bool cleanup = pagesUntilFullRefresh <= 1;
+  pagesUntilFullRefresh = cleanup ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
+  view.show(renderer, index, newPage, cleanup ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  LOG_DBG("XTR", "Loupe: page %lu, region %d of %d", static_cast<unsigned long>(spot.page) + 1, index + 1, count);
+  markPageRendered();
+  return true;
 }
 
 #endif  // FREEINK_DEVICE_DYADINK

@@ -34,6 +34,7 @@ class EpubReaderMenuActivity final : public UiListActivity {
     COMPANION,  // dip-q1f.5, dyad.ink spreads
     SEARCH,     // dip-q1f.31, dyad.ink: search inside the book
     PIN_PAGE,   // dip-q1f.24, dyad.ink spreads: pin a page to panel B, or unpin it
+    LOUPE,      // dip-q1f.27, dyad.ink: an image enlarged on panel B
     MORE        // dip-7cg.52: dyad.ink, the rarely used actions in one list
   };
 
@@ -72,8 +73,8 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // are set once in the constructor (buildMenuRowItems()); buildScreen()
   // only refreshes rows whose values reflect live state.
 #if FREEINK_DEVICE_DYADINK
-  // With Companion panel (dip-q1f.5), Search (dip-q1f.31) and Pin a page (dip-q1f.24).
-  static constexpr size_t MAX_MENU_ITEMS = 22;
+  // With Companion panel (dip-q1f.5), Search (dip-q1f.31), Pin a page (dip-q1f.24) and Loupe (dip-q1f.27).
+  static constexpr size_t MAX_MENU_ITEMS = 23;
 #else
   static constexpr size_t MAX_MENU_ITEMS = 19;
 #endif

@@ -6,6 +6,7 @@
 #include "components/themes/dyadell/DyadellTheme.h"
 #endif
 #include "dyadink/DualPanel.h"
+#include "dyadink/LoupeActivity.h"
 #endif
 
 #include <BlePageTurner.h>
@@ -141,7 +142,8 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
     items.push_back({MenuAction::COMPANION, StrId::STR_COMPANION_PANEL});
     items.push_back({MenuAction::PIN_PAGE, StrId::STR_PIN_PAGE});  // dip-q1f.24, relabelled by the reader
   }
-  items.push_back({MenuAction::SEARCH, StrId::STR_SEARCH});  // dip-q1f.31
+  items.push_back({MenuAction::SEARCH, StrId::STR_SEARCH});                         // dip-q1f.31
+  if (loupe_entry::take()) items.push_back({MenuAction::LOUPE, StrId::STR_LOUPE});  // dip-q1f.27
 #endif
   if (!slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE)) {
     items.push_back({MenuAction::NIGHT_MODE, StrId::STR_NIGHT_MODE});

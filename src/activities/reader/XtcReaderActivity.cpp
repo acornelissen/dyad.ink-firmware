@@ -59,6 +59,9 @@ bool XtcReaderActivity::handleFormatInput() {
   if (!xtc) {
     return false;
   }
+#if FREEINK_DEVICE_DYADINK
+  if (handleDyadinkInput()) return true;  // dip-q1f.27: the reader menu and the loupe
+#endif
 
   // Enter chapter selection activity on Confirm release or touch menu gesture
   const bool touchMenu = ReaderUtils::isTouchMenuGesture(renderer, mappedInput);
@@ -78,6 +81,12 @@ void XtcReaderActivity::renderBook() {
   }
 
 #if FREEINK_DEVICE_DYADINK
+  if (readerMenu.processRender(renderer, mappedInput)) return;  // dip-q1f.27
+  if (loupeOn && renderLoupe()) {
+    saveProgress();
+    return;
+  }
+  loupeView.reset();  // dip-q1f.27: out of the loupe, its PSRAM goes back
   // Read once: page turns change currentPage on the main task.
   const uint32_t page = currentPage;
   if (dual_panel::spreadActive(renderer) && page < xtc->getPageCount()) {
