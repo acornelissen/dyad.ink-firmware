@@ -15,6 +15,7 @@
 #include "BookCacheUtils.h"
 #include "PluginHttp.h"
 #include "PluginLocations.h"
+#include "TaskWatchdog.h"
 #include "components/UITheme.h"
 #include "network/ProtectedPaths.h"
 
@@ -485,6 +486,7 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
       if (nl == std::string::npos) nl = raw.size();
       const std::string lineText = raw.substr(pos, nl - pos);
       if (!lineText.empty()) {
+        resetTaskWatchdogIfSubscribed();  // one request per event; drain can run on the way into sleep
         if (deliverLine(mf, lineText, token, config, renderer)) {
           budget--;
         } else {

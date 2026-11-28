@@ -486,6 +486,8 @@ static bool joinWifiForSleep(const bool showPopup) {
   }
   if (showPopup) GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
   WiFi.mode(WIFI_STA);
+  // Sleep work runs inside one loop pass: each wait below starts the loop task's watchdog count afresh.
+  resetTaskWatchdogIfSubscribed();
   const std::vector<WifiCredential> networks = pickSleepNetworks();
   if (networks.empty()) {
     LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range");
@@ -507,6 +509,7 @@ static bool joinWifiForSleep(const bool showPopup) {
     WiFi.begin(network.ssid.c_str(), network.password.c_str());
     const unsigned long joinDeadline = millis() + 10000;
     while (WiFi.status() != WL_CONNECTED && millis() < joinDeadline) {
+      resetTaskWatchdogIfSubscribed();
       delay(100);
     }
     if (WiFi.status() == WL_CONNECTED) break;
@@ -575,6 +578,7 @@ static void deliverSleepPluginEvents(const bool allowNetwork) {
 // screen is up, so the reader's memory is free and nothing is drawn afterwards.
 static void syncBookOnSleep(const bool allowNetwork) {
   if (!syncEngine::sleepSyncPending()) return;
+  resetTaskWatchdogIfSubscribed();  // the sleep screens have just refreshed
   if (!allowNetwork) {
     LOG_INF("SLP", "Sync on sleep skipped: network not allowed");
     return;
@@ -597,6 +601,7 @@ static void syncBookOnSleep(const bool allowNetwork) {
   RenderLock lock;
   GfxRenderer::FrameBufferLoan loan(renderer);
 #endif
+  resetTaskWatchdogIfSubscribed();  // each request of the sync feeds it again (SyncRequest, SyncEngine)
   syncEngine::syncOnSleep();
 }
 
@@ -660,6 +665,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
   sleepJoinFailed = false;
   deliverSleepPluginEvents(bluetoothStopped);
+  resetTaskWatchdogIfSubscribed();  // the sleep screens below start a fresh count
 
   // dip-7cg.75.8: on dyad.ink a closed lid hides the panels, so that sleep
   // keeps the pages too (lid_sleep); no other board reports a closed lid here.

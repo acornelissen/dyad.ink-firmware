@@ -5,6 +5,7 @@
 #include <KOReaderDocumentId.h>
 #include <KOReaderSyncClient.h>
 #include <TrustedTime.h>
+#include <esp_task_wdt.h>
 
 #include <cassert>
 #include <cstdio>
@@ -290,6 +291,26 @@ void sessionsUploadOnce() {
   assert(uploads.size() == 1 && acceptedCount(uploads[0]) == 1);
 }
 
+// A sync on the way into sleep runs inside one loop pass, request after request: each request feeds the
+// loop task's watchdog where the task is subscribed, and never where it is not.
+void everyRequestFeedsTheWatchdog() {
+  fake::reset();
+  fake::server = [](const std::string&, const std::string&, const std::string&) -> std::string { return "{}"; };
+  SyncRequest sync;
+  JsonDocument doc;
+  fake::watchdogSubscribed = false;
+  fake::watchdogFeeds = 0;
+  assert(sync.send("https://sync.example/a", doc));
+  assert(fake::watchdogFeeds == 0);
+  fake::watchdogSubscribed = true;
+  for (int i = 0; i < 3; ++i) assert(sync.send("https://sync.example/a", doc));
+  doc.clear();
+  doc["items"].to<JsonArray>();
+  assert(sync.send("https://sync.example/a", doc, true));
+  assert(fake::watchdogFeeds == 4);
+  fake::watchdogSubscribed = false;
+}
+
 void summaryIsCutOnCharacterBoundary() {
   // 71 ASCII bytes and a two-byte character: a cut at 72 bytes would split it.
   assert(BookmarkUtil::sanitizeBookmarkSummary(std::string(71, 'a') + "\xC3\xA9").size() == 71);
@@ -304,5 +325,6 @@ int main() {
   engineGatesEveryUpload();
   sessionsUploadOnce();
   summaryIsCutOnCharacterBoundary();
+  everyRequestFeedsTheWatchdog();
   puts("Sync extension tests passed");
 }

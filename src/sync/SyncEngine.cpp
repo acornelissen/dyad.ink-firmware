@@ -10,6 +10,7 @@
 #include "ReadingSessionLog.h"
 #include "SyncRequest.h"
 #include "clippings/ClippingSync.h"
+#include "util/TaskWatchdog.h"
 
 namespace {
 std::string documentIdFor(const std::string& bookPath, const DocumentMatchMethod method) {
@@ -58,6 +59,7 @@ syncEngine::Pull syncEngine::pull(const std::string& bookPath, const bool smartS
   pull.extensionsSynced = syncExtensions(bookPath, pull.documentHash);
   if (!pull.extensionsSynced) return pull;
 
+  resetTaskWatchdogIfSubscribed();  // each progress request below can wait out its own timeouts
   pull.result = KOReaderSyncClient::getProgress(pull.documentHash, pull.remote);
   LOG_DBG("SYNC", "Remote progress: result=%d http=%d doc=%s", pull.result, KOReaderSyncClient::lastHttpCode,
           pull.documentHash.c_str());
@@ -68,6 +70,7 @@ syncEngine::Pull syncEngine::pull(const std::string& bookPath, const bool smartS
         documentIdFor(bookPath, method == DocumentMatchMethod::FILENAME ? DocumentMatchMethod::BINARY
                                                                         : DocumentMatchMethod::FILENAME);
     KOReaderProgress alternate;
+    resetTaskWatchdogIfSubscribed();
     if (!alternateHash.empty() && alternateHash != pull.documentHash &&
         KOReaderSyncClient::getProgress(alternateHash, alternate) == KOReaderSyncClient::OK) {
       if (pull.result == KOReaderSyncClient::NOT_FOUND) {
@@ -82,5 +85,6 @@ syncEngine::Pull syncEngine::pull(const std::string& bookPath, const bool smartS
 }
 
 KOReaderSyncClient::Error syncEngine::push(const KOReaderProgress& progress) {
+  resetTaskWatchdogIfSubscribed();
   return KOReaderSyncClient::updateProgress(progress);
 }

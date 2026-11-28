@@ -9,6 +9,8 @@
 
 #include <cstring>
 
+#include "util/TaskWatchdog.h"
+
 SyncRequest::SyncRequest() {
 #if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
   buffer = reinterpret_cast<char*>(buildscratch::claim(BUFFER_SIZE));
@@ -65,6 +67,8 @@ bool SyncRequest::sendBody(const std::string& url, const size_t length, JsonDocu
 }
 
 bool SyncRequest::transfer(const std::string& url, const char* method, const size_t payloadSize, JsonDocument& doc) {
+  // A sync can run many requests in one loop pass (on the way into sleep): each one starts the watchdog's count afresh.
+  resetTaskWatchdogIfSubscribed();
   doc.clear();
   if (!http->begin(url)) {
     LOG_ERR("SYNC", "Invalid sync URL");
