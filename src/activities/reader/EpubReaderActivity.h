@@ -77,6 +77,8 @@ class EpubReaderActivity final : public ReaderActivity {
   int idlePrewarmSpine = -1;
   int idlePrewarmPage = -1;
   int idlePrewarmOffset = 0;
+  // When a prewarm step last left more pages to warm; 0 when none are left.
+  unsigned long idlePrewarmMoreMs = 0;
   unsigned long lastRenderCompleteMs = 0;
   bool bookmarkRemoved = false;
   std::vector<BookmarkEntry> cachedBookmarks;

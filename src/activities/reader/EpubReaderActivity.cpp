@@ -536,6 +536,7 @@ bool EpubReaderActivity::backgroundBuildTick() {
 void EpubReaderActivity::idlePrewarmTick() {
   RenderLock lock(RenderLock::Mode::Try);
   if (!lock.ownsLock()) return;
+  idlePrewarmMoreMs = 0;
 
   if (!section || section->isBuilding() || !renderer.hasFrameBuffer() || overlay != Overlay::None ||
       lastRenderCompleteMs == 0) {
@@ -593,6 +594,7 @@ void EpubReaderActivity::idlePrewarmTick() {
     }
     LOG_DBG("ERS", "Idle prewarm: page %d in %lums", targetPage, millis() - t0);
     ++idlePrewarmOffset;
+    if (idlePrewarmOffset < maxLookahead) idlePrewarmMoreMs = millis() | 1;
   } else {
     idlePrewarmOffset = maxLookahead;
   }
@@ -1961,7 +1963,12 @@ bool EpubReaderActivity::skipLoopDelay() {
   // The main loop holds the render lock while querying this hint. It keeps yielding while a button
   // is down: a press that starts inside a long build step gets its second debounce sample ~5 ms
   // after the step instead of after a 10 ms sleep.
-  return overlay == Overlay::None && !buildHeapPaused && backgroundBuildWanted();
+  if (overlay == Overlay::None && !buildHeapPaused && backgroundBuildWanted()) return true;
+  // A prewarm with pages left runs them back to back at full speed: with the loop's idle delay
+  // between them the CPU dropped to its low-power clock and came back for every page. The stamp
+  // goes stale within a pass or two when the prewarm stops being called (a key, a child screen).
+  constexpr unsigned long IDLE_PREWARM_FRESH_MS = 100;
+  return idlePrewarmMoreMs != 0 && millis() - idlePrewarmMoreMs < IDLE_PREWARM_FRESH_MS;
 }
 
 void EpubReaderActivity::renderBook() {
