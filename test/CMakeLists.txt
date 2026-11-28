@@ -139,7 +139,7 @@ add_subdirectory(ble_remote_turn_gate)
 FetchContent_Declare(arduinojson GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git GIT_TAG v7.4.2
                      SOURCE_SUBDIR no-build)
 FetchContent_MakeAvailable(arduinojson)
-foreach(suite sync_extensions clipping_sync)
+foreach(suite sync_extensions clipping_sync plugin_events)
   add_test(NAME ${suite} COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/${suite}/run.sh)
   set_tests_properties(${suite} PROPERTIES ENVIRONMENT "ARDUINOJSON_DIR=${arduinojson_SOURCE_DIR}/src")
 endforeach()

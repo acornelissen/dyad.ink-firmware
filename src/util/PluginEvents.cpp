@@ -4,6 +4,7 @@
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
+#include <RequestDeadline.h>
 #include <esp_random.h>
 #include <time.h>
 
@@ -386,7 +387,7 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
       const int st = pluginhttp::requestToFile(
           nullptr, drainSubstituted(handler->req.url, tok, config, meta, vars, ts, id), handler->req.method,
           drainSubstituted(handler->req.body, tok, config, meta, vars, ts, id), headers, tmp.c_str(),
-          MAX_EVENT_DOWNLOAD);
+          MAX_EVENT_DOWNLOAD, &RequestDeadline::passed);
       if (st >= 200 && st < 300) {
         // rename won't overwrite an existing file, so park the old dest as a
         // backup and restore it if the swap fails: a failed commit must not
@@ -415,9 +416,10 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
       return st;
     }
     String response;
-    return pluginhttp::request(
-        nullptr, drainSubstituted(handler->req.url, tok, config, meta, vars, ts, id), handler->req.method,
-        drainSubstituted(handler->req.body, tok, config, meta, vars, ts, id), headers, response, MAX_EVENT_RESPONSE);
+    return pluginhttp::request(nullptr, drainSubstituted(handler->req.url, tok, config, meta, vars, ts, id),
+                               handler->req.method,
+                               drainSubstituted(handler->req.body, tok, config, meta, vars, ts, id), headers, response,
+                               MAX_EVENT_RESPONSE, nullptr, &RequestDeadline::passed);
   };
 
   int status = run(token);
@@ -434,7 +436,7 @@ bool deliverLine(const DrainManifest& mf, const std::string& lineText, std::stri
     if (pluginhttp::mintPasswordToken(nullptr, drainSubstituted(mf.authReq.url, token, config, meta, vars, ts, id),
                                       mf.authReq.method,
                                       drainSubstituted(mf.authReq.body, token, config, meta, vars, ts, id), authHeaders,
-                                      mf.authTokenPath, minted)) {
+                                      mf.authTokenPath, minted, &RequestDeadline::passed)) {
       pluginhttp::saveTokenToFile(mf.tokenFile, mf.tokenPath, minted);
       token = minted;
       status = run(token);
@@ -509,6 +511,12 @@ void drain(GfxRenderer* renderer, const size_t maxEvents) {
     }
     LOG_DBG("PEVT", "%s: drained (stalled=%d)", sub.name, stalled);
   }
+}
+
+void drainBeforeSleep(GfxRenderer* renderer) {
+  const RequestDeadline deadline(SLEEP_DRAIN_TIME_LIMIT_MS);
+  drain(renderer);
+  if (RequestDeadline::passed()) LOG_ERR("PEVT", "sleep delivery stopped at its time limit");
 }
 
 }  // namespace pluginevents

@@ -93,4 +93,13 @@ void emit(Event e, const Var* vars, size_t varCount);
 // its request succeeds.
 void drain(GfxRenderer* renderer, size_t maxEvents = 4);
 
+// Sleep waits for delivery, so the sleep path's drain gives all of its requests
+// one time limit (RequestDeadline); what is not delivered stays queued. A drain
+// runs at most four handlers, each one request on its own connection: a TLS
+// handshake (1-3 s) and an acknowledgement, or a sleep image (a 4-bit 800x480
+// BMP is about 192 KB, a few seconds). Four handlers, one of them an image,
+// take about 15 s; a rejected token adds a mint and a retry.
+constexpr uint32_t SLEEP_DRAIN_TIME_LIMIT_MS = 30000;
+void drainBeforeSleep(GfxRenderer* renderer);
+
 }  // namespace pluginevents

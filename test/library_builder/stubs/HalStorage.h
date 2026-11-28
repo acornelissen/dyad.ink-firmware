@@ -248,6 +248,11 @@ class HalStorage {
     out.assign(found->second->bytes.begin(), found->second->bytes.end());
     return true;
   }
+  template <typename Text>
+  bool writeFile(const char* path, const Text& text) {
+    fake::add(path, text.c_str());
+    return true;
+  }
   bool remove(const char* path) { return fake::files.erase(path) != 0; }
   bool rename(const char* from, const char* to) {
     if (fake::fail(fake::failRename) || !exists(from) || exists(to)) return false;
