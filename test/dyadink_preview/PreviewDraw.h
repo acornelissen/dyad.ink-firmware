@@ -82,6 +82,16 @@ template <class Plot>
 void drawGlyph(Face& face, Plot&& plot, const uint32_t cp, const int cursorX, const int baseline) {
   const EpdGlyph* glyph = face.font.getGlyph(cp);
   if (!glyph || glyph->width == 0) return;
+  if (!face.data->groups) {
+    // An uncompressed face (the UI fonts): rows bit-contiguous, as GlyphBitmap.h reads them.
+    const uint8_t* bits = &face.data->bitmap[glyph->dataOffset];
+    for (int i = 0; i < glyph->width * glyph->height; ++i) {
+      const int value =
+          face.data->is2Bit ? (bits[i >> 2] >> (6 - (i & 3) * 2)) & 3 : (bits[i >> 3] >> (7 - (i & 7))) & 1;
+      if (value != 0) plot(cursorX + glyph->left + i % glyph->width, baseline - glyph->top + i / glyph->width);
+    }
+    return;
+  }
   const uint8_t* rows = glyphRows(face, glyph);
   if (!rows) return;
   const int stride = (glyph->width + 3) / 4;

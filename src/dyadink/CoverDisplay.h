@@ -98,6 +98,11 @@ uint64_t refreshWakeUs();
 // The display is switched off (a flat cell): no frame is kept right, so no
 // wake comes for one.
 void forgetRefresh();
+
+// dip-q1f.30: whether the display shows a looked-up word: the Word layout's
+// own frame, not the book's cover it falls back to, a colophon or the
+// charging screen. RTC memory only, so a wake may ask before anything is drawn.
+bool wordOnShow();
 }  // namespace cover_display
 
 #endif

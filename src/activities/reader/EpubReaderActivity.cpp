@@ -734,6 +734,7 @@ void EpubReaderActivity::onEnter() {
   if (SETTINGS.coverPet != 0) petStats = pace_store::loadPetStats(&petStatsUnreadable);
   petStatsLoaded = SETTINGS.coverPet != 0 && !petStatsUnreadable;
   loadColophon();  // dip-q1f.33
+  takeWakeWord();  // dip-q1f.30
   paceTracker.restart(millis());
 #endif
 }

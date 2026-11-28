@@ -174,11 +174,11 @@ inline std::vector<std::string> uncommonWords(const std::string_view text, const
 // label lines (starting with `marker`) and lines that are only a
 // pronunciation or a part of speech are skipped, as is the headword at the
 // start of a line. Short lines are joined (with "; " where one does not end
-// a sentence) until there is about a line's worth. Cut at a word, with an ellipsis, to fit
-// `maxBytes` bytes with its NUL. Empty when nothing is left.
+// a sentence) until there are `enough` bytes, about a line's worth by default.
+// Cut at a word, with an ellipsis, to fit `maxBytes` bytes with its NUL. Empty
+// when nothing is left.
 inline std::string shortDefinition(const std::string_view plain, const std::string_view headword, const char marker,
-                                   const size_t maxBytes = DEFINITION_BYTES) {
-  constexpr size_t ENOUGH = 60;  // bytes that read as a whole definition
+                                   const size_t maxBytes = DEFINITION_BYTES, const size_t enough = 60) {
   static constexpr const char* LABELS[] = {"noun",    "verb",        "adjective",   "adverb",
                                            "pronoun", "preposition", "conjunction", "interjection",
                                            "n.",      "v.",          "adj.",        "adv."};
@@ -197,7 +197,7 @@ inline std::string shortDefinition(const std::string_view plain, const std::stri
     return s;
   };
   std::string out;
-  for (size_t at = 0; at <= plain.size() && out.size() < ENOUGH;) {
+  for (size_t at = 0; at <= plain.size() && out.size() < enough;) {
     size_t nl = plain.find('\n', at);
     if (nl == std::string_view::npos) nl = plain.size();
     std::string_view line = trim(plain.substr(at, nl - at));

@@ -29,7 +29,10 @@ constexpr uint64_t MAX_LINE = 16 * 1024;  // a longer line is not a record the f
 constexpr size_t WORD_BYTES = 160;        // VocabularyStore's cap
 constexpr size_t TITLE_BYTES = 256;       // likewise
 constexpr size_t DEFINITION_BYTES = 2048;
-constexpr size_t SHORT_BYTES = 160;  // the short definition the cover shows, with its NUL
+constexpr size_t SHORT_BYTES = 160;     // the short definition the cover shows, with its NUL
+constexpr size_t SENTENCE_BYTES = 512;  // VocabularyStore's cap
+constexpr size_t NOTE_BYTES = 480;      // the definition panel B shows on opening, with its NUL
+constexpr size_t NOTE_ENOUGH = 360;     // bytes of it that make a whole note
 
 // A line of the file: bytes [start, end), its newline left out.
 struct Span {
@@ -71,6 +74,7 @@ struct Entry {
   std::string word;  // the dictionary's headword, else the word looked up
   std::string definition;
   std::string title;
+  std::string sentence;  // the sentence the word was met in; older records have none
 };
 
 namespace detail {
@@ -80,7 +84,7 @@ struct Fields {
   bool ended = false;  // the record's object closed
   bool extra = false;  // anything after it
   const char* key = nullptr;
-  std::string word, headword, definition, title;
+  std::string word, headword, definition, title, sentence;
 
   std::string* target() {
     if (depth != 1 || key == nullptr) return nullptr;
@@ -88,15 +92,21 @@ struct Fields {
     if (strcmp(key, "headword") == 0) return &headword;
     if (strcmp(key, "definition") == 0) return &definition;
     if (strcmp(key, "title") == 0) return &title;
+    if (strcmp(key, "sentence") == 0) return &sentence;
     return nullptr;
   }
   size_t cap() const {
     if (strcmp(key, "definition") == 0) return DEFINITION_BYTES;
     if (strcmp(key, "title") == 0) return TITLE_BYTES;
+    if (strcmp(key, "sentence") == 0) return SENTENCE_BYTES;
     return WORD_BYTES;
   }
   void value(const char* text, const size_t len) {
-    if (std::string* to = target()) to->assign(text, len < cap() ? len : cap());
+    if (std::string* to = target()) {
+      size_t n = len < cap() ? len : cap();
+      while (n < len && n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) --n;  // on a character
+      to->assign(text, n);
+    }
     key = nullptr;
   }
   void open() {
@@ -114,7 +124,7 @@ struct Fields {
   static void onKey(void* ctx, const char* text, const size_t len) {
     Fields& f = of(ctx);
     // Keys the cover reads are static: point at the one that matched.
-    static constexpr const char* KNOWN[] = {"word", "headword", "definition", "title"};
+    static constexpr const char* KNOWN[] = {"word", "headword", "definition", "title", "sentence"};
     f.key = nullptr;
     if (f.depth != 1) return;
     for (const char* k : KNOWN) {
@@ -162,6 +172,7 @@ bool readRecord(const Span& span, ReadAt readAt, Entry& out) {
   out.word = fields.headword.empty() ? fields.word : fields.headword;
   out.definition = std::move(fields.definition);
   out.title = std::move(fields.title);
+  out.sentence = std::move(fields.sentence);
   return !out.word.empty();
 }
 
@@ -242,9 +253,31 @@ std::vector<Entry> recent(const uint64_t size, ReadAt readAt) {
     keys.push_back(key);
     entry.definition = shortDefinition(entry);
     entry.title = tidy(entry.title, TITLE_BYTES);
+    entry.sentence.clear();  // the cover does not show it
     out.push_back(std::move(entry));
   }
   return out;
+}
+
+// The record the cover showed, as panel B shows it on opening: the newest
+// with the word `key` (wordKey), which is the one recent() offered. Its
+// definition is cut to a few lines rather than one, its sentence tidied.
+// False when no record in reach has the word.
+template <typename ReadAt>
+bool find(const uint64_t size, ReadAt readAt, const uint32_t key, Entry& out) {
+  for (const Span& span : lastLines(size, MAX_LINES, MAX_SCAN, readAt)) {
+    Entry entry;
+    if (!readRecord(span, readAt, entry)) continue;
+    entry.word = tidy(entry.word, WORD_BYTES);
+    if (entry.word.empty() || wordKey(entry.word) != key) continue;
+    entry.definition =
+        tidy(gloss::shortDefinition(entry.definition, entry.word, '\0', NOTE_BYTES, NOTE_ENOUGH), NOTE_BYTES);
+    entry.title = tidy(entry.title, TITLE_BYTES);
+    entry.sentence = tidy(entry.sentence, SENTENCE_BYTES);
+    out = std::move(entry);
+    return true;
+  }
+  return false;
 }
 
 }  // namespace cover_word

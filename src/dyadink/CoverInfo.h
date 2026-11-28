@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <string>
 
+#include "CoverWord.h"
+
 // FW-04 Book info: the open book's title, author and progress as the cover
 // display's frame, on white, with the clock band over its bottom rows. In the
 // Book info layout, the day it will be finished too (dip-q1f.37).
@@ -101,6 +103,15 @@ bool hasLastLine();
 // running. False when the history holds no word: the layout then shows the
 // book's cover. Needs no open book; takes the render lock.
 bool buildWordFrame(std::string& outPath);
+
+// The record of the word buildWordFrame last drew (cover_word::find), for
+// panel B on opening. False when none was drawn since power-on, or its
+// record is no longer near the end of the history.
+bool shownWord(cover_word::Entry& out);
+
+// The frame the text layouts (Book info, Highlight, If found, Last line,
+// Word) draw into.
+constexpr char FRAME_PATH[] = "/.crosspoint/cover_info.bin";
 
 // Keeps the line for `bookPath` (the reader saves it each time it closes, the
 // way to sleep included); an empty line removes it. Book text is untrusted:

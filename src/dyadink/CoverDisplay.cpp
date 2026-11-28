@@ -1019,6 +1019,11 @@ void chargerWakeMaintenance(const bool timer) {
   Storage.prepareForDeepSleep();
 }
 
+bool wordOnShow() {
+  return cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_WORD && !chargingShown() &&
+         lastFrame().path == cover_info::FRAME_PATH;
+}
+
 void timerWakeMaintenance() {
   // Count in the ULP's minute ticks; no RTC read needed to decide.
   if (!rewriteDue()) return;

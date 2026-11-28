@@ -89,6 +89,7 @@
 #include "dyadink/ReadingLogKept.h"
 #include "dyadink/SpreadLayout.h"
 #include "dyadink/SpreadStatusBar.h"
+#include "dyadink/WakeWord.h"
 #include "fontIds.h"
 #include "util/BookmarkFile.h"
 #include "util/BookmarkUtil.h"
@@ -360,6 +361,12 @@ void EpubReaderActivity::renderSpreadRightPage(const int orientedMarginTop, cons
   spreadRightVisibleOffset.reset();
   spreadRightPage.reset();
   spreadRightFootnotes.clear();  // dip-q1f.3: none unless panel B shows a page
+  if (wakeWordActive()) {        // dip-q1f.30: until the reading position moves
+    drawWakeWord();
+    wakeWordAt = gloss::PageKey{sectionSerial, currentSpineIndex, left};
+    dual_panel::copyFromPanelA();
+    return;
+  }
   // dip-q1f.24: a pinned page is panel B's own picture; render() shows it.
   if (pagePinned()) return;
   if (companionActive()) {
@@ -543,7 +550,83 @@ bool EpubReaderActivity::companionActive() const {
   return companionShown && spread::isPortrait(dual_panel::orientationOf(renderer));
 }
 
-bool EpubReaderActivity::panelBHeld() const { return companionActive() || pagePinned() || glossActive(); }
+bool EpubReaderActivity::panelBHeld() const {
+  return wakeWordActive() || companionActive() || pagePinned() || glossActive();
+}
+
+bool EpubReaderActivity::wakeWordActive() const {
+  // Where the companion shows: portrait spreads.
+  return wakeWordHeld && spread::isPortrait(dual_panel::orientationOf(renderer));
+}
+
+void EpubReaderActivity::takeWakeWord() {
+  wakeWord = wake_word::take();
+  wakeWordAt = gloss::PageKey{};
+  wakeWordHeld = wakeWord != nullptr;
+}
+
+void EpubReaderActivity::drawWakeWord() const {
+  // The companion's margins and heading; the word as the cover shows it, a
+  // short rule, its meaning, then the sentence it was met in and the book.
+  constexpr int SIDE = 36;
+  constexpr int RULE_WIDTH = 48;
+  constexpr int RULE_HEIGHT = 2;
+  constexpr int GAP = 18;
+  constexpr int SENTENCE_LINES = 6;
+  const cover_word::Entry& word = *wakeWord;
+  const int textWidth = renderer.getScreenWidth() - 2 * SIDE;
+  const int hintHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const int bottom = renderer.getScreenHeight() - 40 - hintHeight - GAP;
+  int y = 48;
+  renderer.drawText(UI_12_FONT_ID, SIDE, y, tr(STR_COVER_LAYOUT_WORD), true, EpdFontFamily::BOLD);
+  y += 48;
+  const int wordHeight = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  for (const auto& line :
+       renderer.wrappedText(NOTOSANS_18_FONT_ID, word.word.c_str(), textWidth, 2, EpdFontFamily::BOLD)) {
+    renderer.drawText(NOTOSANS_18_FONT_ID, SIDE, y, line.c_str(), true, EpdFontFamily::BOLD);
+    y += wordHeight;
+  }
+  y += GAP;
+  renderer.fillRect(SIDE, y, RULE_WIDTH, RULE_HEIGHT, true);
+  y += RULE_HEIGHT + GAP;
+
+  // The sentence and the book are measured first: the meaning has the room left.
+  const int lineHeight = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
+  const int smallHeight = renderer.getLineHeight(NOTOSANS_12_FONT_ID);
+  const std::string quoted = word.sentence.empty() ? std::string() : "\xE2\x80\x9C" + word.sentence + "\xE2\x80\x9D";
+  const auto sentence = quoted.empty() ? std::vector<std::string>{}
+                                       : renderer.wrappedText(NOTOSANS_14_FONT_ID, quoted.c_str(), textWidth,
+                                                              SENTENCE_LINES, EpdFontFamily::ITALIC);
+  const auto title = word.title.empty() ? std::vector<std::string>{}
+                                        : renderer.wrappedText(NOTOSANS_12_FONT_ID, word.title.c_str(), textWidth, 2);
+  const int metIn = sentence.empty() ? 0 : GAP + smallHeight + static_cast<int>(sentence.size()) * lineHeight;
+  const int book = title.empty() ? 0 : GAP / 2 + static_cast<int>(title.size()) * smallHeight;
+  const int room = bottom - y - metIn - book;
+  if (!word.definition.empty() && room >= lineHeight) {
+    for (const auto& line :
+         renderer.wrappedText(NOTOSANS_14_FONT_ID, word.definition.c_str(), textWidth, room / lineHeight)) {
+      renderer.drawText(NOTOSANS_14_FONT_ID, SIDE, y, line.c_str());
+      y += lineHeight;
+    }
+  }
+  if (!sentence.empty()) {
+    y += GAP;
+    renderer.drawText(NOTOSANS_12_FONT_ID, SIDE, y, tr(STR_WAKE_WORD_MET_IN), true, EpdFontFamily::BOLD);
+    y += smallHeight;
+    for (const auto& line : sentence) {
+      renderer.drawText(NOTOSANS_14_FONT_ID, SIDE, y, line.c_str(), true, EpdFontFamily::ITALIC);
+      y += lineHeight;
+    }
+  }
+  if (!title.empty()) {
+    y += GAP / 2;
+    for (const auto& line : title) {
+      renderer.drawText(NOTOSANS_12_FONT_ID, SIDE, y, line.c_str());
+      y += smallHeight;
+    }
+  }
+  renderer.drawText(UI_10_FONT_ID, SIDE, renderer.getScreenHeight() - 40 - hintHeight, tr(STR_WAKE_WORD_READ_ON));
+}
 
 bool EpubReaderActivity::spreadBarsShown() const {
   return dual_panel::spreadActive(renderer) && (!panelBHeld() || pinCapturing);
@@ -555,6 +638,7 @@ void EpubReaderActivity::toggleCompanion() {
   if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
     RenderLock lock;
     dropPin();
+    wakeWordHeld = false;  // dip-q1f.30
     companionShown = !companionShown;
     if (companionShown) dropWordNotes();
   }
@@ -614,6 +698,7 @@ void EpubReaderActivity::requestPin(const page_pin::Pick pick) {
     auto frame = HalMemory::allocatePsram(bytes);
     if (frame) {
       pinFrame = std::move(frame);
+      wakeWordHeld = false;  // dip-q1f.30
       pinRequest = pick;
       pinFromHeld = companionActive() || glossActive();  // before they go, below
       pinOrientation = dual_panel::orientationOf(renderer);
@@ -708,6 +793,7 @@ void EpubReaderActivity::toggleWordNotes() {
   if (dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer))) {
     RenderLock lock;
     glossShown = !glossShown;
+    wakeWordHeld = false;  // dip-q1f.30
     glossSession.reset();
     glossPage = gloss::PageKey{};
     if (glossShown) {
@@ -1466,6 +1552,13 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
   spreadReadingPage = -1;
   spreadRenderIsTurn = spreadTurnPending;
   spreadTurnPending = false;
+  // dip-q1f.30: the word goes once the reading position moves from where it
+  // was drawn (a turn was counted as panel B held, one page, so none is
+  // skipped), or with no portrait spread for it. Other renders keep it.
+  const bool moved = wakeWordAt.valid() && section->currentPage >= 0 &&
+                     !(wakeWordAt == gloss::PageKey{sectionSerial, currentSpineIndex, section->currentPage});
+  if (wakeWordHeld && (moved || !wakeWordActive() || !dual_panel::spreadActive(renderer))) wakeWordHeld = false;
+  if (!wakeWordHeld) wakeWord.reset();  // also when the loop gave panel B to another
   if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
     const bool staggered = spreadOnePage();
     // A resume, reposition or font change can land on a right-hand page.
@@ -1488,10 +1581,11 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
       takePinnedPage(orientedMarginLeft);
       page = static_cast<uint16_t>(section->currentPage);
     }
-    spreadPages = companionActive() ? spread::Shown{page, spread::COMPANION}
-                  : pagePinned()    ? spread::Shown{page, spread::PINNED}
-                  : glossActive()   ? spread::Shown{page, spread::GLOSS}
-                                    : spread::shownPages(page, section->pageCount, staggered);
+    spreadPages = wakeWordActive()    ? spread::Shown{page, spread::WORD}
+                  : companionActive() ? spread::Shown{page, spread::COMPANION}
+                  : pagePinned()      ? spread::Shown{page, spread::PINNED}
+                  : glossActive()     ? spread::Shown{page, spread::GLOSS}
+                                      : spread::shownPages(page, section->pageCount, staggered);
     // dip-2hi.9: panel B first in reading order takes the first page.
     if (!panelBHeld() && dual_panel::spreadMirrored(renderer)) spreadPages = spread::mirror(spreadPages);
     // dip-q1f.10: the pages from the reading position to the chapter's end.

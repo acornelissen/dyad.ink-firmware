@@ -47,7 +47,6 @@ extern GfxRenderer renderer;
 
 namespace cover_info {
 namespace {
-constexpr char FRAME_PATH[] = "/.crosspoint/cover_info.bin";
 constexpr int MARGIN = 24;
 constexpr int TEXT_WIDTH = cover_frame::WIDTH - 2 * MARGIN;
 constexpr int TEXT_BOTTOM = CLOCK_BAND_FIRST_ROW;  // the band covers the rest
@@ -680,6 +679,18 @@ bool buildWordFrame(std::string& outPath) {
   wordShown = cover_word::wordKey(entry.word);
   wordMagic = WORD_MAGIC;
   return true;
+}
+
+bool shownWord(cover_word::Entry& out) {
+  if (wordMagic != WORD_MAGIC) return false;
+  HalFile file;
+  if (!Storage.openFileForRead("COV", VocabularyStore::FILE_PATH, file)) return false;
+  return cover_word::find(
+      file.fileSize64(),
+      [&file](const uint64_t at, char* to, const size_t n) {
+        return file.seek64(at) && file.read(to, n) == static_cast<int>(n);
+      },
+      wordShown, out);
 }
 
 namespace {

@@ -22,6 +22,7 @@
 #include "components/OptionPopup.h"
 #include "dyadink/ChapterCard.h"
 #include "dyadink/ColophonRecord.h"
+#include "dyadink/CoverWord.h"
 #include "dyadink/Gloss.h"
 #include "dyadink/GlossSession.h"
 #include "dyadink/JumpBack.h"
@@ -365,6 +366,17 @@ class EpubReaderActivity final : public ReaderActivity {
   void dropPin();         // under the render lock
   StrId pinRowLabel() const;
   bool pinRowAsks() const;
+  // dip-q1f.30: the word the cover showed when the lid opened on it, on
+  // panel B beside the first page, ahead of the companion, a pin or Word
+  // notes, until the reading position moves or one of them is turned on.
+  // `wakeWordHeld` is read and cleared by the loop; the record and where it
+  // was drawn belong to onEnter and the renders.
+  std::unique_ptr<cover_word::Entry> wakeWord;
+  std::atomic<bool> wakeWordHeld{false};
+  gloss::PageKey wakeWordAt;
+  bool wakeWordActive() const;
+  void takeWakeWord();
+  void drawWakeWord() const;
   // dip-q1f.25: Word notes, the page's uncommon words defined on panel B.
   // Portrait spreads only, as the companion.
   bool glossShown = false;

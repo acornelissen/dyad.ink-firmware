@@ -73,6 +73,7 @@
 #include "dyadink/LidSleep.h"
 #include "dyadink/NoCard.h"
 #include "dyadink/PowerOff.h"
+#include "dyadink/WakeWord.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/ButtonNavigator.h"
@@ -978,6 +979,9 @@ void setup() {
                             !mappedInputManager.isPressed(MappedInputManager::Button::Back) &&
                             APP_STATE.readerActivityLoadCount == 0;
   const std::string readerPath = resumeReader ? APP_STATE.openEpubPath : std::string();
+#if FREEINK_DEVICE_DYADINK
+  wake_word::noteBoot(readerPath);  // dip-q1f.30: before the cover draws anything
+#endif
   if (resumeReader) {
     // Clear app state to avoid getting into a boot loop if the epub doesn't load
     APP_STATE.openEpubPath = "";

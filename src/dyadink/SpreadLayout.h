@@ -42,10 +42,11 @@ constexpr int NONE = -1;       // a blank panel
 constexpr int COMPANION = -2;  // panel B shows the companion panel (dip-q1f.5)
 constexpr int PINNED = -3;     // panel B shows a pinned page (dip-q1f.24)
 constexpr int GLOSS = -4;      // panel B shows Word notes (dip-q1f.25)
+constexpr int WORD = -5;       // panel B shows the word the lid opened on (dip-q1f.30)
 
 struct Shown {
   int a;  // page on panel A, or NONE
-  int b;  // page on panel B, NONE, COMPANION, PINNED or GLOSS
+  int b;  // page on panel B, NONE, COMPANION, PINNED, GLOSS or WORD
   constexpr bool operator==(const Shown& o) const { return a == o.a && b == o.b; }
 };
 

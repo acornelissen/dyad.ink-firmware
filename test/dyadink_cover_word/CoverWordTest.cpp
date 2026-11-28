@@ -212,3 +212,64 @@ TEST(CoverWord, WordKeyFoldsCaseAndIsNeverZero) {
   EXPECT_NE(cover_word::wordKey("tarn"), cover_word::wordKey("fell"));
   EXPECT_NE(cover_word::wordKey(""), 0u);
 }
+
+namespace {
+std::string withSentence(const std::string& rec, const std::string& sentence) {
+  return rec.substr(0, rec.size() - 1) + ",\"sentence\":\"" + sentence + "\"}";
+}
+}  // namespace
+
+TEST(CoverWord, ReadsTheSentenceAndOlderRecordsHaveNone) {
+  EXPECT_EQ(read(withSentence(record("tarn", "", "a small lake", "T"), "Below lay a dark tarn.")).sentence,
+            "Below lay a dark tarn.");
+  EXPECT_EQ(read(record("tarn", "", "a small lake", "T")).sentence, "");
+}
+
+TEST(CoverWord, RecentLeavesTheSentenceOut) {
+  File f{withSentence(record("tarn", "", "a small lake", "T"), "Below lay a dark tarn.") + "\n"};
+  const auto words = cover_word::recent(f.bytes.size(), reader(f));
+  ASSERT_EQ(words.size(), 1u);
+  EXPECT_EQ(words[0].sentence, "");
+}
+
+TEST(CoverWord, FindTakesTheNewestRecordOfTheWordShown) {
+  const std::string older = withSentence(record("Tarn", "", "an old meaning", "Old book"), "First met here.");
+  const std::string other = record("fell", "", "a hill", "B");
+  const std::string newer = withSentence(record("tarn", "", "a small mountain lake", "New book"), "  Met\\nagain. ");
+  File f{older + "\n" + newer + "\n" + other + "\n"};
+  Entry e;
+  ASSERT_TRUE(cover_word::find(f.bytes.size(), reader(f), cover_word::wordKey("TARN"), e));
+  EXPECT_EQ(e.word, "tarn");
+  EXPECT_EQ(e.definition, "a small mountain lake");
+  EXPECT_EQ(e.title, "New book");
+  EXPECT_EQ(e.sentence, "Met again.");
+}
+
+TEST(CoverWord, FindKeepsMoreOfTheDefinitionThanTheCover) {
+  std::string definition;
+  for (int i = 0; i < 12; ++i) definition += "sense number " + std::to_string(i) + "\\n";
+  File f{record("tarn", "", definition, "T") + "\n"};
+  Entry e;
+  ASSERT_TRUE(cover_word::find(f.bytes.size(), reader(f), cover_word::wordKey("tarn"), e));
+  const auto words = cover_word::recent(f.bytes.size(), reader(f));
+  ASSERT_EQ(words.size(), 1u);
+  EXPECT_GT(e.definition.size(), words[0].definition.size());
+  EXPECT_LT(e.definition.size(), cover_word::NOTE_BYTES);
+}
+
+TEST(CoverWord, FindOfAWordNoLongerThereIsFalse) {
+  File f{record("fell", "", "a hill", "B") + "\n"};
+  Entry e;
+  EXPECT_FALSE(cover_word::find(f.bytes.size(), reader(f), cover_word::wordKey("tarn"), e));
+  File empty{""};
+  EXPECT_FALSE(cover_word::find(0, reader(empty), cover_word::wordKey("tarn"), e));
+}
+
+TEST(CoverWord, CapsAFieldOnACharacter) {
+  // A hand-edited sentence of two-byte letters, one byte over the cap's boundary.
+  std::string sentence = "a";
+  while (sentence.size() < cover_word::SENTENCE_BYTES + 10) sentence += "\xC3\xA9";  // é
+  const Entry e = read(withSentence(record("tarn", "", "a lake", "T"), sentence));
+  EXPECT_LE(e.sentence.size(), cover_word::SENTENCE_BYTES);
+  EXPECT_EQ(e.sentence.size() % 2, 1u);  // "a" and whole é's only
+}
