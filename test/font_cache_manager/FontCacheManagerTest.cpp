@@ -273,3 +273,20 @@ TEST(FontCacheManagerTest, IdleLookaheadDefaultsToOneForNonTtfFonts) {
 
   EXPECT_EQ(1, manager.getIdleLookaheadPages(7));
 }
+
+TEST(FontCacheManagerTest, ReleaseForHeapKeepsPersistentCachesAndEmptiesOthers) {
+  const std::map<int, EpdFontFamily> noBuiltinFonts;
+  const std::map<int, SdCardFont*> noSdFonts;
+  FontCacheManager manager(noBuiltinFonts, noSdFonts, kNoTtfFonts);
+  int released = 0;
+  manager.setReleaseCallback([](void* ctx) { (*static_cast<int*>(ctx))++; }, &released);
+  manager.setPersistentCaches(true);
+  manager.releaseCachesForHeap();
+  EXPECT_EQ(released, 0);  // in PSRAM: emptying them frees none of the caller's heap
+  manager.setPersistentCaches(false);
+  manager.releaseCachesForHeap();
+  EXPECT_EQ(released, 1);
+  manager.setPersistentCaches(true);
+  manager.releaseSdFontCaches();  // an explicit release still empties them
+  EXPECT_EQ(released, 2);
+}

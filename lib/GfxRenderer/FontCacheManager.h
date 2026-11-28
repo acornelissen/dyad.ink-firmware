@@ -30,6 +30,13 @@ class FontCacheManager {
     releaseCtx_ = ctx;
   }
   void releaseSdFontCaches();
+  // For callers making room in the heap their own allocations use (a chapter
+  // build, leaving the reader): releases only when the caches are not
+  // persistent. Persistent caches live in PSRAM, so emptying them frees none
+  // of that heap and the next page pays to load every glyph again.
+  void releaseCachesForHeap() {
+    if (!persistentCaches()) releaseSdFontCaches();
+  }
   // With persistent caches the SD and built-in backends add to what they hold.
   bool prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask = 0x0F, bool accumulate = true);
   // Recommended lookahead depth for idle prewarming. TTF fonts on PSRAM

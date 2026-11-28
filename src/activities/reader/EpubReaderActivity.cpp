@@ -1696,7 +1696,7 @@ bool EpubReaderActivity::launchKOReaderSync() {
     ImageBlock::setExtractor(nullptr, nullptr);
     section.reset();
     if (auto* fcm = renderer.getFontCacheManager()) {
-      fcm->releaseSdFontCaches();
+      fcm->releaseCachesForHeap();
     }
     // No rendering may run while the chapter mapper borrows the framebuffer.
     {
@@ -2134,7 +2134,7 @@ void EpubReaderActivity::renderBook() {
           // would force SD metric re-reads on every fresh chapter for no gain.
           if (renderer.getTtfFonts().count(renderSpec.fontId) != 0) {
             if (auto* fcm = renderer.getFontCacheManager()) {
-              fcm->releaseSdFontCaches();
+              fcm->releaseCachesForHeap();
             }
           }
           if (!makeRoomForChapterBuild()) {

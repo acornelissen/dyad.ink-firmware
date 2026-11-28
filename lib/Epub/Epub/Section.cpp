@@ -322,7 +322,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   }
   // Reclaim rebuildable font caches before CSS and layout allocations.
   if (auto* fontCache = renderer.getFontCacheManager()) {
-    fontCache->releaseSdFontCaches();
+    fontCache->releaseCachesForHeap();
   }
   buildComplete_ = false;
   builtPageCount_ = 0;
@@ -800,7 +800,7 @@ bool Section::finalizeBuild() {
   pageCount = builtPageCount_;
   // Drop caches grown beside parser allocations so prewarming can reuse the freed space.
   if (auto* fontCache = renderer.getFontCacheManager()) {
-    fontCache->releaseSdFontCaches();
+    fontCache->releaseCachesForHeap();
   }
   return true;
 }
