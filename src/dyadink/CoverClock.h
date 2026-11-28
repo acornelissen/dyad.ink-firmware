@@ -53,6 +53,13 @@ void handBack();
 // pet's mood, and draws the pet as it now is (SD card needed).
 void refreshProgress();
 
+// The open book's progress as refreshProgress last read it, 0 to 100, or -1.
+int progress();
+
+// The minute drawNow draws: local time, else the ULP's, else
+// CLOCK_MINUTE_UNKNOWN.
+uint16_t minuteNow();
+
 // Halts the ULP and its minute wake; the next begin() loads it afresh. For a
 // cover display that has been switched off, which nothing may draw on.
 void stop();

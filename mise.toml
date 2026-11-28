@@ -52,6 +52,15 @@ run = [
 ]
 description = "Build the cover's literary clock pack, .pio/literary-clock/literary_clock.bin (copy it to the SD card's root), and its contact sheets (needs zlib)"
 
+[tasks.flourish-preview]
+run = [
+  "cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release",
+  "cmake --build build/test --target DyadinkFlourishPreview",
+  "mkdir -p .pio/flourish-preview",
+  "build/test/dyadink_flourish/DyadinkFlourishPreview .pio/flourish-preview",
+]
+description = "Write contact sheets and GIFs of the cover display's closing flourishes to .pio/flourish-preview (needs zlib)"
+
 [tasks."fonts:dyadell"]
 run = "uv run --no-project --with-requirements lib/EpdFont/scripts/requirements.txt python lib/EpdFont/scripts/convert-dyadell-fonts.py"
 description = "Regenerate Dyadell's Archivo UI faces in lib/EpdFont/builtinFonts (dip-7cg.55)"

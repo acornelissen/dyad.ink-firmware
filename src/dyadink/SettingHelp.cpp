@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 
+#include "CoverFlourish.h"
 #include "activities/settings/SettingsActivity.h"
 
 namespace setting_help {
@@ -75,6 +76,7 @@ constexpr KeyHelp ROWS[] = {
     {"coverBatteryDays", StrId::STR_HELP_COVER_BATTERY_DAYS},
     {"coverChargingScreen", StrId::STR_HELP_COVER_CHARGING_SCREEN},
     {"coverColophon", StrId::STR_HELP_COVER_COLOPHON},
+    {"coverFlourish", StrId::STR_HELP_COVER_FLOURISH},
     {"coverShowGoal", StrId::STR_HELP_COVER_SHOW_GOAL},
     {"readingGoalMinutes", StrId::STR_HELP_READING_GOAL},
     {"coverPet", StrId::STR_HELP_COVER_PET},
@@ -115,6 +117,13 @@ constexpr StrId SLEEP_SCREEN_CHOICES[] = {
     StrId::STR_HELP_SLEEP_QUICK_RESUME, StrId::STR_HELP_SLEEP_TRANSPARENT,  StrId::STR_HELP_SLEEP_COVER_TRANSPARENT,
 };
 
+// One per closing flourish, in cover_flourish::Kind's order (its stored values).
+constexpr StrId FLOURISH_CHOICES[] = {
+    StrId::STR_HELP_FLOURISH_OFF,  StrId::STR_HELP_FLOURISH_RIBBON, StrId::STR_HELP_FLOURISH_CURTAIN,
+    StrId::STR_HELP_FLOURISH_IRIS, StrId::STR_HELP_FLOURISH_INK,    StrId::STR_HELP_FLOURISH_PET,
+};
+static_assert(std::size(FLOURISH_CHOICES) == cover_flourish::KIND_COUNT, "a help line per closing flourish");
+
 }  // namespace
 
 StrId forRow(const SettingInfo& s) {
@@ -138,6 +147,9 @@ const char* textFor(const SettingInfo& s) {
 std::vector<StrId> forChoices(const SettingInfo& s) {
   if (s.key && std::strcmp(s.key, "sleepScreen") == 0) {
     return {std::begin(SLEEP_SCREEN_CHOICES), std::end(SLEEP_SCREEN_CHOICES)};
+  }
+  if (s.key && std::strcmp(s.key, "coverFlourish") == 0) {
+    return {std::begin(FLOURISH_CHOICES), std::end(FLOURISH_CHOICES)};
   }
   return {};
 }

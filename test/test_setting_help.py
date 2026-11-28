@@ -47,6 +47,17 @@ class SettingHelpTest(unittest.TestCase):
         missing = [i for i in ids if not re.search(r"^" + i + r":", ENGLISH, re.M)]
         self.assertEqual(missing, [])
 
+    def test_closing_animation_has_an_option_and_a_help_line_per_kind(self):
+        # The stored value is the option's place (cover_flourish::Kind).
+        header = (ROOT / "src/dyadink/CoverFlourish.h").read_text()
+        kinds = re.search(r"enum Kind : uint8_t \{(.*?)\};", header, re.S).group(1)
+        names = [k.split("=")[0].strip() for k in kinds.split(",")]
+        self.assertEqual(names[-1], "KIND_COUNT")
+        options = re.search(r"STR_COVER_FLOURISH,.*?\{(.*?)\},\s*\"coverFlourish\"", SETTINGS_LIST, re.S).group(1)
+        self.assertEqual(len(re.findall(r"StrId::\w+", options)), len(names) - 1)
+        choices = re.search(r"FLOURISH_CHOICES\[\] = \{(.*?)\};", HELP, re.S).group(1)
+        self.assertEqual(len(re.findall(r"StrId::\w+", choices)), len(names) - 1)
+
     def test_upstream_files_carry_no_help(self):
         for text in (SETTINGS_LIST, SETTINGS_ACTIVITY):
             self.assertNotIn("withHelp", text)

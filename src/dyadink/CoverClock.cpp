@@ -528,6 +528,10 @@ void refreshProgress() {
   cover_pet::draw(minuteToShow(), false);
 }
 
+int progress() { return bookProgress; }
+
+uint16_t minuteNow() { return minuteToShow(); }
+
 uint32_t ticks() { return ulp_tick_count; }
 
 bool crossedMidnightSince(const uint32_t tick) {

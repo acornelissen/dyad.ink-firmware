@@ -421,6 +421,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                            "coverChargingScreen", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_COLOPHON, &CrossPointSettings::coverColophon, "coverColophon",
                            StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Enum(StrId::STR_COVER_FLOURISH, &CrossPointSettings::coverFlourish,
+                         {StrId::STR_STATE_OFF, StrId::STR_FLOURISH_RIBBON, StrId::STR_FLOURISH_CURTAIN,
+                          StrId::STR_FLOURISH_IRIS, StrId::STR_FLOURISH_INK, StrId::STR_FLOURISH_PET},
+                         "coverFlourish", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_GOAL, &CrossPointSettings::coverShowGoal, "coverShowGoal",
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Value(StrId::STR_READING_GOAL, &CrossPointSettings::readingGoalMinutes, {5, 120, 5},

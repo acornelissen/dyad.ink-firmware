@@ -9,6 +9,7 @@
 #include <string>
 
 #include "CoverDisplay.h"
+#include "pet.h"
 
 // dip-q1f.23: the cover pet. Each page drawn on the cover display gives the
 // pet a floor to stand on (keepPage and friends), and the pet is drawn over
@@ -50,6 +51,23 @@ bool pageKept();
 // the web, or after the ULP was loaded afresh) is adopted, so its days together
 // start, and its mood is read from the SD card.
 void draw(uint16_t minuteOfDay, bool force);
+
+// Whether the chosen pet is the one on the display, with a page kept for it
+// (draw() has adopted it).
+bool onDisplay();
+
+// dip-q1f.32: the pet as draw(minuteOfDay, true) would draw it, for the
+// closing flourish to keep drawn or hop in. False unless onDisplay().
+struct Shown {
+  const uint8_t* frames;  // its PET_FRAMES poses
+  pet_pose pose;
+  int floor;  // the display row under its feet
+};
+bool shownAt(uint16_t minuteOfDay, Shown& out);
+
+// Leaves the pet for the ULP to draw on its next minute, as after rows under
+// it were left part written.
+void redrawNextMinute();
 
 // Re-reads the mood's inputs (the reading log and the pet's stats) from the
 // SD card, as on the way to sleep after reading.

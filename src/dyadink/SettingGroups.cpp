@@ -24,9 +24,9 @@ constexpr const char* SLEEP_KEYS[] = {"sleepTimeoutMinutes", "sleepScreen", "sle
 constexpr const char* PAGE_KEYS[] = {"spreadTurns",    "refreshFrequency", "spreadCleanup",  "fadingFix",
                                      "screenInverted", "tallMode",         "chapterEndCard", "comicPageOrder"};
 constexpr const char* COVER_KEYS[] = {
-    "coverLayout",       "coverDeck",        "\x02coverPet",      "coverShowClock",   "coverShowMoon",
-    "coverShowProgress", "coverShowBattery", "coverShowCharging", "coverBatteryDays", "coverChargingScreen",
-    "coverColophon",     "coverShowGoal",    "readingGoalMinutes"};
+    "coverLayout",       "coverDeck",        "\x02coverPet",      "coverShowClock",    "coverShowMoon",
+    "coverShowProgress", "coverShowBattery", "coverShowCharging", "coverBatteryDays",  "coverChargingScreen",
+    "coverColophon",     "coverFlourish",    "coverShowGoal",     "readingGoalMinutes"};
 constexpr const char* LOOK_KEYS[] = {"uiTheme", "buttonHints", "hideBatteryPercentage"};
 constexpr DisplayGroup DISPLAY_GROUPS[] = {
     {StrId::STR_GROUP_FRONTLIGHT, LIGHT_KEYS, std::size(LIGHT_KEYS)},

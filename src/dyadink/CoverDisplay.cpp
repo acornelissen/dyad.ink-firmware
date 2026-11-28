@@ -25,6 +25,7 @@
 #include "CoverArt.h"
 #include "CoverClock.h"
 #include "CoverDeckPlace.h"
+#include "CoverFlourish.h"
 #include "CoverFrame.h"
 #include "CoverInfo.h"
 #include "CoverPet.h"
@@ -253,14 +254,14 @@ cover_pet::Floor bandFloor() {
   return cover_pet::across(cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : sharp_lcd::HEIGHT);
 }
 
-// The floor of the frame on show (pet_floor::choose), which is remembered
-// before the pet is given it: Clock (large) has the pet on top of the hours,
-// Book info on its progress bar, as far as the reader has got.
-cover_pet::Floor petFloor() {
+// The floor (pet_floor::choose) of a frame, the colophon or not: Clock
+// (large) has the pet on top of the hours, Book info on its progress bar, as
+// far as the reader has got.
+cover_pet::Floor petFloor(const bool colophon) {
   const bool bookInfo = cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_BOOK_INFO;
   cover_info::Bar bar{};
   const bool barKnown = bookInfo && cover_info::progressBar(bar);
-  switch (pet_floor::choose(clockPage(), colophonShown(), bookInfo, barKnown)) {
+  switch (pet_floor::choose(clockPage(), colophon, bookInfo, barKnown)) {
     case pet_floor::Floor::LARGE_CLOCK:
       return cover_pet::Floor{CLOCK_LARGE_HOURS_ROW, CLOCK_LARGE_LEFT * 8,
                               (CLOCK_LARGE_LEFT + 2 * CLOCK_LARGE_DIGIT_BYTES) * 8};
@@ -272,11 +273,100 @@ cover_pet::Floor petFloor() {
   return bandFloor();
 }
 
-void showFrame(const Choice& choice) {
-  if (choice.empty() || !coverDisplay.writeFrameFile(choice.frame)) return;
+// The floor of the frame on show, which is remembered before the pet is given it.
+cover_pet::Floor petFloor() { return petFloor(colophonShown()); }
+
+uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
+uint8_t burstOut[sharp_lcd::burstBytes(LINES_PER_BURST)];
+
+static_assert(cover_flourish::BURST_ROWS == LINES_PER_BURST, "the flourish fills burstRows");
+
+// dip-q1f.32: the closing flourish's rows, read from the frame a row at a
+// time (the first read seeks to it: a pack's frame starts part way in) and
+// sent to the display. Past the deadline reads fail, so the flourish stops
+// and the frame is streamed plainly.
+class FlourishIo final : public cover_flourish::Io {
+ public:
+  FlourishIo(HalFile& file, const Frame& frame, const unsigned long startMs)
+      : file(file), offset(frame.offset), startMs(startMs) {}
+
+  bool frameRow(const int row, uint8_t* out) override {
+    const bool ok = !cover_flourish::pastDeadline(startMs, millis()) &&
+                    (row == next || file.seek(offset + static_cast<size_t>(row) * sharp_lcd::ROW_BYTES)) &&
+                    file.read(out, sharp_lcd::ROW_BYTES) == sharp_lcd::ROW_BYTES;
+    next = ok ? row + 1 : -1;
+    return ok;
+  }
+  bool writeRows(const int first, const int count, const uint8_t* rows) override {
+    return coverDisplay.writeRows(first, count, rows);
+  }
+  void wait(const int ms) override { delay(ms); }
+
+ private:
+  HalFile& file;
+  size_t offset;
+  unsigned long startMs;
+  int next = -1;
+};
+
+// The frame's file, open, with the whole frame in it.
+bool openFrame(const Frame& frame, HalFile& file) {
+  return Storage.openFileForRead("LCD", frame.path, file) &&
+         file.fileSize64() >= static_cast<uint64_t>(frame.offset) + cover_frame::FRAME_BYTES;
+}
+
+// The frame's rows above the band, which is drawn over the rest.
+int flourishRows() { return cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : sharp_lcd::HEIGHT; }
+
+// The flourish over `frame`, the pet's page already kept, so the pet it keeps
+// drawn (or Pet's hop ends on) is the one drawNow draws. False for OFF, or
+// when it stops part way: the frame is then left to the plain stream.
+bool playFlourish(const Frame& frame, const cover_flourish::Kind kind) {
+  if (!cover_flourish::drawsFrame(kind)) return false;
+  const unsigned long start = millis();
+  cover_flourish::Pet pet{};
+  cover_pet::Shown shown{};
+  if (cover_pet::shownAt(cover_clock::minuteNow(), shown)) pet = {shown.frames, shown.pose, shown.floor};
+  HalFile file;
+  bool played = openFrame(frame, file);
+  if (played) {
+    FlourishIo io(file, frame, start);
+    played = cover_flourish::play({kind, flourishRows(), cover_clock::progress(), pet}, io, burstRows) &&
+             (kind != cover_flourish::PET || cover_flourish::hop(pet, io, burstRows));
+  }
+  LOG_INF("LCD", "Closing flourish %d: %lu ms (fell back: %s)", played ? static_cast<int>(kind) : 0, millis() - start,
+          played ? "no" : "yes");
+  return played;
+}
+
+void showFrame(const Choice& choice, const cover_flourish::Kind flourish = cover_flourish::OFF) {
+  if (choice.empty()) return;
+  const bool flourishing = flourish != cover_flourish::OFF;
+  if (flourishing) {
+    // A frame gone from the card (its book deleted while awake) leaves the
+    // display and the pet's page as they are, as with no flourish.
+    {
+      HalFile probe;  // closed before the stream opens the file
+      if (!openFrame(choice.frame, probe)) return;
+    }
+    // The page is kept before the frame is remembered: its floor is the new frame's.
+    cover_pet::keepFrameFile(petFloor(choice.frame.path == cover_info::COLOPHON_PATH), choice.frame);
+  }
+  if (!playFlourish(choice.frame, flourish) && !coverDisplay.writeFrameFile(choice.frame)) {
+    if (flourishing) {
+      // The pet's page already holds the new frame's rows: record that frame
+      // too, so the hourly rewrite retries it rather than drawing the old one
+      // under them. The pet's rows may be part drawn: the ULP draws it afresh
+      // on its next minute.
+      rememberFrame(choice.frame);
+      markStale(choice.staleIn);
+      cover_pet::redrawNextMinute();
+    }
+    return;
+  }
   rememberFrame(choice.frame);
   markStale(choice.staleIn);
-  cover_pet::keepFrameFile(petFloor(), choice.frame);
+  if (!flourishing) cover_pet::keepFrameFile(petFloor(), choice.frame);
   cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
 }
 
@@ -289,13 +379,13 @@ bool textPage() {
          literaryPage();
 }
 
-void showLayoutFrame(const Choice& choice) {
+void showLayoutFrame(const Choice& choice, const cover_flourish::Kind flourish = cover_flourish::OFF) {
   if (choice.empty()) {
     // No frame yet (no book on the card): the dyad.ink lockup (dip-7cg.26),
     // or white if it cannot be drawn, never the last layout.
     std::string logo;
     if (cover_info::buildLogoFrame(logo)) {
-      showFrame(Choice{Frame{logo}});
+      showFrame(Choice{Frame{logo}}, flourish);
       return;
     }
     lastFrameMagic = 0;  // white goes on show: no older frame for a rewrite to bring back
@@ -305,7 +395,7 @@ void showLayoutFrame(const Choice& choice) {
     cover_clock::drawNow();
     return;
   }
-  showFrame(choice);
+  showFrame(choice, flourish);
 }
 
 // The layout's whole picture: Clock (large) is drawn by cover_clock alone.
@@ -368,9 +458,6 @@ bool showCharging() {
   LOG_INF("LCD", "Charging screen: %d%%, %d min to full", percent, view.minutesToFull);
   return true;
 }
-
-uint8_t burstRows[LINES_PER_BURST * sharp_lcd::ROW_BYTES];
-uint8_t burstOut[sharp_lcd::burstBytes(LINES_PER_BURST)];
 
 // The book's own cover, or its jacket (dip-q1f.34) when it has no cover that
 // decodes, both cached in its .crosspoint directory.
@@ -573,6 +660,7 @@ void loop() {
 }
 
 void beforeSleep() {
+  const unsigned long start = millis();
   // The progress only changes while awake; the band and Book info show it,
   // and the reader picks a new highlight as it closes, and keeps its place,
   // which Last line read shows.
@@ -605,6 +693,9 @@ void beforeSleep() {
   const bool redraw = moved || colophon || textPage() || (colophonShown() && !clockPage());
   Choice frame{Frame{colophonPath}};
   if (redraw && !colophon) frame = shownFrame();
+  // dip-q1f.32: a lid close plays the flourish as the frame goes up; a
+  // layout not drawn afresh has its frame, already up, played again.
+  const auto flourish = cover_flourish::pick(SETTINGS.coverFlourish, halLid.isClosed(), cover_pet::onDisplay());
   if (showCharging()) {
     // Under the screen, the frame unplugging brings back: none for a layout
     // drawn afresh with no frame, so it comes back white, not an older picture.
@@ -614,8 +705,13 @@ void beforeSleep() {
       lastFrameMagic = 0;
     }
   } else if (redraw) {
-    showLayoutFrame(frame);
+    showLayoutFrame(frame, flourish);
+  } else if (flourish != cover_flourish::OFF && !clockPage()) {
+    // Not the literary pack: replayed through rememberFrame, its slot mark would be cleared.
+    const Frame shown = lastFrame();
+    if (!shown.empty() && shown.path != literary_clock::PATH) showFrame(Choice{shown}, flourish);
   }
+  LOG_INF("LCD", "Cover before sleep: %lu ms", millis() - start);
 }
 
 namespace {

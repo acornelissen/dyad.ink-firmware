@@ -97,6 +97,20 @@ void readMood(const bool adopt) {
 void copyFrames(const int c) {
   toWords(words(ulp_pet_frames), &pet_sprites::SPRITES[c - 1][0][0], PET_FRAMES * PET_FRAME_BYTES);
 }
+
+// The pose `c` is drawn in at `minuteOfDay`, from the ULP's words; `day` is
+// the day it was worked out for.
+pet_pose poseAt(const int c, const uint16_t minuteOfDay, int32_t& day) {
+  int minute = minuteOfDay;
+  if (minute >= 24 * 60) minute = cover_clock::ulpRunning() ? static_cast<int>(word(ulp_minute_of_day)) : 12 * 60;
+  day = today();
+  pet_pose pose{};
+  pet_pose_at(
+      c, minute, day,
+      pet_mood(day, static_cast<int32_t>(word(ulp_pet_last_read)), static_cast<int32_t>(word(ulp_pet_last_goal))),
+      static_cast<int>(word(ulp_pet_left)), static_cast<int>(word(ulp_pet_right)), &pose);
+  return pose;
+}
 }  // namespace
 
 Floor across(const int row) { return Floor{row, 0, PET_LCD_WIDTH}; }
@@ -142,14 +156,8 @@ void draw(const uint16_t minuteOfDay, const bool force) {
   if (changed) readMood(true);
   if (changed || force) copyFrames(c);
   word(ulp_pet_character) = static_cast<uint32_t>(c);
-  int minute = minuteOfDay;
-  if (minute >= 24 * 60) minute = cover_clock::ulpRunning() ? static_cast<int>(word(ulp_minute_of_day)) : 12 * 60;
-  const int32_t day = today();
-  pet_pose pose{};
-  pet_pose_at(
-      c, minute, day,
-      pet_mood(day, static_cast<int32_t>(word(ulp_pet_last_read)), static_cast<int32_t>(word(ulp_pet_last_goal))),
-      static_cast<int>(word(ulp_pet_left)), static_cast<int>(word(ulp_pet_right)), &pose);
+  int32_t day = PET_NO_DAY;
+  const pet_pose pose = poseAt(c, minuteOfDay, day);
   const uint32_t key = pet_pose_key(&pose);
   if (!force && !changed && key == word(ulp_pet_shown)) return;
   const int floor = static_cast<int>(word(ulp_pet_floor));
@@ -160,6 +168,25 @@ void draw(const uint16_t minuteOfDay, const bool force) {
   if (day != PET_NO_DAY) word(ulp_pet_day) = static_cast<uint32_t>(day);
   // Rows half written: whatever is there, the ULP draws the pet afresh.
   word(ulp_pet_shown) = coverDisplay.writeRows(floor - PET_HEIGHT, PET_HEIGHT, strip) ? key : NOTHING_SHOWN;
+}
+
+bool onDisplay() {
+  const int c = character();
+  return c != PET_NONE && pageKept() && word(ulp_pet_character) == static_cast<uint32_t>(c);
+}
+
+bool shownAt(const uint16_t minuteOfDay, Shown& out) {
+  if (!onDisplay()) return false;
+  const int c = character();
+  int32_t day = PET_NO_DAY;
+  out.pose = poseAt(c, minuteOfDay, day);
+  out.frames = &pet_sprites::SPRITES[c - 1][0][0];  // the poses draw() gives the ULP
+  out.floor = static_cast<int>(word(ulp_pet_floor));
+  return true;
+}
+
+void redrawNextMinute() {
+  if (cover_clock::ulpRunning()) word(ulp_pet_shown) = NOTHING_SHOWN;
 }
 
 void refreshMood() {
