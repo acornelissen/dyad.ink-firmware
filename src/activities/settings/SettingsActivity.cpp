@@ -194,7 +194,9 @@ void SettingsActivity::rebuildSettings() {
     }
     const bool isUiTheme = setting.nameId == StrId::STR_UI_THEME;
     settings.push_back(std::move(setting));
-    if (isUiTheme) addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
+    if (isUiTheme && setting_groups::offersUiFont()) {
+      addAction(SettingsSection::Display, StrId::STR_UI_FONT, SettingAction::UiFont);
+    }
   }
 
   if (section == SettingsSection::Controls && controlsGroup == ControlsGroup::Front) {

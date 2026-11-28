@@ -11,6 +11,11 @@ struct SettingInfo;
 // so upstream's settings screen only calls it (dip-2hi.7).
 namespace setting_groups {
 
+// Whether Display offers upstream's UI font row. Not on dyad.ink: the font
+// rebinds the main renderer's UI slots, and panel B (its own renderer) would
+// keep the built-in faces, so menus and their help would not match.
+constexpr bool offersUiFont() { return !FREEINK_DEVICE_DYADINK; }
+
 #if FREEINK_DEVICE_DYADINK
 // Sorts the Display rows into their groups, in order, and sets headings[i] to
 // the heading above row i (STR_NONE_OPT elsewhere). headings is as long as rows.
