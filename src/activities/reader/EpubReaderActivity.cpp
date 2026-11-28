@@ -2670,6 +2670,8 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       modeA = HalDisplay::FAST_REFRESH;
       modeB = HalDisplay::HALF_REFRESH;
       spreadCleanupsSkippedA = spread::IDLE_CLEANUP_MAX_SKIPS;  // idle-panel cleanup: panel A's turn next
+      pagesUntilFullRefresh = std::min(pagesUntilFullRefresh, spread::OPENING_CLEANUP_TURNS);
+      pagesUntilFullRefreshB = std::min(pagesUntilFullRefreshB, spread::OPENING_CLEANUP_TURNS);
     }
     spreadOpening = false;
     if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {

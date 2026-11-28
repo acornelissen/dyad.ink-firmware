@@ -194,6 +194,11 @@ constexpr bool panelAMustClean(const bool rendered, const uint32_t refreshes, co
 // by the time the reader gets to it; panel A cleans at the next cleanup.
 // Not when a refresh was asked for, a grey image must be cleaned off panel A,
 // panel B is read first (mirrored), or only one panel refreshes.
+// The turns until that cleanup: Home's ghost stays under panel A's page for
+// this many spreads at most, rather than a whole cleanup interval (Albert,
+// 2026-11-28: a little less ghost).
+constexpr int OPENING_CLEANUP_TURNS = 2;
+
 constexpr bool openingStartsFast(const bool opening, const bool cleanup, const bool forced, const bool greyOnA,
                                  const bool mirrored, const bool bothPanels) {
   return opening && cleanup && !forced && !greyOnA && !mirrored && bothPanels;
