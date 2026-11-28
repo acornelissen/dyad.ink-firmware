@@ -274,6 +274,8 @@ class EpubReaderActivity final : public ReaderActivity {
   void saveLastLineForCover() const;
   void saveHomePlace() const;
   std::string lastLineHere() const;
+  // Takes lastLineReleased while the page can be read, when the cover may show it.
+  void keepLastLineForRelease();
   // The line for the place, taken when the section was released for a child screen.
   std::optional<std::string> lastLineReleased;
   std::optional<uint32_t> spreadRightVisibleOffset;  // its text offset, for progress and bookmarks

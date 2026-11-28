@@ -37,6 +37,9 @@ bool staleForecastRows(const std::string& framePath, int32_t today, int& firstRo
 // the cover display's frame. Falls back to Book info when none is saved for
 // the open book.
 bool buildHighlightFrame(std::string& outPath);
+// dip-q1f.36: whether a highlight is saved for the open book, so the
+// Highlight layout has a page of its own to show.
+bool hasHighlight();
 
 // dip-q1f.14 If found: the owner's contact details from if_found::FILE on the
 // card, under a heading, as the cover display's frame; how to add them when
@@ -80,6 +83,8 @@ void saveHighlight(const std::string& bookPath, const std::string& text);
 // under the book's title, as the cover display's frame. Falls back to Book
 // info when no line was saved for the open book (a chapter's first page).
 bool buildLastLineFrame(std::string& outPath);
+// dip-q1f.36: whether a line is saved for the open book.
+bool hasLastLine();
 
 // Keeps the line for `bookPath` (the reader saves it each time it closes, the
 // way to sleep included); an empty line removes it. Book text is untrusted:

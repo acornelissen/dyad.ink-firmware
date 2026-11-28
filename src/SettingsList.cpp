@@ -404,6 +404,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
        StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO, StrId::STR_COVER_LAYOUT_HIGHLIGHT,
        StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE},
       "coverLayout", StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Toggle(StrId::STR_COVER_DECK, &CrossPointSettings::coverDeck, "coverDeck", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_CLOCK, &CrossPointSettings::coverShowClock, "coverShowClock",
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_COVER_SHOW_MOON, &CrossPointSettings::coverShowMoon, "coverShowMoon",

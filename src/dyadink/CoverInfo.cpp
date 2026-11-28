@@ -536,6 +536,11 @@ bool buildHighlightFrame(std::string& outPath) {
   return writeFrame([&] { drawHighlight(book->title, text); }, outPath);
 }
 
+bool hasHighlight() {
+  const RecentBook* book = openBook();
+  return book && !loadHighlight(book->path).empty();
+}
+
 void saveHighlight(const std::string& bookPath, const std::string& text) {
   const std::string tidied = cover_highlight::tidy(text, cover_highlight::MAX_BYTES);
   if (tidied.empty() || bookPath.empty() || bookPath.find('\n') != std::string::npos) {
@@ -567,6 +572,11 @@ bool buildLastLineFrame(std::string& outPath) {
   const std::string line = loadLastLine(book->path);
   if (line.empty()) return buildFrame(outPath);
   return writeFrame([&] { drawLastLine(book->title, line); }, outPath);
+}
+
+bool hasLastLine() {
+  const RecentBook* book = openBook();
+  return book && !loadLastLine(book->path).empty();
 }
 
 void saveLastLine(const std::string& bookPath, const std::string& line) {

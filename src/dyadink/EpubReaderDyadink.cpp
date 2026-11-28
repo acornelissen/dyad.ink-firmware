@@ -70,6 +70,7 @@
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
+#include "dyadink/CoverDeckPlace.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/CoverHighlight.h"
 #include "dyadink/CoverInfo.h"
@@ -122,11 +123,12 @@ void EpubReaderActivity::saveClosingBookmark() {
 void EpubReaderActivity::saveCoverHighlight() const {
   // dip-q1f.11: the cover's Highlight layout shows one of this book's
   // highlights, picked at random as the reader closes (the clippings are
-  // unloaded before the cover redraws for sleep). With the layout off, or no
-  // highlights, nothing is kept: the text stays only in the book's clippings.
+  // unloaded before the cover redraws for sleep). With the layout off (not
+  // chosen, nor in a deck that turns, dip-q1f.36), or no highlights, nothing
+  // is kept: the text stays only in the book's clippings.
   // ActivityManager holds the render lock around onExit.
   std::string text;
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT && CLIPPINGS.hasClippings()) {
+  if (cover_deck::layoutInUse(CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) && CLIPPINGS.hasClippings()) {
     const auto count = static_cast<uint32_t>(CLIPPINGS.clippingCount());
     char preview[clippingPreview::BUFFER_BYTES];
     size_t length = 0;
@@ -182,13 +184,19 @@ void EpubReaderActivity::saveHomePlace() const {
   home_place::save(place);
 }
 
+void EpubReaderActivity::keepLastLineForRelease() {
+  // dip-q1f.9: while Last line read is chosen, or in a deck that turns (dip-q1f.36).
+  if (cover_deck::layoutInUse(CrossPointSettings::COVER_LAYOUT_LAST_LINE)) lastLineReleased = lastLineHere();
+}
+
 void EpubReaderActivity::saveLastLineForCover() const {
   // dip-q1f.9: kept on the card only while the Last line read layout is
-  // chosen, saved each time the reader closes, the way to sleep included.
+  // chosen or in a deck that turns (dip-q1f.36), saved each time the reader
+  // closes, the way to sleep included.
   // ActivityManager holds the render lock around onExit. With the section
   // released for a child screen (the chapter list, Text settings), the line
   // taken as it was released stands for the place.
-  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
+  if (!cover_deck::layoutInUse(CrossPointSettings::COVER_LAYOUT_LAST_LINE)) {
     cover_info::saveLastLine(bookPath, std::string());
     return;
   }
@@ -853,7 +861,7 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
       // two; anything else restarts the timing. Auto turns keep their own rate.
       if (isForwardTurn && !automaticPageTurnActive &&
           (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet ||
-           home_place::finishForecastShown() || SETTINGS.coverColophon)) {
+           home_place::finishForecastMayShow() || SETTINGS.coverColophon)) {
         const uint32_t pages = staggered ? 1 : 2;
         const uint32_t readMs = paceTracker.turned(millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22

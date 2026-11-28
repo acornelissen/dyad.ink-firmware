@@ -293,6 +293,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_LAYOUT_COUNT
   };
   uint8_t coverLayout = COVER_LAYOUT_COVER_CLOCK;
+  // dip-q1f.36: each lid close moves the cover to the next layout about the
+  // open book, starting from coverLayout (1 = on).
+  uint8_t coverDeck = 0;
   // FW-05: the clock band's items (1 = shown). Clock (large) always shows the time.
   uint8_t coverShowClock = 1;
   uint8_t coverShowProgress = 1;

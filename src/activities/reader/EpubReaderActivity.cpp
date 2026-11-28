@@ -1588,7 +1588,7 @@ bool EpubReaderActivity::launchKOReaderSync() {
       nextPageNumber = section->currentPage;
 #if FREEINK_DEVICE_DYADINK
       // dip-q1f.9: the cover's line for this place, while the page can be read.
-      if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) lastLineReleased = lastLineHere();
+      keepLastLineForRelease();
 #endif
     }
     discardOverlayPage();
@@ -2375,7 +2375,7 @@ void EpubReaderActivity::rememberCurrentContentOffset() {
 #if FREEINK_DEVICE_DYADINK
   // dip-q1f.9: the section is about to be released for a child screen; the
   // cover's line for this place is taken while the page can still be read.
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) lastLineReleased = lastLineHere();
+  keepLastLineForRelease();
 #endif
   cachedVisibleTextOffset.reset();
   if (section && section->currentPage >= 0 && section->currentPage < section->pageCount) {

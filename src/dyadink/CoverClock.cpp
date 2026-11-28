@@ -23,6 +23,7 @@
 #include "BatteryDays.h"
 #include "CoverBandSides.h"
 #include "CoverDate.h"
+#include "CoverDeckPlace.h"
 #include "CoverDisplay.h"
 #include "CoverPet.h"
 #include "CrossPointSettings.h"
@@ -66,12 +67,12 @@ RTC_NOINIT_ATTR battery_days::State drain;
 bool running = false;
 bool startedThisBoot = false;  // begin() loaded and ran the program in this boot
 
-bool large() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+bool large() { return cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
 
 // FW-04/FW-05: the band across the bottom, in the layouts that have one, while
 // any of its items is switched on.
 bool bandShown() {
-  const uint8_t layout = SETTINGS.coverLayout;
+  const uint8_t layout = cover_deck::shownLayout();
   if (layout != CrossPointSettings::COVER_LAYOUT_COVER_CLOCK && layout != CrossPointSettings::COVER_LAYOUT_BOOK_INFO &&
       layout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT && layout != CrossPointSettings::COVER_LAYOUT_IF_FOUND &&
       layout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
@@ -535,15 +536,15 @@ void describe(char* out, const size_t size) {
   const bool haveTime = halClock.localTime(now);
   const char* tz = getenv("TZ");
   snprintf(out, size,
-           "layout %u showClock %u clockFormat %u dst %u TZ %s | local %s %02d:%02d isdst %d | "
+           "layout %u chosen %u showClock %u clockFormat %u dst %u TZ %s | local %s %02d:%02d isdst %d | "
            "timeRead %d running %d ulpTimeKnown %lu mode %lu ulpMode %lu ulp12h %lu ulpOwnsBus %lu ulpMinute %lu ticks "
            "%lu | "
            "shownMinute %d date '%s' shown '%s' moon %d shown %d anchor %d/%u ready %d",
-           SETTINGS.coverLayout, SETTINGS.coverShowClock, SETTINGS.clockFormat, SETTINGS.clockDst, tz ? tz : "(none)",
-           haveTime ? "ok" : "none", now.tm_hour, now.tm_min, now.tm_isdst, timeRead, running,
-           static_cast<unsigned long>(ulpWord(ulp_time_known)), static_cast<unsigned long>(clockMode()),
-           static_cast<unsigned long>(ulpWord(ulp_clock_mode)), static_cast<unsigned long>(ulpWord(ulp_twelve_hour)),
-           static_cast<unsigned long>(ulpWord(ulp_main_owns_bus)),
+           cover_deck::shownLayout(), SETTINGS.coverLayout, SETTINGS.coverShowClock, SETTINGS.clockFormat,
+           SETTINGS.clockDst, tz ? tz : "(none)", haveTime ? "ok" : "none", now.tm_hour, now.tm_min, now.tm_isdst,
+           timeRead, running, static_cast<unsigned long>(ulpWord(ulp_time_known)),
+           static_cast<unsigned long>(clockMode()), static_cast<unsigned long>(ulpWord(ulp_clock_mode)),
+           static_cast<unsigned long>(ulpWord(ulp_twelve_hour)), static_cast<unsigned long>(ulpWord(ulp_main_owns_bus)),
            static_cast<unsigned long>(ulpWord(ulp_minute_of_day)), static_cast<unsigned long>(ulpWord(ulp_tick_count)),
            shownMinute, dateText, dateShown, moonPhase, moonShown, anchor.set, static_cast<unsigned>(anchor.minute),
            coverDisplay.ready());

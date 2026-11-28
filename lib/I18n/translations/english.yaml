@@ -516,6 +516,8 @@ STR_HELP_COVER_SHOW_CHARGING: "Show a lightning bolt beside the battery level wh
 STR_HELP_COVER_CHARGING_SCREEN: "While the reader sleeps on USB power, the cover shows the charge level in large figures and, once it has seen the charge rise for a while, about how long until full. It goes back to its layout when you unplug or open the reader. Not with the Clock (large) layout."
 STR_COVER_COLOPHON: "Cover: finished-book card"
 STR_HELP_COVER_COLOPHON: "When you finish a book and close the lid, the cover shows its title and author, the day you finished, and how long you read it. It goes when you close the book anywhere else, or open another book. The time counts only pages turned on two-page spreads. It is left off for a book you started with this setting off. Not with the Large clock or If found layouts."
+STR_COVER_DECK: "Cover: change layout each close"
+STR_HELP_COVER_DECK: "Each time you close the lid, the cover display moves to the next layout about the book: the cover, Book info, A highlight, then Last line read, starting from the Cover display layout you chose. A layout with nothing to show is skipped. Other sleeps do not change it, and it keeps its layout while the book is open. Highlights and your last line read are kept so they can show. It does nothing with the Custom image, Large clock or If found layouts."
 STR_COLOPHON_FINISHED: "Finished"
 STR_COLOPHON_HOURS: "%d h %02d"
 STR_COLOPHON_MINUTES: "%d min"

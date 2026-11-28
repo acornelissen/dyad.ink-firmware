@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <Epub.h>
 #include <HalClock.h>
+#include <HalLid.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
@@ -23,12 +24,14 @@
 #include "ChargingPage.h"
 #include "CoverArt.h"
 #include "CoverClock.h"
+#include "CoverDeckPlace.h"
 #include "CoverInfo.h"
 #include "CoverPet.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "LabelSheet.h"
 #include "PaceStore.h"
+#include "PetFloor.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
 #include "util/Timezones.h"
@@ -108,36 +111,38 @@ void rememberFrame(const std::string& path) {
   lastRewriteTick = cover_clock::ticks();
 }
 
-// The frame the chosen layout asks for: the book info page, /cover.bmp for the
-// custom layout (falling back to the book), the book's cover otherwise. Empty
-// when there is none.
-std::string chosenFrame() {
+// The frame the layout shown (dip-q1f.36) asks for: the book info page,
+// /cover.bmp for the custom layout (falling back to the book), the book's
+// cover otherwise. Empty when there is none.
+std::string shownFrame() {
+  const uint8_t layout = cover_deck::shownLayout();
   std::string frame;
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
+  if (layout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO) {
     return cover_info::buildFrame(frame) ? frame : std::string();
   }
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) {
+  if (layout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) {
     return cover_info::buildHighlightFrame(frame) ? frame : std::string();
   }
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND) {
+  if (layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND) {
     return cover_info::buildIfFoundFrame(frame) ? frame : std::string();
   }
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
+  if (layout == CrossPointSettings::COVER_LAYOUT_LAST_LINE) {
     return cover_info::buildLastLineFrame(frame) ? frame : std::string();
   }
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
+  if (layout == CrossPointSettings::COVER_LAYOUT_CUSTOM && cover_art::ensureCustomFrame(frame)) {
     return frame;
   }
   return bookFrameMagic == FRAME_MAGIC ? storedPath(bookFramePath, sizeof(bookFramePath)) : std::string();
 }
 
-bool clockPage() { return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
+bool clockPage() { return cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_CLOCK_LARGE; }
 
 // dip-q1f.33: the open book's colophon, kept when the reader closed on its end,
 // in place of any layout but Clock (large), whose page the ULP redraws, and
 // If found, whose contact details must stay on show.
 bool colophonFrame(std::string& frame) {
-  return SETTINGS.coverColophon && !clockPage() && SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_IF_FOUND &&
+  return SETTINGS.coverColophon && !clockPage() &&
+         cover_deck::shownLayout() != CrossPointSettings::COVER_LAYOUT_IF_FOUND &&
          cover_info::buildColophonFrame(frame);
 }
 
@@ -146,10 +151,10 @@ bool colophonShown() {
   return lastFrameMagic == FRAME_MAGIC && storedPath(lastFramePath, sizeof(lastFramePath)) == cover_info::COLOPHON_PATH;
 }
 
-// The frame to show: the colophon when one is due, else the chosen layout's.
+// The frame to show: the colophon when one is due, else the layout's.
 std::string layoutFrame() {
   std::string frame;
-  return colophonFrame(frame) ? frame : chosenFrame();
+  return colophonFrame(frame) ? frame : shownFrame();
 }
 
 // dip-q1f.23: what the cover pet stands on. The clock band is its floor and
@@ -158,16 +163,21 @@ cover_pet::Floor bandFloor() {
   return cover_pet::across(cover_clock::drawsBand() ? CLOCK_BAND_FIRST_ROW : sharp_lcd::HEIGHT);
 }
 
-// The layout's own floor: Clock (large) has the pet on top of the hours, Book
-// info on its progress bar, as far as the reader has got.
+// The floor of the frame on show (pet_floor::choose), which is remembered
+// before the pet is given it: Clock (large) has the pet on top of the hours,
+// Book info on its progress bar, as far as the reader has got.
 cover_pet::Floor petFloor() {
-  if (clockPage()) {
-    return cover_pet::Floor{CLOCK_LARGE_HOURS_ROW, CLOCK_LARGE_LEFT * 8,
-                            (CLOCK_LARGE_LEFT + 2 * CLOCK_LARGE_DIGIT_BYTES) * 8};
-  }
+  const bool bookInfo = cover_deck::shownLayout() == CrossPointSettings::COVER_LAYOUT_BOOK_INFO;
   cover_info::Bar bar{};
-  if (SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO && cover_info::progressBar(bar)) {
-    return cover_pet::Floor{bar.top, bar.left, bar.reached};
+  const bool barKnown = bookInfo && cover_info::progressBar(bar);
+  switch (pet_floor::choose(clockPage(), colophonShown(), bookInfo, barKnown)) {
+    case pet_floor::Floor::LARGE_CLOCK:
+      return cover_pet::Floor{CLOCK_LARGE_HOURS_ROW, CLOCK_LARGE_LEFT * 8,
+                              (CLOCK_LARGE_LEFT + 2 * CLOCK_LARGE_DIGIT_BYTES) * 8};
+    case pet_floor::Floor::PROGRESS_BAR:
+      return cover_pet::Floor{bar.top, bar.left, bar.reached};
+    case pet_floor::Floor::BAND:
+      break;
   }
   return bandFloor();
 }
@@ -181,10 +191,9 @@ void showFrame(const std::string& path) {
 
 // The layouts drawn from the book's text rather than its cover picture.
 bool textPage() {
-  return SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO ||
-         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT ||
-         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_IF_FOUND ||
-         SETTINGS.coverLayout == CrossPointSettings::COVER_LAYOUT_LAST_LINE;
+  const uint8_t layout = cover_deck::shownLayout();
+  return layout == CrossPointSettings::COVER_LAYOUT_BOOK_INFO || layout == CrossPointSettings::COVER_LAYOUT_HIGHLIGHT ||
+         layout == CrossPointSettings::COVER_LAYOUT_IF_FOUND || layout == CrossPointSettings::COVER_LAYOUT_LAST_LINE;
 }
 
 void showLayoutFrame(const std::string& path) {
@@ -415,12 +424,16 @@ void loop() {
   // or remove the band (the clock, progress and reading-goal items are its
   // only content besides the battery). A change to the moon setting redraws
   // the date. dip-q1f.33: the colophon setting puts the card up or takes it
-  // down; its bit is clear of the pet's room to grow.
+  // down; its bit is clear of the pet's room to grow. dip-q1f.36: the layout
+  // is the one shown, which a change to the layout setting or the deck's
+  // puts back to the chosen one; the deck's bit only while it can turn.
+  cover_deck::noteSettings();
   static int applied = -1;
-  const int wanted = (SETTINGS.coverColophon ? 1 << 16 : 0) | SETTINGS.coverPet << 10 | SETTINGS.coverLayout << 6 |
-                     (SETTINGS.coverShowMoon ? 32 : 0) | (SETTINGS.coverBatteryDays ? 16 : 0) |
-                     (SETTINGS.coverShowGoal ? 8 : 0) | (SETTINGS.coverShowClock ? 4 : 0) |
-                     (SETTINGS.coverShowProgress ? 2 : 0) | (SETTINGS.coverShowBattery ? 1 : 0);
+  const int wanted = (cover_deck::deckTurns() ? 1 << 17 : 0) | (SETTINGS.coverColophon ? 1 << 16 : 0) |
+                     SETTINGS.coverPet << 10 | cover_deck::shownLayout() << 6 | (SETTINGS.coverShowMoon ? 32 : 0) |
+                     (SETTINGS.coverBatteryDays ? 16 : 0) | (SETTINGS.coverShowGoal ? 8 : 0) |
+                     (SETTINGS.coverShowClock ? 4 : 0) | (SETTINGS.coverShowProgress ? 2 : 0) |
+                     (SETTINGS.coverShowBattery ? 1 : 0);
   // dip-q1f.15: an unplugging while awake, so no charge rate spans it.
   // A wake on USB power: the next rise only marks a step (the reader's own
   // load, and a sample inside a step at sleep). Off, nothing is kept, so
@@ -448,10 +461,11 @@ void loop() {
   applied = wanted;
   // cover_clock::begin() drew the large clock's page at boot.
   if (first && clockPage()) lastRewriteTick = cover_clock::ticks();
-  // dip-q1f.11: a highlight is kept on the card only while its layout shows.
-  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_HIGHLIGHT) cover_info::saveHighlight("", "");
-  // dip-q1f.9: the last line read is kept only while its layout shows.
-  if (SETTINGS.coverLayout != CrossPointSettings::COVER_LAYOUT_LAST_LINE) cover_info::saveLastLine("", "");
+  // dip-q1f.11: a highlight is kept on the card only while its layout can
+  // show (chosen, or in a deck that turns, dip-q1f.36).
+  if (!cover_deck::layoutInUse(CrossPointSettings::COVER_LAYOUT_HIGHLIGHT)) cover_info::saveHighlight("", "");
+  // dip-q1f.9: the last line read, likewise.
+  if (!cover_deck::layoutInUse(CrossPointSettings::COVER_LAYOUT_LAST_LINE)) cover_info::saveLastLine("", "");
   // dip-q1f.23: a pet with no page kept (its ULP loaded afresh by an update)
   // gets the layout drawn again, as the first boot after a change would.
   const bool petWaits = first && cover_pet::chosen() && !cover_pet::pageKept();
@@ -466,6 +480,15 @@ void beforeSleep() {
   // which Last line read shows.
   cover_clock::refreshProgress();
   if (!coverDisplay.ready()) return;
+  std::string frame;
+  const bool colophon = colophonFrame(frame);
+  // dip-q1f.36: closing the lid moves the deck on, but not under a colophon,
+  // whose band would change under it; the deck goes on once the card goes.
+  const bool moved = !colophon && halLid.isClosed() && cover_deck::advance();
+  // A ULP not yet started (a deck from Cover only, no pet) starts for a band
+  // with a clock before the frame is drawn. A running one gets the clock
+  // mode and the band's items from releaseBus.
+  if (moved && !cover_clock::ulpRunning()) cover_clock::begin();
   // dip-q1f.15: the charging screen's words, in case USB power comes while asleep.
   chargingArmedMagic = SETTINGS.coverChargingScreen && !clockPage() ? CHARGING_MAGIC : 0;
   if (chargingArmedMagic == CHARGING_MAGIC) {
@@ -478,12 +501,11 @@ void beforeSleep() {
     }
   }
   // A text layout's frame is drawn afresh, as is a finished book's colophon
-  // (dip-q1f.33) and the layout that takes its place once it goes: shown, or
-  // kept under the charging screen for when the reader is unplugged.
-  std::string frame;
-  const bool colophon = colophonFrame(frame);
-  const bool redraw = colophon || textPage() || (colophonShown() && !clockPage());
-  if (redraw && !colophon) frame = chosenFrame();
+  // (dip-q1f.33), the layout that takes its place once it goes, and the
+  // layout the deck moved to: shown, or kept under the charging screen for
+  // when the reader is unplugged.
+  const bool redraw = moved || colophon || textPage() || (colophonShown() && !clockPage());
+  if (redraw && !colophon) frame = shownFrame();
   if (showCharging()) {
     // Under the screen, the frame unplugging brings back: none for a layout
     // drawn afresh with no frame, so it comes back white, not an older picture.

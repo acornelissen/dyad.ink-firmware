@@ -58,7 +58,8 @@ void restoreLastBook();
 void loop();
 
 // On the way to sleep, with the SD card still up and the reader closed:
-// re-reads the book's progress and redraws Book info, which shows it.
+// re-reads the book's progress and redraws Book info, which shows it. With
+// the lid closed, the rotating deck (dip-q1f.36) moves to its next layout.
 void beforeSleep();
 
 // FW-19: a timer wake rewrites the last cover frame if it is due (the panel
