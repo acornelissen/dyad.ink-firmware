@@ -10,6 +10,7 @@
 #include <InputManager.h>
 #include <Logging.h>
 #include <WiFi.h>
+#include <driver/ledc.h>
 #include <esp_attr.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
@@ -232,6 +233,32 @@ bool handle(const String& cmd) {
   if (cmd == "FRONTLIGHT ON" || cmd == "FRONTLIGHT OFF") {
     Frontlight.setOn(cmd.endsWith("ON"));
     logSerial.printf("KEY_OK\n");
+    return true;
+  }
+  // A small file under /.crosspoint (a saved record), as text.
+  if (cmd.startsWith("CAT /.crosspoint/") && cmd.indexOf("..") < 0) {
+    HalFile in;
+    if (Storage.openFileForRead("BENCH", cmd.substring(4).c_str(), in)) {
+      char buffer[1024];
+      const int got = in.read(reinterpret_cast<uint8_t*>(buffer), sizeof(buffer) - 1);
+      buffer[got > 0 ? got : 0] = '\0';
+      logSerial.printf("%s\n", buffer);
+    } else {
+      logSerial.printf("CAT:missing\n");
+    }
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
+  // dip-7cg.6: the light as the firmware drives it: brightness, warmth and the
+  // duty LEDC holds on the cool (0) and warm (1) channels. WARM <n> sets the
+  // warmth as the quick panel does, in memory only.
+  if (cmd == "FRONTLIGHT" || cmd.startsWith("FRONTLIGHT WARM ")) {
+    if (cmd.startsWith("FRONTLIGHT WARM ")) Frontlight.setWarmth(static_cast<uint8_t>(cmd.substring(16).toInt()));
+    logSerial.printf("light %s, brightness %u, warmth %u, colour %s; duty cool %lu, warm %lu\nKEY_OK\n",
+                     Frontlight.isOn() ? "on" : "off", Frontlight.brightness(), Frontlight.warmth(),
+                     Frontlight.hasColorTemperature() ? "yes" : "no",
+                     static_cast<unsigned long>(ledc_get_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0)),
+                     static_cast<unsigned long>(ledc_get_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1)));
     return true;
   }
   // A popup over the current screen, to see the theme's popup on the glass.
