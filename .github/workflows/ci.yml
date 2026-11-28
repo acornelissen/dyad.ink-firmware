@@ -234,6 +234,11 @@ jobs:
           path: build/test/_deps/googletest-src
           key: ${{ runner.os }}-googletest-${{ hashFiles('test/CMakeLists.txt') }}
 
+      # Host tests include the generated string keys (lib/I18n/I18nKeys.h), which
+      # only the firmware build writes otherwise.
+      - name: Generate i18n sources
+        run: python3 scripts/gen_i18n.py
+
       - name: Configure
         run: cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
 
