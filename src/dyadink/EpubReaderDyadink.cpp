@@ -165,11 +165,23 @@ std::string EpubReaderActivity::pageText(const Page& page, bool* const startsPar
   return last_line::joinWords(words);
 }
 
+std::unique_ptr<Page> EpubReaderActivity::previousChapterLastPage() const {
+  // Only a chapter already laid out in full, at this layout: no build on the way out.
+  if (!epub || currentSpineIndex <= 0 || buildViewportWidth == 0) return nullptr;
+  Section previous(epub, currentSpineIndex - 1, renderer);
+  if (!previous.loadSectionFile(SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight)) ||
+      previous.isPartial() || previous.pageCount == 0) {
+    return nullptr;
+  }
+  return previous.loadPage(previous.pageCount - 1);
+}
+
 std::string EpubReaderActivity::lastLineHere() const {
   // dip-q1f.9: the last sentence on the page before the reading position,
-  // one the reader has read.
-  if (!section || section->currentPage <= 0) return std::string();
-  const auto page = section->loadPage(section->currentPage - 1);
+  // one the reader has read; on a chapter's first page, the previous
+  // chapter's last (Albert, 2026-11-28).
+  if (!section) return std::string();
+  const auto page = section->currentPage > 0 ? section->loadPage(section->currentPage - 1) : previousChapterLastPage();
   if (!page) return std::string();
   bool startsParagraph = false;
   const std::string text = pageText(*page, &startsParagraph);

@@ -404,6 +404,8 @@ class EpubReaderActivity final : public ReaderActivity {
   bool glossTick();
   // The words of `page` as text (last_line::joinWords), and whether it opens a paragraph.
   static std::string pageText(const Page& page, bool* startsParagraph);
+  // The previous chapter's last page, when it is laid out in full at this layout.
+  std::unique_ptr<Page> previousChapterLastPage() const;
   // dip-q1f.3: the footnote action shows the notes on panel B, beside the page.
   bool notesBesidePage() const;
   // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
