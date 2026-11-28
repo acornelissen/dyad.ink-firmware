@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
-build_dir="${TMPDIR:-/tmp}/crosspoint-sync-extensions-tests"
+build_dir=$(mktemp -d "${TMPDIR:-/tmp}/crosspoint-sync-extensions-tests.XXXXXX")
+trap 'rm -rf "$build_dir"' EXIT
 json_dir="${ARDUINOJSON_DIR:-.pio/libdeps/default/ArduinoJson/src}"
-mkdir -p "$build_dir"
-c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -I"$json_dir" \
+c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -isystem "$json_dir" \
   -Itest/sync_extensions/stubs -Itest/clipping_sync/stubs -Itest/library_builder/stubs \
   -Itest/clipping_store/stubs -Isrc -Ilib/Memory -Ilib/KOReaderSync -Ilib/RequestDeadline -Ilib/Serialization -Ilib/Utf8 \
   test/sync_extensions/SyncExtensionsTest.cpp src/sync/SyncEngine.cpp src/sync/SyncRequest.cpp src/sync/BookmarkSync.cpp \
@@ -15,7 +15,7 @@ c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -I"$j
 # The real progress client. Its source includes "KOReaderCredentialStore.h" from its own directory, so a
 # copy is built, to take the stub store instead.
 cp lib/KOReaderSync/KOReaderSyncClient.cpp "$build_dir/"
-c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -I"$json_dir" \
+c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -isystem "$json_dir" \
   -Itest/sync_extensions/stubs -Itest/clipping_sync/stubs -Itest/library_builder/stubs \
   -Ilib/KOReaderSync -Ilib/RequestDeadline \
   test/sync_extensions/KOReaderSyncClientTest.cpp "$build_dir/KOReaderSyncClient.cpp" -o "$build_dir/client"

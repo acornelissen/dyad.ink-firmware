@@ -132,6 +132,18 @@ add_subdirectory(ble_link_note_title)
 add_subdirectory(ble_chapter_build_gate)
 add_subdirectory(ble_remote_turn_gate)
 
+# Suites that build themselves with run.sh. They need ArduinoJson at the version
+# platformio.ini pins, which a checkout without PlatformIO packages (CI) lacks.
+# Declared before the BlePageTurner tests, whose identical declaration then
+# finds this copy.
+FetchContent_Declare(arduinojson GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git GIT_TAG v7.4.2
+                     SOURCE_SUBDIR no-build)
+FetchContent_MakeAvailable(arduinojson)
+foreach(suite sync_extensions clipping_sync)
+  add_test(NAME ${suite} COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/${suite}/run.sh)
+  set_tests_properties(${suite} PROPERTIES ENVIRONMENT "ARDUINOJSON_DIR=${arduinojson_SOURCE_DIR}/src")
+endforeach()
+
 add_subdirectory(${REPO_ROOT}/lib/BlePageTurner/test BlePageTurnerTests)
 # dyad.ink fork
 add_subdirectory(dyadink_spread)
