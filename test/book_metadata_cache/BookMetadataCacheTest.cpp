@@ -1,10 +1,14 @@
+#include <HalMemory.h>
 #include <HalStorage.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <new>
 #include <string>
 #include <vector>
@@ -149,4 +153,155 @@ TEST(BookMetadataCacheSizes, SpineIndexForSizeMatchesLinearScan) {
       EXPECT_LE(Storage.readOpens - opens, 1) << spineCount << " items, size " << size;
     }
   }
+}
+
+namespace {
+
+// A contents with anchors, nested levels, several entries per chapter and one entry outside the
+// spine. Titles are `titleBytes` long so a test can push the entries past the RAM table limit.
+void buildBookWithContents(const std::string& dir, const int spineCount, const size_t titleBytes) {
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  zipEntrySizes.clear();
+  for (int i = 0; i < spineCount; i++) zipEntrySizes[chapterHref(i)] = chapterBytes(i);
+  BookMetadataCache cache(dir);
+  ASSERT_TRUE(cache.beginWrite() && cache.beginContentOpfPass());
+  for (int i = 0; i < spineCount; i++) cache.createSpineEntry(chapterHref(i));
+  ASSERT_TRUE(cache.endContentOpfPass() && cache.beginTocPass());
+  for (int i = 0; i < spineCount; i++) {
+    std::string title = "Chapter " + std::to_string(i) + " \xC3\xA9";
+    title.resize(std::max(title.size(), titleBytes), 'x');
+    cache.createTocEntry(title, chapterHref(i), "", 1);
+    if (i % 3 == 0) cache.createTocEntry(title + " part", chapterHref(i), "sec" + std::to_string(i), 2);
+  }
+  cache.createTocEntry("Notes", "OEBPS/Text/missing.xhtml", "n1", 1);
+  ASSERT_TRUE(cache.endTocPass() && cache.endWrite());
+  ASSERT_TRUE(cache.buildBookBin("book.epub", {"Title", "Author", "en", "", ""}));
+  ASSERT_TRUE(cache.cleanupTmpFiles());
+}
+
+void expectSameEntries(BookMetadataCache& expected, BookMetadataCache& actual) {
+  ASSERT_EQ(actual.getSpineCount(), expected.getSpineCount());
+  ASSERT_EQ(actual.getTocCount(), expected.getTocCount());
+  for (int i = 0; i < expected.getSpineCount(); i++) {
+    const auto want = expected.getSpineEntry(i);
+    const auto got = actual.getSpineEntry(i);
+    EXPECT_EQ(got.href, want.href) << "spine " << i;
+    EXPECT_EQ(got.cumulativeSize, want.cumulativeSize) << "spine " << i;
+    EXPECT_EQ(got.tocIndex, want.tocIndex) << "spine " << i;
+  }
+  for (int i = 0; i < expected.getTocCount(); i++) {
+    const auto want = expected.getTocEntry(i);
+    const auto got = actual.getTocEntry(i);
+    EXPECT_EQ(got.title, want.title) << "toc " << i;
+    EXPECT_EQ(got.href, want.href) << "toc " << i;
+    EXPECT_EQ(got.anchor, want.anchor) << "toc " << i;
+    EXPECT_EQ(got.level, want.level) << "toc " << i;
+    EXPECT_EQ(got.spineIndex, want.spineIndex) << "toc " << i;
+  }
+}
+
+// Sets the PSRAM the cache sees for one test and clears the allocation counters.
+struct PsramBoard {
+  explicit PsramBoard(const size_t bytes) {
+    halMemoryTestPsramBytes = bytes;
+    halMemoryTestPsramAllocations = 0;
+  }
+  ~PsramBoard() { halMemoryTestPsramBytes = 0; }
+};
+
+constexpr size_t EIGHT_MB = 8u << 20;
+
+}  // namespace
+
+// With PSRAM every spine and contents entry matches the card's copy, and later lookups no longer
+// read the card: overwriting book.bin changes nothing. Closing the book frees the table.
+TEST(BookMetadataCacheEntries, PsramTableServesTheSameEntriesAsTheCard) {
+  buildBookWithContents(cacheDir(), 450, 0);
+  BookMetadataCache fromCard(cacheDir());
+  ASSERT_TRUE(fromCard.load());
+  {
+    PsramBoard board(0);
+    fromCard.getSpineEntry(0);  // decides now: no PSRAM, so the card
+  }
+  PsramBoard board(EIGHT_MB);
+  {
+    auto fromRam = std::make_unique<BookMetadataCache>(cacheDir());
+    ASSERT_TRUE(fromRam->load());
+    expectSameEntries(fromCard, *fromRam);
+    EXPECT_EQ(halMemoryTestPsramAllocations, 1);
+    EXPECT_GT(halMemoryTestPsramLive, 0u);
+    EXPECT_LE(halMemoryTestPsramLive, std::filesystem::file_size(cacheDir() + "/book.bin"));
+
+    // Snapshot what the card says, then wipe it; the RAM copy must still answer the same.
+    std::vector<BookMetadataCache::TocEntry> toc;
+    for (int i = 0; i < fromCard.getTocCount(); i++) toc.push_back(fromCard.getTocEntry(i));
+    const std::string path = cacheDir() + "/book.bin";
+    const auto size = std::filesystem::file_size(path);
+    {
+      std::ofstream out(path, std::ios::binary | std::ios::in);
+      out.seekp(64);
+      out << std::string(size - 64, '\0');
+    }
+    for (int i = 0; i < static_cast<int>(toc.size()); i++) {
+      EXPECT_EQ(fromRam->getTocEntry(i).title, toc[i].title) << "toc " << i;
+    }
+    EXPECT_EQ(fromRam->getSpineEntry(449).href, chapterHref(449));
+    fromRam.reset();
+  }
+  EXPECT_EQ(halMemoryTestPsramLive, 0u);
+}
+
+// Entries over the limit stay on the card, read exactly as without PSRAM.
+TEST(BookMetadataCacheEntries, OverTheLimitStaysOnTheCard) {
+  buildBookWithContents(cacheDir(), 2000, 200);
+  ASSERT_GT(std::filesystem::file_size(cacheDir() + "/book.bin"), BookMetadataCache::ENTRY_TABLE_MAX_BYTES + 1024);
+  BookMetadataCache fromCard(cacheDir());
+  ASSERT_TRUE(fromCard.load());
+  PsramBoard board(EIGHT_MB);
+  BookMetadataCache large(cacheDir());
+  ASSERT_TRUE(large.load());
+  expectSameEntries(fromCard, large);
+  EXPECT_EQ(halMemoryTestPsramAllocations, 0);
+  EXPECT_EQ(halMemoryTestPsramLive, 0u);
+}
+
+// A board without PSRAM never asks for the table and keeps reading the card.
+TEST(BookMetadataCacheEntries, WithoutPsramTheTableIsNeverAllocated) {
+  buildBookWithContents(cacheDir(), 120, 0);
+  PsramBoard board(0);
+  BookMetadataCache cache(cacheDir());
+  ASSERT_TRUE(cache.load());
+  for (int i = 0; i < cache.getSpineCount(); i++) EXPECT_EQ(cache.getSpineEntry(i).href, chapterHref(i));
+  for (int i = 0; i < cache.getTocCount(); i++) cache.getTocEntry(i);
+  EXPECT_EQ(halMemoryTestPsramAllocations, 0);
+  EXPECT_EQ(halMemoryTestPsramLive, 0u);
+}
+
+// A contents entry that points past the end of book.bin keeps the whole book on the card.
+TEST(BookMetadataCacheEntries, EntryOutsideTheFileStaysOnTheCard) {
+  buildBookWithContents(cacheDir(), 40, 0);
+  const std::string path = cacheDir() + "/book.bin";
+  BookMetadataCache probe(cacheDir());
+  ASSERT_TRUE(probe.load());
+  const int lastToc = probe.getSpineCount() + probe.getTocCount() - 1;
+  const std::string firstTitle = probe.getTocEntry(0).title;
+  {
+    // Header: version byte, then the LUT offset.
+    std::ifstream in(path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    uint32_t lutOffset;
+    memcpy(&lutOffset, bytes.data() + 1, sizeof(lutOffset));
+    std::fstream out(path, std::ios::binary | std::ios::in | std::ios::out);
+    out.seekp(lutOffset + sizeof(uint32_t) * lastToc);
+    const uint32_t pastTheEnd = static_cast<uint32_t>(bytes.size()) - 2;
+    out.write(reinterpret_cast<const char*>(&pastTheEnd), sizeof(pastTheEnd));
+  }
+  PsramBoard board(EIGHT_MB);
+  BookMetadataCache cache(cacheDir());
+  ASSERT_TRUE(cache.load());
+  EXPECT_EQ(cache.getSpineEntry(0).href, chapterHref(0));
+  EXPECT_EQ(cache.getTocEntry(0).title, firstTitle);
+  EXPECT_EQ(halMemoryTestPsramAllocations, 1);
+  EXPECT_EQ(halMemoryTestPsramLive, 0u);
 }

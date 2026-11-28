@@ -1,9 +1,11 @@
 #pragma once
 
 #include <BufferedFile.h>
+#include <HalMemory.h>
 #include <HalStorage.h>
 
 #include <algorithm>
+#include <atomic>
 #include <deque>
 #include <memory>
 #include <string>
@@ -71,6 +73,14 @@ class BookMetadataCache {
   mutable uint32_t window[SIZE_WINDOW] = {};
   bool fillWindow(int first) const;  // caller holds sizeWindowLock
 
+  // With PSRAM, the first entry lookup copies book.bin from the LUTs to the end (every spine and
+  // TOC entry) into one PSRAM block, and later lookups parse it there instead of reading the card.
+  enum class EntrySource : uint8_t { Unset, Ram, File };
+  std::atomic<EntrySource> entrySource{EntrySource::Unset};
+  HalMemory::PsramBuffer entryTable;  // book.bin from lutOffset on; set before entrySource is Ram
+  const uint8_t* entryTableData();
+  bool loadEntryTable();  // caller holds entryTableLock
+
   // Index for fast href→spineIndex lookup. Exists only during a large EPUB's
   // TOC pass; a bare deque member would hold its first node for every open book.
   struct SpineHrefIndexEntry {
@@ -98,6 +108,9 @@ class BookMetadataCache {
   TocEntry readTocEntry(HalFile& file) const;
 
  public:
+  // A larger book keeps reading its entries from the card.
+  static constexpr size_t ENTRY_TABLE_MAX_BYTES = 512 * 1024;
+
   BookMetadata coreMetadata;
 
   explicit BookMetadataCache(std::string cachePath)

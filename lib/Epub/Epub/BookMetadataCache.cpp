@@ -6,11 +6,35 @@
 #include <Utf8.h>
 #include <ZipFile.h>
 
+#include <cstring>
 #include <deque>
 #include <mutex>
 #include <optional>
 
 #include "FsHelpers.h"
+
+namespace {
+// Cursor over the RAM entry table. loadEntryTable() checked that every entry lies inside it.
+struct TableReader {
+  const uint8_t* at;
+};
+}  // namespace
+
+// Overloads for the entry readers below, so RAM and file entries go through the same code.
+namespace serialization {
+template <typename T>
+void readPod(TableReader& in, T& value) {
+  memcpy(&value, in.at, sizeof(T));
+  in.at += sizeof(T);
+}
+
+inline void readString(TableReader& in, std::string& s) {
+  uint32_t len;
+  readPod(in, len);
+  s.assign(reinterpret_cast<const char*>(in.at), len);
+  in.at += len;
+}
+}  // namespace serialization
 
 namespace {
 constexpr uint8_t BOOK_CACHE_VERSION = 10;  // v10: ignore ambiguous guide text references
@@ -22,6 +46,21 @@ constexpr char tmpTocBinFile[] = "/toc.bin.tmp";
 constexpr size_t BUILD_IO_BUFFER_SIZE = 4096;
 // The render task and the main loop both ask for sizes.
 std::mutex sizeWindowLock;
+// They also both look up entries; the first lookup fills the entry table.
+std::mutex entryTableLock;
+
+// True when `strings` length-prefixed strings and then `tailBytes` bytes fit in table[pos, size).
+bool entryFits(const uint8_t* table, const size_t size, size_t pos, const int strings, const size_t tailBytes) {
+  for (int i = 0; i < strings; i++) {
+    uint32_t len;
+    if (pos > size || size - pos < sizeof(len)) return false;
+    memcpy(&len, table + pos, sizeof(len));
+    pos += sizeof(len);
+    if (size - pos < len) return false;
+    pos += len;
+  }
+  return pos <= size && size - pos >= tailBytes;
+}
 
 // Entry (de)serializers, templated so they run over HalFile and the Buffered*
 // wrappers alike (two instantiations each -- a few hundred bytes of flash, in
@@ -460,6 +499,8 @@ void BookMetadataCache::createTocEntry(const std::string& title, const std::stri
 /* ============= READING / LOADING FUNCTIONS ================ */
 
 bool BookMetadataCache::load() {
+  entrySource = EntrySource::Unset;
+  entryTable.reset();
   if (!Storage.openFileForRead("BMC", cachePath + bookBinFile, bookFile)) {
     return false;
   }
@@ -559,6 +600,13 @@ BookMetadataCache::SpineEntry BookMetadataCache::getSpineEntry(const int index) 
     return {};
   }
 
+  if (const uint8_t* table = entryTableData()) {
+    uint32_t spineEntryPos;
+    memcpy(&spineEntryPos, table + sizeof(uint32_t) * index, sizeof(spineEntryPos));
+    TableReader in{table + (spineEntryPos - lutOffset)};
+    return readSpineEntryFrom(in);
+  }
+
   // Seek to spine LUT item, read from LUT and get out data
   bookFile.seek(lutOffset + sizeof(uint32_t) * index);
   uint32_t spineEntryPos;
@@ -578,12 +626,72 @@ BookMetadataCache::TocEntry BookMetadataCache::getTocEntry(const int index) {
     return {};
   }
 
+  if (const uint8_t* table = entryTableData()) {
+    uint32_t tocEntryPos;
+    memcpy(&tocEntryPos, table + sizeof(uint32_t) * (spineCount + index), sizeof(tocEntryPos));
+    TableReader in{table + (tocEntryPos - lutOffset)};
+    return readTocEntryFrom(in);
+  }
+
   // Seek to TOC LUT item, read from LUT and get out data
   bookFile.seek(lutOffset + sizeof(uint32_t) * spineCount + sizeof(uint32_t) * index);
   uint32_t tocEntryPos;
   serialization::readPod(bookFile, tocEntryPos);
   bookFile.seek(tocEntryPos);
   return readTocEntry(bookFile);
+}
+
+const uint8_t* BookMetadataCache::entryTableData() {
+  const EntrySource source = entrySource.load();
+  if (source == EntrySource::Ram) return entryTable.get();
+  if (source == EntrySource::File) return nullptr;
+  // Decided the way the font caches decide. Without PSRAM no table and no lock, as before.
+  if (HalMemory::getPsramHeap().totalBytes == 0) {
+    entrySource = EntrySource::File;
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> lock(entryTableLock);
+  if (entrySource.load() == EntrySource::Unset) {
+    entrySource = loadEntryTable() ? EntrySource::Ram : EntrySource::File;
+  }
+  return entrySource.load() == EntrySource::Ram ? entryTable.get() : nullptr;
+}
+
+bool BookMetadataCache::loadEntryTable() {
+  const size_t fileSize = bookFile.size();
+  const size_t lutBytes = (static_cast<size_t>(spineCount) + tocCount) * sizeof(uint32_t);
+  if (lutBytes == 0 || fileSize < lutOffset || fileSize - lutOffset < lutBytes) return false;
+  const size_t bytes = fileSize - lutOffset;
+  if (bytes > ENTRY_TABLE_MAX_BYTES) {
+    LOG_DBG("BMC", "%u B of entries is over the RAM table limit; reading them from the card",
+            static_cast<unsigned>(bytes));
+    return false;
+  }
+  auto table = HalMemory::allocatePsram(bytes);
+  if (!table) {
+    LOG_ERR("BMC", "OOM: %u B PSRAM entry table; reading entries from the card", static_cast<unsigned>(bytes));
+    return false;
+  }
+  if (!bookFile.seek(lutOffset) || static_cast<size_t>(bookFile.read(table.get(), bytes)) != bytes) {
+    LOG_ERR("BMC", "Failed to read %u B of entries; reading them from the card", static_cast<unsigned>(bytes));
+    return false;
+  }
+
+  // Every entry must lie inside the table, so a lookup never reads past it.
+  const int entries = spineCount + tocCount;
+  for (int i = 0; i < entries; i++) {
+    uint32_t pos;
+    memcpy(&pos, table.get() + sizeof(uint32_t) * i, sizeof(pos));
+    const bool spine = i < spineCount;
+    const int strings = spine ? 1 : 3;
+    const size_t tailBytes = spine ? sizeof(uint32_t) + sizeof(int16_t) : sizeof(uint8_t) + sizeof(int16_t);
+    if (pos < lutOffset || !entryFits(table.get(), bytes, pos - lutOffset, strings, tailBytes)) {
+      LOG_ERR("BMC", "Entry %d lies outside book.bin; reading entries from the card", i);
+      return false;
+    }
+  }
+  entryTable = std::move(table);
+  return true;
 }
 
 BookMetadataCache::SpineEntry BookMetadataCache::readSpineEntry(HalFile& file) const {
