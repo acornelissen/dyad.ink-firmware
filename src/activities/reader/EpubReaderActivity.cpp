@@ -820,6 +820,7 @@ void EpubReaderActivity::onEnter() {
   // dip-q1f.1: panel B starts its cleanup count where panel A's does, so the
   // first staggered turn after opening is not a cleanup.
   pagesUntilFullRefreshB = pagesUntilFullRefresh;
+  spreadOpening = true;
   // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
   // shown; a pace saved earlier stays on the card until it is shown again.
   // What is loaded here is what onExit saves, whatever the settings by then.
@@ -2664,6 +2665,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       // A grey image on panel A leaves ghosting the next cleanup must clear there.
       spreadCleanAPending = imagesA;
     }
+    if (spread::openingStartsFast(spreadOpening, c.cleanup, manualRefreshPending, imagesA,
+                                  dual_panel::spreadMirrored(renderer), panels == dual_panel::BOTH)) {
+      modeA = HalDisplay::FAST_REFRESH;
+      modeB = HalDisplay::HALF_REFRESH;
+      spreadCleanupsSkippedA = spread::IDLE_CLEANUP_MAX_SKIPS;  // idle-panel cleanup: panel A's turn next
+    }
+    spreadOpening = false;
     if ((needsTextGrayscale || spreadImages) && grayscale.stripUploads && grayscale.asyncBase) {
       dual_panel::startPanels(modeA, modeB, panels);
       renderSpreadGrayscale(page.get(), panels, needsTextGrayscale, !spreadDithers && imageGrayscale, fontId,

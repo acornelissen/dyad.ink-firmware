@@ -360,3 +360,14 @@ TEST(SpreadLayout, TallModeTurnsWholeSpreads) {
   EXPECT_FALSE(spread::onePageAtATime(false, true, true));
   EXPECT_FALSE(spread::onePageAtATime(true, false, false));
 }
+
+TEST(SpreadLayout, ABooksFirstSpreadStartsPanelAFast) {
+  using spread::openingStartsFast;
+  EXPECT_TRUE(openingStartsFast(true, true, false, false, false, true));
+  EXPECT_FALSE(openingStartsFast(false, true, false, false, false, true));  // any later spread
+  EXPECT_FALSE(openingStartsFast(true, false, false, false, false, true));  // no cleanup due: both fast anyway
+  EXPECT_FALSE(openingStartsFast(true, true, true, false, false, true));    // a refresh was asked for
+  EXPECT_FALSE(openingStartsFast(true, true, false, true, false, true));    // a grey image on panel A
+  EXPECT_FALSE(openingStartsFast(true, true, false, false, true, false));   // mirrored: panel B is read first
+  EXPECT_FALSE(openingStartsFast(true, true, false, false, false, false));  // one panel only
+}

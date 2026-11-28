@@ -188,4 +188,15 @@ constexpr bool panelAMustClean(const bool rendered, const uint32_t refreshes, co
   return !rendered || refreshes != refreshesAtRender || greyGhost || forced;
 }
 
+// Albert, 2026-11-28: a book's first spread after it opens. Its cleanup would
+// hold both panels for a HALF refresh before a word can be read. Instead
+// panel A, read first, takes the fast refresh and panel B the cleanup, done
+// by the time the reader gets to it; panel A cleans at the next cleanup.
+// Not when a refresh was asked for, a grey image must be cleaned off panel A,
+// panel B is read first (mirrored), or only one panel refreshes.
+constexpr bool openingStartsFast(const bool opening, const bool cleanup, const bool forced, const bool greyOnA,
+                                 const bool mirrored, const bool bothPanels) {
+  return opening && cleanup && !forced && !greyOnA && !mirrored && bothPanels;
+}
+
 }  // namespace spread

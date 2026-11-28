@@ -442,6 +442,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // since it last cleaned up, and whether a grey image left it ghosting.
   int spreadCleanupsSkippedA = 0;
   bool spreadCleanAPending = false;
+  bool spreadOpening = false;  // no spread drawn since the book opened (spread::openingStartsFast)
   // Whether this reader has rendered a spread yet, and panel A's refresh count
   // after the last one: anything else that refreshes panel A moves it.
   bool spreadARendered = false;
