@@ -1,6 +1,7 @@
 #include "Section.h"
 
 #include <BufferedFile.h>
+#include <BuildTiming.h>
 #include <ComplexShaper.h>
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
@@ -133,12 +134,25 @@ uint32_t Section::onPageComplete(std::unique_ptr<Page> page) {
     return 0;
   }
 
+  build_timing::PhaseScope serializeTime(build_timing::SERIALIZE);
   const uint32_t position = file.position();
-  if (!page->serialize(file)) {
+  const bool serialized = page->serialize(file);
+  serializeTime.end();
+  if (!serialized) {
     LOG_ERR("SCT", "Failed to serialize page %d", builtPageCount_);
     return 0;
   }
-  LOG_DBG("SCT", "Page %d processed", builtPageCount_);
+  [[maybe_unused]] const build_timing::PageTimes t = build_timing::takePage();
+  LOG_DBG("SCT",
+          "Page %d processed in %lu us: measure %lu, extract %lu, serialize %lu, other %lu; glyph misses %lu (%lu us), "
+          "kern misses %lu (%lu us), kern clears %lu",
+          builtPageCount_, static_cast<unsigned long>(t.totalUs()),
+          static_cast<unsigned long>(t.phaseUs[build_timing::MEASURE]),
+          static_cast<unsigned long>(t.phaseUs[build_timing::EXTRACT]),
+          static_cast<unsigned long>(t.phaseUs[build_timing::SERIALIZE]),
+          static_cast<unsigned long>(t.phaseUs[build_timing::OTHER]), static_cast<unsigned long>(t.glyphMisses),
+          static_cast<unsigned long>(t.glyphUs), static_cast<unsigned long>(t.kernMisses),
+          static_cast<unsigned long>(t.kernUs), static_cast<unsigned long>(t.kernClears));
 
   builtPageCount_++;
   // pageCount is the pages available to read: a rebuild over a partial only raises it
@@ -320,6 +334,8 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
     LOG_ERR("SCT", "startBuild called while a build is already active");
     return false;
   }
+  build_timing::beginBuild();
+  const build_timing::Active timing;
   // Reclaim rebuildable font caches before CSS and layout allocations.
   if (auto* fontCache = renderer.getFontCacheManager()) {
     fontCache->releaseCachesForHeap();
@@ -366,6 +382,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
     bool streamed = false;
     uint32_t fileSize = 0;
     for (int attempt = 0; attempt < 3 && !streamed; attempt++) {
+      const build_timing::CostScope inflateTime(build_timing::INFLATE);
       if (attempt > 0) {
         LOG_DBG("SCT", "Retrying stream (attempt %d)...", attempt + 1);
         delay(50);  // Brief delay before retry
@@ -442,6 +459,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   if (spec.embeddedStyle) {
     ctx->cssParser = epub->getCssParser();
     if (ctx->cssParser) {
+      const build_timing::CostScope cssTime(build_timing::CSS_LOAD);
       const CssParser::CacheLoadResult cacheResult = ctx->cssParser->loadFromCache();
       if (cacheResult == CssParser::CacheLoadResult::LowMemory) {
         LOG_ERR("SCT", "Insufficient heap to hydrate CSS; section build deferred");
@@ -508,6 +526,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
     return false;
   }
   build_->totalBytes = build_->parser->parseTotalBytes();
+  build_timing::beginPages();
   return true;
 }
 
@@ -516,6 +535,7 @@ bool Section::buildSomeMore(const int maxPages, bool (*yieldNow)()) {
     LOG_ERR("SCT", "buildSomeMore with no active build");
     return false;
   }
+  const build_timing::Active timing;
   // Pace on pages laid out by THIS build, not pageCount: during a rebuild over a partial,
   // pageCount stays pinned at the partial's watermark until the build passes it, which
   // would otherwise turn one "small" chunk into a blocking rebuild of the whole watermark.
@@ -798,6 +818,25 @@ bool Section::finalizeBuild() {
   partial_ = false;
   partialPageCount_ = 0;
   pageCount = builtPageCount_;
+  // Two lines: a log entry holds 256 bytes.
+  [[maybe_unused]] const build_timing::BuildTimes t = build_timing::takeBuild();
+  LOG_DBG("SCT",
+          "Build timing: %lu pages in %lu ms building (%lu ms wall); detectBodyFont %lu ms, inflate %lu ms, CSS %lu ms",
+          static_cast<unsigned long>(t.pageCount), static_cast<unsigned long>(t.activeUs / 1000),
+          static_cast<unsigned long>(t.wallMs),
+          static_cast<unsigned long>(t.costUs[build_timing::DETECT_BODY_FONT] / 1000),
+          static_cast<unsigned long>(t.costUs[build_timing::INFLATE] / 1000),
+          static_cast<unsigned long>(t.costUs[build_timing::CSS_LOAD] / 1000));
+  LOG_DBG("SCT",
+          "Build timing, pages: measure %lu, extract %lu, serialize %lu, other %lu ms; glyph misses %lu (%lu ms), kern "
+          "misses %lu (%lu ms), kern clears %lu",
+          static_cast<unsigned long>(t.pages.phaseUs[build_timing::MEASURE] / 1000),
+          static_cast<unsigned long>(t.pages.phaseUs[build_timing::EXTRACT] / 1000),
+          static_cast<unsigned long>(t.pages.phaseUs[build_timing::SERIALIZE] / 1000),
+          static_cast<unsigned long>(t.pages.phaseUs[build_timing::OTHER] / 1000),
+          static_cast<unsigned long>(t.pages.glyphMisses), static_cast<unsigned long>(t.pages.glyphUs / 1000),
+          static_cast<unsigned long>(t.pages.kernMisses), static_cast<unsigned long>(t.pages.kernUs / 1000),
+          static_cast<unsigned long>(t.pages.kernClears));
   // Drop caches grown beside parser allocations so prewarming can reuse the freed space.
   if (auto* fontCache = renderer.getFontCacheManager()) {
     fontCache->releaseCachesForHeap();

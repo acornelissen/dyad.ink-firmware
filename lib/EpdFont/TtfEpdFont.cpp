@@ -2,6 +2,7 @@
 
 #if CROSSPOINT_VECTOR_FONTS
 
+#include <BuildTiming.h>
 #include <IndicScripts.h>
 #include <Logging.h>
 #include <MemoryManager.h>
@@ -453,6 +454,7 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp, const bool al
     const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
     if (it != f.cps.end() && *it == cp) return &f.glyphs[f.slot[static_cast<size_t>(it - f.cps.begin())]];
   }
+  const build_timing::FaultScope timing(build_timing::GLYPH);
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
   // presentation codepoints (whose glyphs commonly have no cmap entry at all).
@@ -619,6 +621,7 @@ int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t righ
     const auto it = std::lower_bound(f.kernKeys.begin(), f.kernKeys.end(), key);
     if (it != f.kernKeys.end() && *it == key) return f.kernVals[static_cast<size_t>(it - f.kernKeys.begin())];
   }
+  const build_timing::FaultScope timing(build_timing::KERN);
 
   // 26.6 → 4.4 (round-half-away), clamped to the int8 contract (±8px, far
   // beyond any real kern at reader sizes).
@@ -631,6 +634,7 @@ int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t righ
   // content churning the cache without bound.
   static constexpr size_t kKernCap = 512;
   if (f.kernKeys.size() >= kKernCap) {
+    build_timing::noteKernClear();
     f.kernKeys.clear();
     f.kernVals.clear();
   }

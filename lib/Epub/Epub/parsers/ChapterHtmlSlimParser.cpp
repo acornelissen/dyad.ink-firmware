@@ -1,5 +1,6 @@
 #include "ChapterHtmlSlimParser.h"
 
+#include <BuildTiming.h>
 #include <ComplexShaper.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
@@ -2994,6 +2995,7 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
 ChapterHtmlSlimParser::~ChapterHtmlSlimParser() { abortParse(); }
 
 bool ChapterHtmlSlimParser::detectBodyFont() {
+  const build_timing::CostScope timing(build_timing::DETECT_BODY_FONT);
   // The bounded ancestor/usage tables exceed the task's small stack budget.
   auto probe = makeUniqueNoThrow<BodyFontProbe>(*cssParser);
   if (!probe) {
