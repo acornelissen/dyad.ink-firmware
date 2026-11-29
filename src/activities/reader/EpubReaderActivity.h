@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "BookmarkEntry.h"
+#include "BuildAhead.h"
 #include "ChapterPosition.h"
 #include "ClipSelectionActivity.h"
 #include "EpubReaderMenuActivity.h"
@@ -183,6 +184,35 @@ class EpubReaderActivity final : public ReaderActivity {
   bool makeRoomForChapterBuild();
   static constexpr uint32_t BUILD_ROOM_WAIT_MS = 5000;
   static constexpr uint32_t BUILD_ROOM_STEP_MS = 50;
+  // Build ahead (BuildAhead.h): the chapter next to this one, laid out while the reader is idle.
+  // PSRAM boards only. Read and changed under the render lock: the loop's idle frames step it, and
+  // renderBook() drops it before it opens a section, so it never runs beside the reader's own build.
+  struct BuildAhead {
+    std::unique_ptr<Section> section;  // destroyed mid-build, it keeps its pages as a partial file
+    int spine = -1;
+    uint32_t layout = 0;  // readerRenderSpecSignature it is laid out for
+    unsigned long startedMs = 0;
+    unsigned long workMs = 0;  // time spent starting and stepping it
+    bool paused = false;
+    unsigned long moreMs = 0;  // when a step last left pages to lay out; 0 when none
+  };
+  BuildAhead buildAhead;
+  // Set by the loop's tick when a build ahead opens, cleared wherever it ends. Lets the loop skip the
+  // render lock when none is open: only the loop opens one.
+  std::atomic<bool> buildAheadOpen{false};
+  build_ahead::QuietTimer buildAheadQuiet;
+  build_ahead::Plan buildAheadPlan;
+  // Keeps the reader's internal RAM for its next page while the build's small blocks land there.
+  static constexpr size_t BUILD_AHEAD_MIN_INTERNAL_FREE = 48 * 1024;
+  // One idle loop frame, once this chapter is built and its next pages are warm.
+  void buildAheadTick();
+  bool buildAheadHeapLow() const;
+  // Under the render lock. The section's destructor keeps the pages laid out so far. The quiet timer
+  // belongs to the loop alone.
+  void dropBuildAhead(const char* why);
+  // Every child screen of the reader starts here: a build ahead ends first, as the child may lay
+  // out chapters itself (the contact sheet) or clear the book's cache.
+  void startActivityForResult(std::unique_ptr<Activity>&& activity, ActivityResultHandler resultHandler);
   bool inputOverPage() const override { return overlay != Overlay::None || ReaderActivity::inputOverPage(); }
   // "Connecting Bluetooth…" or "Bluetooth failed" in place of the status bar title.
   mutable LinkNoteTitle linkNoteTitle;

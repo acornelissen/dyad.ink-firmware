@@ -255,6 +255,14 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
 // A button contact is closed right now, read straight from the hardware (HalGPIO::rawInputActive).
 bool buttonContactClosed() { return gpio.rawInputActive(); }
 
+// A build ahead holds a second chapter's parser and page table beside the reader's: only where
+// PSRAM backs the heap. Without it (ESP32-C3) the build ahead compiles away.
+#ifdef BOARD_HAS_PSRAM
+constexpr bool BUILD_AHEAD_BUILT_IN = true;
+#else
+constexpr bool BUILD_AHEAD_BUILT_IN = false;
+#endif
+
 // Only single-page selections can be restored: the reader moves to the end page
 // after a clipping, so a multi-page range can no longer be mapped back.
 ClipSelectionActivity::Selection lookupReturnSelectionFor(const ClippingResult& clipping) {
@@ -277,6 +285,8 @@ EpubReaderActivity::~EpubReaderActivity() {
 
   if (footnoteDepth > 0 && epub) saveLinkStack();
 
+  // Before the book's cache can move to the read folder: it writes its partial file there.
+  dropBuildAhead("reader closes");
   section.reset();
   CLIPPINGS.unload();
 #if CROSSPOINT_VECTOR_FONTS
@@ -598,6 +608,166 @@ void EpubReaderActivity::idlePrewarmTick() {
     if (idlePrewarmOffset < maxLookahead) idlePrewarmMoreMs = millis() | 1;
   } else {
     idlePrewarmOffset = maxLookahead;
+  }
+}
+
+bool EpubReaderActivity::buildAheadHeapLow() const {
+  // The current chapter's build gates, plus internal RAM: the parser's small blocks are placed there
+  // before PSRAM, and the next page's render needs RENDER_MIN_FREE_HEAP of it.
+  const auto heap = HalMemory::getDefaultHeap();
+  return heap.freeBytes < BACKGROUND_BUILD_MIN_FREE_HEAP || heap.largestBlockBytes < BACKGROUND_BUILD_MIN_MAX_ALLOC ||
+         HalMemory::getInternalHeap().freeBytes < BUILD_AHEAD_MIN_INTERNAL_FREE;
+}
+
+void EpubReaderActivity::dropBuildAhead(const char* why) {
+  if (!buildAhead.section) return;
+  LOG_DBG("ERS", "Build ahead: spine %d stopped at %u pages (%s)", buildAhead.spine,
+          static_cast<unsigned>(buildAhead.section->pageCount), why);
+  buildAhead = {};
+  buildAheadOpen = false;
+}
+
+void EpubReaderActivity::startActivityForResult(std::unique_ptr<Activity>&& activity,
+                                                ActivityResultHandler resultHandler) {
+  if (BUILD_AHEAD_BUILT_IN) {
+    if (buildAheadOpen) {
+      RenderLock lock;
+      dropBuildAhead("another screen");
+    }
+    buildAheadQuiet.restart();  // back on the page, the reader is idle again only after QUIET_MS
+  }
+  Activity::startActivityForResult(std::move(activity), std::move(resultHandler));
+}
+
+void EpubReaderActivity::buildAheadTick() {
+  if (!BUILD_AHEAD_BUILT_IN) return;
+  // Persistent font caches: a build's releaseCachesForHeap() then keeps the glyphs warmed for the next page.
+  static const bool supported = HalMemory::getPsramHeap().totalBytes > 0;
+  const auto* fcm = renderer.getFontCacheManager();
+  if (!supported || (fcm && !fcm->persistentCaches())) return;
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+
+  const unsigned long now = millis();
+  float nx = 0.0f;
+  float ny = 0.0f;
+  const bool busy = buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0 ||
+                    (gpio.hasTouch() && gpio.isTouchHeldAt(nx, ny));
+  buildAheadQuiet.note(now, busy, currentSpineIndex, section ? section->currentPage : -1);
+  buildAheadPlan.readerOn(currentSpineIndex);
+  buildAhead.moreMs = 0;
+
+  // Past the last chapter, `section` still holds that chapter: its neighbour would be itself.
+  const bool chapterReady = section && !isAtEndOfBook() && !section->isBuilding() && !section->isPartial() &&
+                            overlay == Overlay::None && lastRenderCompleteMs != 0 && renderer.hasFrameBuffer() &&
+                            !pageBufferStale && buildViewportWidth > 0 && buildViewportHeight > 0;
+  const ReaderRenderSpec spec = SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight);
+  const uint32_t layout = readerRenderSpecSignature(spec);
+  const int target = buildAheadPlan.next(epub->getSpineItemsCount());
+  const bool building = static_cast<bool>(buildAhead.section);
+  const bool quiet = buildAheadQuiet.quiet(now);
+
+  build_ahead::Frame frame{};
+  frame.building = building;
+  frame.fits = building && buildAhead.layout == layout &&
+               (buildAhead.spine == currentSpineIndex + 1 || buildAhead.spine == currentSpineIndex - 1);
+  frame.chapterReady = chapterReady;
+  frame.radioBusy = bleturner::holdsHeap() || radioReleasedForBuild.load() || !chapterBuildMayRun(bleturner::status());
+  frame.busy = busy;
+  frame.quiet = quiet;
+  frame.wanted = target >= 0;
+  // The heap walk only for a frame that may build.
+  frame.heapLow = (building || (chapterReady && quiet && target >= 0)) && buildAheadHeapLow();
+
+  const auto loansBefore = renderer.frameBufferLoanCount();
+  switch (build_ahead::decide(frame)) {
+    case build_ahead::Action::None:
+      return;
+    case build_ahead::Action::Drop:
+      dropBuildAhead(frame.radioBusy ? "Bluetooth" : "reader moved");
+      return;
+    case build_ahead::Action::Pause:
+      if (!buildAhead.paused) {
+        LOG_DBG("ERS", "Build ahead: spine %d paused at %u pages (%s)", buildAhead.spine,
+                static_cast<unsigned>(buildAhead.section->pageCount), frame.heapLow ? "heap" : "reader");
+        buildAhead.paused = true;
+      }
+      return;
+    case build_ahead::Action::Start: {
+      const size_t spineBytes =
+          epub->getCumulativeSpineItemSize(target) - (target > 0 ? epub->getCumulativeSpineItemSize(target - 1) : 0);
+      if (!build_ahead::spineFits(spineBytes)) {
+        LOG_DBG("ERS", "Build ahead: spine %d skipped, %u bytes", target, static_cast<unsigned>(spineBytes));
+        buildAheadPlan.settled(target);
+        return;
+      }
+      HalPowerManager::Lock powerLock;
+      // About 100 bytes and the path; startBuild() then takes what any chapter build takes.
+      auto ahead = makeUniqueNoThrow<Section>(epub, target, renderer);
+      if (!ahead) {
+        LOG_ERR("ERS", "Build ahead: spine %d given up, no memory", target);
+        buildAheadPlan.failed(target);
+        return;
+      }
+      if (ahead->loadSectionFile(spec) && !ahead->isPartial()) {
+        buildAheadPlan.settled(target);  // already laid out at this layout
+        return;
+      }
+      const uint8_t starts = buildAheadPlan.started(target);
+      const unsigned long startMs = millis();
+      if (!ahead->startBuild(spec)) {
+        LOG_ERR("ERS", "Build ahead: spine %d given up, build did not start", target);
+        buildAheadPlan.failed(target);
+      } else {
+        const unsigned long tookMs = millis() - startMs;
+        LOG_DBG("ERS", "Build ahead: spine %d started in %lums (%u bytes, start %u of %u, heap %u internal %u)", target,
+                tookMs, static_cast<unsigned>(spineBytes), static_cast<unsigned>(starts),
+                static_cast<unsigned>(build_ahead::MAX_STARTS),
+                static_cast<unsigned>(HalMemory::getDefaultHeap().freeBytes),
+                static_cast<unsigned>(HalMemory::getInternalHeap().freeBytes));
+        buildAhead.section = std::move(ahead);
+        buildAhead.spine = target;
+        buildAhead.layout = layout;
+        buildAhead.startedMs = startMs;
+        buildAhead.workMs = tookMs;
+        buildAhead.paused = false;
+        buildAhead.moreMs = millis() | 1;
+        buildAheadOpen = true;
+      }
+      break;
+    }
+    case build_ahead::Action::Step: {
+      HalPowerManager::Lock powerLock;
+      const unsigned long stepMs = millis();
+      Section& ahead = *buildAhead.section;
+      const bool built = ahead.buildSomeMore(BACKGROUND_BUILD_PAGES_PER_TICK, &buttonContactClosed);
+      buildAhead.workMs += millis() - stepMs;
+      buildAhead.paused = false;
+      if (!built) {
+        // buildSomeMore() abandoned the build and removed its files.
+        LOG_ERR("ERS", "Build ahead: spine %d given up, build failed", buildAhead.spine);
+        buildAheadPlan.failed(buildAhead.spine);
+        buildAhead = {};
+        buildAheadOpen = false;
+      } else if (ahead.isBuildComplete()) {
+        LOG_DBG("ERS", "Build ahead: spine %d laid out, %u pages in %lums (%lums working)", buildAhead.spine,
+                static_cast<unsigned>(ahead.pageCount), millis() - buildAhead.startedMs, buildAhead.workMs);
+        buildAheadPlan.settled(buildAhead.spine);
+        buildAhead = {};
+        buildAheadOpen = false;
+        // Its layout loaded glyphs into the bounded font caches: warm the next turn's pages again.
+        idlePrewarmOffset = 0;
+      } else {
+        buildAhead.moreMs = millis() | 1;
+      }
+      break;
+    }
+  }
+  // A build step can lend the framebuffer (image probes), which hands it back white while the
+  // panel still shows the page: redraw it, as backgroundBuildTick() does.
+  if (renderer.frameBufferLoanCount() != loansBefore) {
+    pageBufferStale = true;
+    requestUpdate();
   }
 }
 
@@ -1296,6 +1466,8 @@ void EpubReaderActivity::loop() {
 #endif
     if (!backgroundBuildTick()) {
       idlePrewarmTick();
+      // The next chapter once this one is built and the pages after this one are warm.
+      if (idlePrewarmMoreMs == 0) buildAheadTick();
     }
     return;
   }
@@ -1976,7 +2148,9 @@ bool EpubReaderActivity::skipLoopDelay() {
   // between them the CPU dropped to its low-power clock and came back for every page. The stamp
   // goes stale within a pass or two when the prewarm stops being called (a key, a child screen).
   constexpr unsigned long IDLE_PREWARM_FRESH_MS = 100;
-  return idlePrewarmMoreMs != 0 && millis() - idlePrewarmMoreMs < IDLE_PREWARM_FRESH_MS;
+  if (idlePrewarmMoreMs != 0 && millis() - idlePrewarmMoreMs < IDLE_PREWARM_FRESH_MS) return true;
+  // A build ahead runs its steps the same way; paused or done, the loop idles and sleeps again.
+  return BUILD_AHEAD_BUILT_IN && buildAhead.moreMs != 0 && millis() - buildAhead.moreMs < IDLE_PREWARM_FRESH_MS;
 }
 
 void EpubReaderActivity::renderBook() {
@@ -2050,6 +2224,12 @@ void EpubReaderActivity::renderBook() {
   buildViewportHeight = viewportHeight;
 
   const ReaderRenderSpec renderSpec = SETTINGS.readerRenderSpec(viewportWidth, viewportHeight);
+
+  // A build ahead shares the book's CSS parser and may be laying out the chapter this render opens.
+  if (BUILD_AHEAD_BUILT_IN && buildAhead.section &&
+      (!section || buildAhead.layout != readerRenderSpecSignature(renderSpec))) {
+    dropBuildAhead(section ? "layout changed" : "chapter opens");
+  }
 
   if (!section) {
     idlePrewarmOffset = 0;
@@ -3287,6 +3467,14 @@ void EpubReaderActivity::settleOverlayRefresh() {
 void EpubReaderActivity::openOverlay(Overlay target) {
   mappedInput.resetHomeButtonInput();
   const Overlay previous = overlay;
+  if (BUILD_AHEAD_BUILT_IN && previous == Overlay::None) {
+    // The panels can clear the book's cache or change its layout.
+    if (buildAheadOpen) {
+      RenderLock lock;
+      dropBuildAhead("menu");
+    }
+    buildAheadQuiet.restart();
+  }
   overlay = target;
   if (!toolbarUi) toolbarUi = std::make_unique<ReaderToolbarUi>(renderer);
   if (previous == Overlay::None) toolbarUi->begin();
