@@ -251,6 +251,33 @@ bool handle(const String& cmd) {
     logSerial.printf("KEY_OK\n");
     return true;
   }
+  // dip-7cg.76.23: how long Storage.exists() takes for a path, to see whether
+  // lookups in /.crosspoint slow down as book cache folders accumulate.
+  if (cmd.startsWith("FSTIME /")) {
+    const String path = cmd.substring(7);
+    constexpr int RUNS = 20;
+    uint32_t total = 0;
+    uint32_t first = 0;
+    uint32_t slowest = 0;
+    bool found = false;
+    for (int i = 0; i < RUNS; ++i) {
+      const uint32_t start = micros();
+      found = Storage.exists(path.c_str());
+      const uint32_t took = micros() - start;
+      if (i == 0) first = took;
+      if (took > slowest) slowest = took;
+      total += took;
+    }
+    unsigned entries = 0;
+    if (HalFile dir = Storage.open("/.crosspoint"); dir && dir.isDirectory()) {
+      for (HalFile entry = dir.openNextFile(); entry; entry = dir.openNextFile()) ++entries;
+    }
+    logSerial.printf("FSTIME:%s %s, mean %lu us, first %lu us, slowest %lu us over %d; /.crosspoint has %u entries\n",
+                     path.c_str(), found ? "exists" : "missing", static_cast<unsigned long>(total / RUNS),
+                     static_cast<unsigned long>(first), static_cast<unsigned long>(slowest), RUNS, entries);
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
   // dip-7cg.6: the light as the firmware drives it: brightness, warmth and the
   // duty LEDC holds on the cool (0) and warm (1) channels. WARM <n> sets the
   // warmth as the quick panel does, in memory only.

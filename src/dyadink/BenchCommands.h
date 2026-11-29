@@ -15,6 +15,8 @@
 //                       them, USB <s> allows light sleep on USB power for s
 //                       seconds (0 ends it); the port is silent meanwhile
 //   CMD:FRONTLIGHT ON|OFF  switch the frontlight
+//   CMD:FSTIME <path>   mean time of 20 Storage.exists(path) calls, and how
+//                       many entries /.crosspoint has (dip-7cg.76.23)
 //   CMD:POPUP <text>    the theme's popup over the current screen
 //   CMD:MESSAGE <title>|<body>  a message page, as for no card
 //   CMD:BOOTMARKS       the previous boot's milestones and this one's
