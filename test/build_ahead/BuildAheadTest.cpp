@@ -43,6 +43,17 @@ TEST(BuildAheadQuiet, AKeyOrATurnStartsTheWaitAgain) {
   EXPECT_TRUE(t.quiet(9000 + build_ahead::QUIET_MS));
 }
 
+TEST(BuildAheadQuiet, ALongerWaitUsesTheSameClock) {
+  QuietTimer t;
+  t.note(1000, false, 3, 0);
+  EXPECT_TRUE(t.quiet(1000 + build_ahead::QUIET_MS));
+  EXPECT_FALSE(t.quiet(1000 + build_ahead::QUIET_MS, 4000));
+  EXPECT_TRUE(t.quiet(5000, 4000));
+  t.note(5000, true, 3, 0);  // a key goes down
+  EXPECT_FALSE(t.quiet(8999, 4000));
+  EXPECT_TRUE(t.quiet(9000, 4000));
+}
+
 TEST(BuildAheadQuiet, AnotherScreenStartsTheWaitAgain) {
   QuietTimer t;
   t.note(0, false, 3, 0);

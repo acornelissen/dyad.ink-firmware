@@ -175,6 +175,8 @@ class EpubReaderActivity final : public ReaderActivity {
   bool backgroundBuildTick();
   void idlePrewarmTick();
   bool anyButtonPressed() const;
+  // A key is down, a touch is held or a turn is queued: idle work waits.
+  bool idleInputBusy() const;
   // A background build failed in this spine. The error would likely recur, so from then on the
   // spine is built only as far as the reader goes; pages from earlier build steps stay readable.
   int backgroundBuildFailedSpine = -1;

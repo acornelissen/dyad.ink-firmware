@@ -36,7 +36,8 @@ class QuietTimer {
   }
   // The reader was on another screen or in a menu: its quiet starts again at the next note.
   void restart() { known = false; }
-  bool quiet(const uint32_t nowMs) const { return known && nowMs - sinceMs_ >= QUIET_MS; }
+  // Other idle work can wait longer on the same clock.
+  bool quiet(const uint32_t nowMs, const uint32_t forMs = QUIET_MS) const { return known && nowMs - sinceMs_ >= forMs; }
 
  private:
   bool known = false;

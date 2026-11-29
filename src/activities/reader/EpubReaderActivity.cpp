@@ -514,6 +514,13 @@ bool EpubReaderActivity::anyButtonPressed() const {
   return false;
 }
 
+bool EpubReaderActivity::idleInputBusy() const {
+  float nx = 0.0f;
+  float ny = 0.0f;
+  return buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0 ||
+         (gpio.hasTouch() && gpio.isTouchHeldAt(nx, ny));
+}
+
 bool EpubReaderActivity::backgroundBuildTick() {
   RenderLock lock(RenderLock::Mode::Try);
   // Not under an open toolbar or panel: those repaint straight onto the page in the framebuffer.
@@ -649,10 +656,7 @@ void EpubReaderActivity::buildAheadTick() {
   if (!lock.ownsLock()) return;
 
   const unsigned long now = millis();
-  float nx = 0.0f;
-  float ny = 0.0f;
-  const bool busy = buttonContactClosed() || anyButtonPressed() || pendingManualTurn != 0 ||
-                    (gpio.hasTouch() && gpio.isTouchHeldAt(nx, ny));
+  const bool busy = idleInputBusy();
   buildAheadQuiet.note(now, busy, currentSpineIndex, section ? section->currentPage : -1);
   buildAheadPlan.readerOn(currentSpineIndex);
   buildAhead.moreMs = 0;
