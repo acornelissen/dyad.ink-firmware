@@ -51,6 +51,12 @@ struct Settings {
   uint32_t goalMs = 0;
 };
 
+// Whether a forward turn that is read is timed and fed to turned(): some
+// record wants it (the log's settings include the cover pet and the Dyadell theme).
+constexpr bool feedsTurns(const Settings& settings) {
+  return settings.paceKept || settings.logKept || settings.colophon;
+}
+
 // Everything a triple click's turns change, as it was before the first.
 struct Snapshot {
   reading_pace::Tracker pace;

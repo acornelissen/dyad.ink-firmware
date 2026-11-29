@@ -1528,11 +1528,10 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
       }
       // dip-q1f.10: a forward turn read one page (staggered) or the spread's
       // two; anything else restarts the timing. Auto turns keep their own rate.
-      if (isForwardTurn && !automaticPageTurnActive &&
-          (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet ||
-           home_place::finishForecastMayShow() || SETTINGS.coverColophon || SETTINGS.coverDust)) {
+      const reader_records::Settings kept = recordSettings();
+      if (isForwardTurn && !automaticPageTurnActive && reader_records::feedsTurns(kept)) {
         const uint32_t pages = staggered ? 1 : 2;
-        const uint32_t readMs = records.turned(recordSettings(), millis(), pages);
+        const uint32_t readMs = records.turned(kept, millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
       } else {
         records.restartPace(millis());

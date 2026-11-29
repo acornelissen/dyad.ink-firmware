@@ -190,3 +190,36 @@ TEST(OpenedRecords, WeeksAreTheSameOnlyWhenEveryFieldIs) {
   b.ms[reading_week::SLOTS - 1] = 1;
   EXPECT_FALSE(reading_week::same(a, b));
 }
+
+// dip-b29: the reader feeds a forward turn to Records only when a record is
+// kept. The Dyadell theme keeps the log alone (home_place::readingLogKept),
+// and Home's "today" must then count.
+TEST(TurnsFeedRecords, EachKeptRecordIsFed) {
+  EXPECT_FALSE(reader_records::feedsTurns(Settings{}));
+  Settings s;
+  s.paceKept = true;
+  EXPECT_TRUE(reader_records::feedsTurns(s));
+  s = Settings{};
+  s.logKept = true;
+  EXPECT_TRUE(reader_records::feedsTurns(s));
+  s = Settings{};
+  s.colophon = true;
+  EXPECT_TRUE(reader_records::feedsTurns(s));
+}
+
+TEST_F(ReaderRecordsTest, TodayCountsWithOnlyTheLogKept) {
+  Settings logOnly;
+  logOnly.logKept = true;
+  logOnly.goalMs = 30 * 60000;
+  Records r;
+  r.load(logOnly, BOOK);
+  r.restartPace(0);
+  // What the reader does for a forward turn.
+  if (reader_records::feedsTurns(logOnly)) {
+    r.turned(logOnly, 20000, 2);
+  } else {
+    r.restartPace(20000);
+  }
+  r.save(logOnly, BOOK, false, colophon::Place::ELSEWHERE);
+  EXPECT_EQ(pace_store::loadLog().msToday, 20000u);
+}
