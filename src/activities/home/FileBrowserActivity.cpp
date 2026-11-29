@@ -25,6 +25,7 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/PathTrail.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
@@ -674,19 +675,8 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
     }
     const int pathY =
         band.y + metrics.verticalSpacing / 2 + (band.height - metrics.verticalSpacing / 2 - pathLineHeight) / 2;
-    // Dyadell: the card and its folders as a trail ("SD card › books"), not a
-    // bare "/" at the top (dip-7cg.54).
-    std::string trail;
-    if (dyadell) {
-      trail = tr(STR_SD_CARD);
-      size_t at = 0;
-      while (at < basepath.size()) {
-        const size_t slash = basepath.find('/', at);
-        const size_t end = slash == std::string::npos ? basepath.size() : slash;
-        if (end > at) trail += " \u203A " + basepath.substr(at, end - at);
-        at = end + 1;
-      }
-    }
+    // Dyadell: the card and its folders as a trail, not a bare "/" (dip-7cg.54).
+    const std::string trail = dyadell ? path_trail::make(tr(STR_SD_CARD), basepath) : std::string();
     const char* pathStr = dyadell ? trail.c_str() : basepath.c_str();
     const char* pathDisplay = pathStr;
     char leftTruncBuf[256];
