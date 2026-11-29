@@ -302,6 +302,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // pageTurn()'s spread part: true when it turned within the chapter.
   bool spreadPageTurn(bool isForwardTurn);
   void prepareSpread(const ReaderRenderSpec& renderSpec, int orientedMarginTop, int orientedMarginLeft);
+  // dip-2hi.14: how many embedded fonts stay loaded, from the book's open on.
+  void applyFontBudget();
   // Text anti-aliasing on the panels of a spread whose B/W refreshes
   // dual_panel::startPanels() began: panel A's grey pass, then panel B's, its
   // planes drawn by this renderer into the same buffers (dip-7cg.11).

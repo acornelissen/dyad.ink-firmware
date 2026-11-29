@@ -1546,6 +1546,15 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
   return false;
 }
 
+// A spread draws two pages from one font cache; a single page needs half the
+// capacity. Set at the book's open too, so its first layout already has it.
+void EpubReaderActivity::applyFontBudget() {
+#if CROSSPOINT_VECTOR_FONTS
+  bookFontSystem.setCapacity(
+      book_font_budget::capacity(BookFontSystem::MAX_LOADED, dual_panel::spreadActive(renderer)));
+#endif
+}
+
 // Before panel A renders: settles the spread's pages, builds as far as the
 // other panel needs, and draws panel B's page.
 void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const int orientedMarginTop,
@@ -1561,11 +1570,7 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
                      !(wakeWordAt == gloss::PageKey{sectionSerial, currentSpineIndex, section->currentPage});
   if (wakeWordHeld && (moved || !wakeWordActive() || !dual_panel::spreadActive(renderer))) wakeWordHeld = false;
   if (!wakeWordHeld) wakeWord.reset();  // also when the loop gave panel B to another
-#if CROSSPOINT_VECTOR_FONTS
-  // dip-2hi.14: a spread draws two pages from one font cache; a single page needs half the capacity.
-  bookFontSystem.setCapacity(
-      book_font_budget::capacity(BookFontSystem::MAX_LOADED, dual_panel::spreadActive(renderer)));
-#endif
+  applyFontBudget();
   if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
     const bool staggered = spreadOnePage();
     // A resume, reposition or font change can land on a right-hand page.

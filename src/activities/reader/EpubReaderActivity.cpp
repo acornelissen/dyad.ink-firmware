@@ -994,8 +994,9 @@ void EpubReaderActivity::onEnter() {
   // first staggered turn after opening is not a cleanup.
   pagesUntilFullRefreshB = pagesUntilFullRefresh;
   spreadOpening = true;
-  loadRecords();   // dip-2hi.11
-  takeWakeWord();  // dip-q1f.30
+  applyFontBudget();  // dip-2hi.14: the book's open reset it; its first layout needs it
+  loadRecords();      // dip-2hi.11
+  takeWakeWord();     // dip-q1f.30
   records.restartPace(millis());
 #endif
 }
