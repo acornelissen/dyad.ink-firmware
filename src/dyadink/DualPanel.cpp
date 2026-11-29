@@ -25,6 +25,7 @@
 #include "PanelBVisit.h"
 #include "PetSprites.h"
 #include "PreviewDelay.h"
+#include "ProgressCache.h"
 #include "SpreadStatusBar.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
@@ -59,6 +60,8 @@ const char* const BLANK = "\x03";
 // dip-7cg.77: night mode changed on this render, and panel B's refresh count then.
 bool polarityChanged = false;
 uint32_t polarityChangedAt = 0;
+// The book cards' progress, kept for one screen visit (beginRender()).
+progress_cache::Cache progressCache;
 
 void settle() {
   if (!refreshPending) return;
@@ -294,9 +297,13 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
   const bool make = missing && previewDelay.shouldMake(book->path, millis());
   const std::string key = book ? book->path + (coversReady ? "|covers" : "") : std::string();
   if (key == shownKey && !make) return;
+  const unsigned long settleStart = millis();
   settle();
+  const unsigned long settleMs = millis() - settleStart;
   shownKey = key;
-  if (make) makePreviewThumb(*book);
+  if (make) makePreviewThumb(*book);  // logs its own time
+  const unsigned long drawStart = millis();
+  bool progressKept = false;
   rendererB.clearScreen();
   if (book) {
     const int width = rendererB.getScreenWidth();
@@ -316,7 +323,8 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
                                  rendererB.truncatedText(UI_10_FONT_ID, book->author.c_str(), textWidth).c_str());
     }
     y += 44;
-    const int progress = loadBookProgress(book->path);
+    const int progress =
+        progressCache.get(book->path, [](const std::string& path) { return loadBookProgress(path); }, &progressKept);
     if (progress >= 0) {
       char text[16];
       snprintf(text, sizeof(text), "%d%%", progress);
@@ -324,6 +332,10 @@ void showBookContext(const RecentBook* book, const int thumbHeight, const bool c
     }
   }
   drawHints();
+  const char* progressSource = progressKept ? "kept" : "read";
+  if (!book) progressSource = "none";
+  LOG_DBG("DUAL", "Book card drawn in %lu ms (progress %s), after %lu ms waiting for panel B", millis() - drawStart,
+          progressSource, settleMs);
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
 }
@@ -1201,6 +1213,7 @@ void settleSplash() {
 
 void beginRender(const uint32_t visit) {
   renderVisit = visit;
+  progressCache.startVisit(visit);
   // dip-7cg.77: night mode is both panels'. ActivityManager has just set panel
   // A's polarity for this render; panel B follows, and redraws what it shows.
   if (panelBPresent && displayB.isInverted() != display.isInverted()) {
