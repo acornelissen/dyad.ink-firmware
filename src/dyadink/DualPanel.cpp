@@ -22,6 +22,7 @@
 #include "DyadLogo.h"
 #include "DyadellFonts.h"
 #include "HighlightPreview.h"
+#include "KeyContact.h"
 #include "PanelBVisit.h"
 #include "PetSprites.h"
 #include "PreviewDelay.h"
@@ -276,7 +277,8 @@ bool drawCover(const std::string& coverBmpPath, const int height, const Rect slo
 // dip-7cg.56: panel B's previews (Library, Browse files, Home) draw a 400 px
 // thumb, which nothing else makes. It is made the first time the focus rests on
 // a book (PreviewDelay.h), from the book's cover alone (no spine or TOC), and
-// kept.
+// kept. A key contact stops it (dip-7cg.76.17), so the key that moves the focus
+// on is not held up; the book's next visit makes it again.
 namespace {
 constexpr int PREVIEW_THUMB_H = 400;
 preview_delay::Delay previewDelay;
@@ -291,7 +293,7 @@ static bool previewThumbMissing(const RecentBook& book) {
 static void makePreviewThumb(const RecentBook& book) {
   const unsigned long start = millis();
   if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint")) {
-    const bool made = epub->generateThumbBmpFromSource(PREVIEW_THUMB_H);
+    const bool made = epub->generateThumbBmpFromSource(PREVIEW_THUMB_H, key_contact::closed);
     LOG_DBG("DUAL", "Preview thumb %d px for %s: %s in %lu ms", PREVIEW_THUMB_H, book.title.c_str(),
             made ? "made" : "failed", millis() - start);
   }

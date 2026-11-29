@@ -66,3 +66,57 @@ TEST(CoverDefer, AFrameBuiltWhileWaitingStillWaits) {
   EXPECT_FALSE(gate.due(WORKING, [&built] { return built; }));
   EXPECT_TRUE(gate.due(IDLE, [&built] { return built; }));
 }
+
+TEST(CoverDefer, ACoverThatGaveWayIsDueAgainOnceTheReaderRests) {
+  // dip-7cg.76.17: the build stopped for a key; it starts again at the next quiet spell.
+  Gate gate;
+  EXPECT_TRUE(gate.due(IDLE, [] { return false; }));
+  gate.gaveWay();
+  EXPECT_FALSE(gate.done());
+  EXPECT_FALSE(gate.due(JUST_SHOWN, [] { return false; }));  // the key reset the quiet
+  EXPECT_FALSE(gate.due(WORKING, [] { return false; }));
+  EXPECT_TRUE(gate.due(IDLE, [] { return false; }));
+  EXPECT_TRUE(gate.done());
+}
+
+TEST(CoverDefer, ABuiltFrameThatGaveWayWaitsForTheReaderToRest) {
+  // Its display write gave way: tried again once the reader rests, not on the next frame.
+  Gate gate;
+  EXPECT_TRUE(gate.due(JUST_SHOWN, [] { return true; }));
+  gate.gaveWay();
+  EXPECT_FALSE(gate.due(JUST_SHOWN, [] { return true; }));
+  EXPECT_TRUE(gate.due(IDLE, [] { return true; }));
+}
+
+TEST(CoverDefer, GivesWayEveryTimeAKeyComes) {
+  Gate gate;
+  for (int tries = 0; tries < 3; tries++) {
+    EXPECT_FALSE(gate.due(JUST_SHOWN, [] { return false; }));
+    EXPECT_TRUE(gate.due(IDLE, [] { return false; }));
+    gate.gaveWay();
+  }
+  EXPECT_FALSE(gate.done());
+  EXPECT_TRUE(gate.due(IDLE, [] { return false; }));
+}
+
+TEST(CoverDefer, ANewBookOpenWaitsTheShortestRest) { EXPECT_EQ(Gate{}.quietMs(), cover_defer::QUIET_MS); }
+
+TEST(CoverDefer, EachGiveWayDoublesTheRestUpToAMinute) {
+  // A reader who turns every few seconds would stop each try; it waits for a longer rest instead.
+  Gate gate;
+  for (const uint32_t wait : {3000u, 6000u, 12000u, 24000u, 48000u, 60000u, 60000u}) {
+    EXPECT_EQ(gate.quietMs(), wait);
+    EXPECT_TRUE(gate.due(IDLE, [] { return false; }));
+    gate.gaveWay();
+  }
+}
+
+TEST(CoverDefer, OnlyAGiveWayLengthensTheRest) {
+  Gate gate;
+  EXPECT_FALSE(gate.due(JUST_SHOWN, [] { return false; }));
+  EXPECT_FALSE(gate.due(WORKING, [] { return false; }));
+  EXPECT_EQ(gate.quietMs(), cover_defer::QUIET_MS);
+  EXPECT_TRUE(gate.due(IDLE, [] { return false; }));
+  EXPECT_EQ(gate.quietMs(), cover_defer::QUIET_MS);  // shown: nothing waits any longer
+  EXPECT_TRUE(gate.done());
+}

@@ -634,15 +634,17 @@ bool showCharging() {
 }
 
 // The book's own cover, or its jacket (dip-q1f.34) when it has no cover that
-// decodes, both cached in its .crosspoint directory.
-bool bookFrame(const Epub& epub, std::string& path) {
-  if (cover_art::ensureFrame(epub, cover_frame::Fit::Fill)) {
-    path = cover_art::framePath(epub, cover_frame::Fit::Fill);
-    return true;
-  }
+// decodes, both cached in its .crosspoint directory. A cover build that
+// stopped has no jacket in its place: the cover may yet decode.
+cover_art::Build bookFrame(const Epub& epub, std::string& path, bool (*shouldStop)()) {
+  const cover_art::Build cover = cover_art::ensureFrame(epub, cover_frame::Fit::Fill, shouldStop);
+  if (cover == cover_art::Build::Ready) path = cover_art::framePath(epub, cover_frame::Fit::Fill);
+  if (cover != cover_art::Build::Failed) return cover;
   path = cover_art::jacketPath(epub);
   return cover_art::frameCached(path) ||
-         cover_info::buildJacketFrame(epub.getTitle(), epub.getAuthor(), epub.getPath(), path);
+                 cover_info::buildJacketFrame(epub.getTitle(), epub.getAuthor(), epub.getPath(), path)
+             ? cover_art::Build::Ready
+             : cover_art::Build::Failed;
 }
 
 void setDisp(const bool on) {
@@ -745,16 +747,27 @@ void HalCoverDisplay::prepareForDeepSleep() const {
 
 namespace cover_display {
 
-void showBook(const Epub& epub) {
-  if (!coverDisplay.ready()) return;
+bool showBook(const Epub& epub, bool (*shouldStop)()) {
+  if (!coverDisplay.ready()) return true;
   const unsigned long start = millis();
   // The cover is kept for the cover layouts even while another is chosen.
   std::string frame;
-  const bool haveCover = bookFrame(epub, frame) && store(bookFramePath, sizeof(bookFramePath), frame);
+  const cover_art::Build build = bookFrame(epub, frame, shouldStop);
+  if (build == cover_art::Build::Stopped) {
+    LOG_INF("LCD", "Cover gave way to a key after %lu ms", millis() - start);
+    return false;
+  }
+  const bool haveCover = build == cover_art::Build::Ready && store(bookFramePath, sizeof(bookFramePath), frame);
   bookFrameMagic = haveCover ? FRAME_MAGIC : 0;
   // A book with neither cover nor jacket leaves the cover layouts as they
   // were, but for another book's colophon (dip-q1f.33).
-  if (!haveCover && !textPage() && !clockPage() && !colophonShown()) return;
+  if (!haveCover && !textPage() && !clockPage() && !colophonShown()) return true;
+  // The display write (a third of a second) does not stop part way: a key
+  // down now has it wait for the next try.
+  if (shouldStop && shouldStop()) {
+    LOG_INF("LCD", "Cover write gave way to a key after %lu ms", millis() - start);
+    return false;
+  }
   // The same book reopened: its picture is on the display already. A picture
   // layout with the frame and overlays that are due is left alone (the cover
   // is not seen with the reader open, and the write held the main loop for
@@ -767,7 +780,7 @@ void showBook(const Epub& epub) {
       overlaysFor(shown, petFloor(), frameOverlays);
       if (frame_overlays::key(frameOverlays) == overlaysShown) {
         LOG_INF("LCD", "Cover already shown (%lu ms)", millis() - start);
-        return;
+        return true;
       }
     }
     showLayoutFrame(due);
@@ -775,6 +788,7 @@ void showBook(const Epub& epub) {
     showLayout();
   }
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
+  return true;
 }
 
 bool bookFrameBuilt(const Epub& epub) {

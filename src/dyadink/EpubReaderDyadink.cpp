@@ -81,6 +81,7 @@
 #include "dyadink/DualPanel.h"
 #include "dyadink/GlossPanel.h"
 #include "dyadink/HomePlace.h"
+#include "dyadink/KeyContact.h"
 #include "dyadink/LastLine.h"
 #include "dyadink/LoupeActivity.h"
 #include "dyadink/NoteText.h"
@@ -822,14 +823,23 @@ bool EpubReaderActivity::coverDisplayTick() {
   // The build ahead's clock: noted here too, as its tick does not run while
   // the chapter builds or pages are warmed.
   const unsigned long now = millis();
-  buildAheadQuiet.note(now, idleInputBusy(), currentSpineIndex, section ? section->currentPage : -1);
+  const bool inputBusy = idleInputBusy();
+  buildAheadQuiet.note(now, inputBusy, currentSpineIndex, section ? section->currentPage : -1);
+  // A key down or a turn queued (behind its guard) goes first.
+  if (inputBusy) return false;
   cover_defer::Frame frame{};
   frame.pageShown = lastRenderCompleteMs != 0;
   frame.working = backgroundBuildWanted() || idlePrewarmMoreMs != 0 || buildAheadOpen || overlay != Overlay::None;
-  frame.quiet = buildAheadQuiet.quiet(now, cover_defer::QUIET_MS);
+  frame.quiet = buildAheadQuiet.quiet(now, coverDefer.quietMs());
   if (!coverDefer.due(frame, [this] { return cover_display::bookFrameBuilt(*epub); })) return false;
-  // Not under the render lock: a text layout takes it to draw.
-  cover_display::showBook(*epub);
+  // Not under the render lock: a text layout takes it to draw. A key contact
+  // stops it (dip-7cg.76.17), as no turn is queued while this loop waits on
+  // it; the cover is tried again once the reader rests, timed from the next
+  // frame even when the key was let go before the loop saw it.
+  if (!cover_display::showBook(*epub, key_contact::closed)) {
+    coverDefer.gaveWay();
+    buildAheadQuiet.restart();
+  }
   return true;
 }
 
@@ -838,7 +848,7 @@ bool EpubReaderActivity::glossTick() {
   // queued goes first, so a turn waits for one step at most: a list chunk, a
   // page's words or one lookup.
   if (!glossActive() || inputOverPage() || isAtEndOfBook()) return false;
-  if (gpio.rawInputActive() || anyButtonPressed() || pendingManualTurn != 0) return false;
+  if (key_contact::closed() || anyButtonPressed() || pendingManualTurn != 0) return false;
   // The render task reads the session and draws on the panels.
   RenderLock lock(RenderLock::Mode::Try);
   if (!lock.ownsLock() || !glossSession || !section || !glossPage.valid()) return false;

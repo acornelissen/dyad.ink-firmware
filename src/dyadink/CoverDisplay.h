@@ -61,8 +61,11 @@ extern HalCoverDisplay coverDisplay;
 
 namespace cover_display {
 // Shows the book's cover, building its frame on first use. Slow the first time
-// for a book (cover decode and dither), so callers run it when idle.
-void showBook(const Epub& epub);
+// for a book (cover decode and dither), so callers run it when idle. False
+// when `shouldStop` said stop first (dip-7cg.76.17): asked through the build
+// and once before the display write, it leaves nothing part-built, so a
+// later call starts again.
+bool showBook(const Epub& epub, bool (*shouldStop)() = nullptr);
 
 // Whether the book's cover frame is built, so showBook() costs a display
 // write at most (dip-7cg.76.23). One file open.

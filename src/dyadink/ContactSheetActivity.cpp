@@ -6,7 +6,6 @@
 #include <Epub/Page.h>
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
-#include <HalGPIO.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -18,6 +17,7 @@
 
 #include "CrossPointSettings.h"
 #include "DualPanel.h"
+#include "KeyContact.h"
 #include "MappedInputManager.h"
 #include "Thumbnail.h"
 #include "activities/reader/ChapterBuildGate.h"
@@ -25,11 +25,6 @@
 #include "fontIds.h"
 
 namespace cs = contact_sheet;
-
-namespace {
-// A build step hands the loop back as soon as a key contact closes.
-bool keyContact() { return gpio.rawInputActive(); }
-}  // namespace
 
 void ContactSheetActivity::onEnter() {
   Activity::onEnter();
@@ -154,7 +149,7 @@ void ContactSheetActivity::step(const int cells, const int sheets) {
 void ContactSheetActivity::buildTick() {
   // With no key down, as the reader's own background build, and never next to
   // the page turner's radio.
-  if (!section || buildFailed || keyContact() || anyKeyHeld()) return;
+  if (!section || buildFailed || key_contact::closed() || anyKeyHeld()) return;
   if (bleturner::holdsHeap() || !chapterBuildMayRun(bleturner::status())) return;
   if (ESP.getFreeHeap() < BUILD_MIN_FREE_HEAP || ESP.getMaxAllocHeap() < BUILD_MIN_MAX_ALLOC) return;
   RenderLock lock(RenderLock::Mode::Try);
@@ -181,7 +176,7 @@ void ContactSheetActivity::buildTick() {
     laidOut = true;
     return;
   }
-  if (!section->buildSomeMore(BUILD_PAGES_PER_TICK, &keyContact)) {
+  if (!section->buildSomeMore(BUILD_PAGES_PER_TICK, key_contact::closed)) {
     LOG_ERR("CSHEET", "Building spine %d failed", chapterSpine);
     buildFailed = true;
     requestUpdate();
