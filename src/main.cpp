@@ -76,6 +76,7 @@
 #include "dyadink/LidSleep.h"
 #include "dyadink/NoCard.h"
 #include "dyadink/PowerOff.h"
+#include "dyadink/RejoinHint.h"
 #include "dyadink/RomLog.h"
 #include "dyadink/WakeWord.h"
 #include "fontIds.h"
@@ -457,8 +458,70 @@ static std::vector<WifiCredential> pickSleepNetworks() {
   return picked;
 }
 
+// The saved networks, as pickSleepNetworks() orders them, until one joins.
+static bool joinSavedNetworks() {
+  const std::vector<WifiCredential> networks = pickSleepNetworks();
+  if (networks.empty()) {
+    LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range");
+    return false;
+  }
+  // A network can be in range and still refuse the join (changed password, weak
+  // signal), so a second saved network gets one attempt.
+  // Same preparation as the WiFi screen's connect: no SDK-stored network, a
+  // clean station state after the scan, and the strongest access point of a
+  // network that has several.
+  WiFi.persistent(false);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  for (const WifiCredential& network : networks) {
+    LOG_INF("SLP", "Joining %s", network.ssid.c_str());
+    WiFi.disconnect(true, true);
+    delay(100);
+    WiFi.begin(network.ssid.c_str(), network.password.c_str());
+    const unsigned long joinDeadline = millis() + 10000;
+    while (WiFi.status() != WL_CONNECTED && millis() < joinDeadline) {
+      resetTaskWatchdogIfSubscribed();
+      delay(100);
+    }
+    if (WiFi.status() == WL_CONNECTED) return true;
+    LOG_INF("SLP", "Join of %s timed out (status %d)", network.ssid.c_str(), static_cast<int>(WiFi.status()));
+  }
+  return false;
+}
+
+// The access point and channel the last sleep-time join used, with no scan,
+// where the board keeps a hint (rejoin_hint). A failed try forgets the hint
+// and leaves the station as WiFi.mode(WIFI_STA) does, for the usual join.
+static bool rejoinFromHint() {
+  wifi_rejoin::Hint hint;
+  if (!rejoin_hint::load(hint)) return false;
+  const auto network = WIFI_STORE.findCredential(hint.ssid);
+  if (!network) {
+    rejoin_hint::forget();
+    return false;
+  }
+  LOG_INF("SLP", "Rejoining %s on channel %u", network->ssid.c_str(), static_cast<unsigned>(hint.channel));
+  WiFi.persistent(false);
+  WiFi.setScanMethod(WIFI_FAST_SCAN);
+  WiFi.begin(network->ssid.c_str(), network->password.c_str(), hint.channel, hint.bssid);
+  const unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && wifi_rejoin::keepWaiting(millis() - start, WiFi.STA.connected())) {
+    resetTaskWatchdogIfSubscribed();
+    delay(100);
+  }
+  if (WiFi.status() == WL_CONNECTED) return true;
+  LOG_INF("SLP", "Rejoin of %s failed (status %d); joining as usual", network->ssid.c_str(),
+          static_cast<int>(WiFi.status()));
+  rejoin_hint::forget();
+  WiFi.disconnect(true, true);
+  delay(100);
+  WiFi.mode(WIFI_STA);
+  return false;
+}
+
 // Joins a saved network for work done on the way into sleep.
-// Bounded by a 10-second deadline per network, two networks at most, and
+// Bounded by a 10-second deadline per network, two networks at most, after
+// one rejoin of the last access point when there is a hint, and
 // skipped below 20% battery; every reason
 // for not connecting is logged, because sleep itself never reports a failure.
 static bool joinWifiForSleep(const bool showPopup) {
@@ -489,35 +552,15 @@ static bool joinWifiForSleep(const bool showPopup) {
   WiFi.mode(WIFI_STA);
   // Sleep work runs inside one loop pass: each wait below starts the loop task's watchdog count afresh.
   resetTaskWatchdogIfSubscribed();
-  const std::vector<WifiCredential> networks = pickSleepNetworks();
-  if (networks.empty()) {
-    LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range");
-    join_backoff::noteResult(false);
-    return false;
+  const bool joined = rejoinFromHint() || joinSavedNetworks();
+  join_backoff::noteResult(joined);
+  if (!joined) return false;
+  wifi_rejoin::Hint hint;
+  if (wifi_rejoin::fromConnection(WiFi.SSID().c_str(), WiFi.BSSID(), WiFi.channel(), hint)) {
+    rejoin_hint::save(hint);
+  } else {
+    rejoin_hint::forget();
   }
-  // A network can be in range and still refuse the join (changed password, weak
-  // signal), so a second saved network gets one attempt.
-  // Same preparation as the WiFi screen's connect: no SDK-stored network, a
-  // clean station state after the scan, and the strongest access point of a
-  // network that has several.
-  WiFi.persistent(false);
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-  for (const WifiCredential& network : networks) {
-    LOG_INF("SLP", "Joining %s", network.ssid.c_str());
-    WiFi.disconnect(true, true);
-    delay(100);
-    WiFi.begin(network.ssid.c_str(), network.password.c_str());
-    const unsigned long joinDeadline = millis() + 10000;
-    while (WiFi.status() != WL_CONNECTED && millis() < joinDeadline) {
-      resetTaskWatchdogIfSubscribed();
-      delay(100);
-    }
-    if (WiFi.status() == WL_CONNECTED) break;
-    LOG_INF("SLP", "Join of %s timed out (status %d)", network.ssid.c_str(), static_cast<int>(WiFi.status()));
-  }
-  join_backoff::noteResult(WiFi.status() == WL_CONNECTED);
-  if (WiFi.status() != WL_CONNECTED) return false;
   // Modem sleep can stall requests for seconds; the radio is torn down right after this work.
   WiFi.setSleep(false);
   trustedtime::startSync();  // snap the clock floor while the network is up
