@@ -202,4 +202,24 @@ TEST(ReaderMenuGroups, AnEmptyMoreGroupShowsNoHeading) {
   for (const Item& item : items) EXPECT_NE(item.heading, StrId::STR_MORE_ACTIONS);
 }
 
+// dip-0mv: an XTC book's menu has three rows (the chapter row only with chapters);
+// they take the EPUB menu's order and headings, and Panel B, Display, Connect
+// and More show none.
+TEST(ReaderMenuGroups, XtcMenuWithChapters) {
+  std::vector<Item> items = {
+      {Action::LOUPE, StrId::STR_ROW}, {Action::SELECT_CHAPTER, StrId::STR_ROW}, {Action::GO_HOME, StrId::STR_ROW}};
+  reader_menu_groups::arrange(items);
+
+  EXPECT_EQ(actions(items), (std::vector<Action>{Action::SELECT_CHAPTER, Action::GO_HOME, Action::LOUPE}));
+  EXPECT_EQ(headings(items), (std::vector<Heading>{{0, StrId::STR_GROUP_GO_TO}, {2, StrId::STR_GROUP_THIS_PAGE}}));
+}
+
+TEST(ReaderMenuGroups, XtcMenuWithoutChapters) {
+  std::vector<Item> items = {{Action::LOUPE, StrId::STR_ROW}, {Action::GO_HOME, StrId::STR_ROW}};
+  reader_menu_groups::arrange(items);
+
+  EXPECT_EQ(actions(items), (std::vector<Action>{Action::GO_HOME, Action::LOUPE}));
+  EXPECT_EQ(headings(items), (std::vector<Heading>{{0, StrId::STR_GROUP_GO_TO}, {1, StrId::STR_GROUP_THIS_PAGE}}));
+}
+
 }  // namespace

@@ -81,7 +81,6 @@ void XtcReaderActivity::renderBook() {
   }
 
 #if FREEINK_DEVICE_DYADINK
-  if (readerMenu.processRender(renderer, mappedInput)) return;  // dip-q1f.27
   if (loupeOn && renderLoupe()) {
     saveProgress();
     return;

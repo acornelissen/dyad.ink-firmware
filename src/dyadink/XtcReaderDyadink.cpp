@@ -27,14 +27,19 @@
 #include <Logging.h>
 
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "MappedInputManager.h"
 #include "activities/RenderLock.h"
+#include "dyadink/Breadcrumbs.h"
 #include "dyadink/ComicSpread.h"
 #include "dyadink/DualPanel.h"
 #include "dyadink/Loupe.h"
 #include "dyadink/LoupeView.h"
+#include "dyadink/ReaderMenuGroups.h"
 #include "dyadink/SpreadStatusBar.h"
+#include "dyadink/XtcReaderMenuActivity.h"
 #endif
 
 std::string XtcReaderActivity::chapterOf(const uint32_t page) const {
@@ -212,10 +217,6 @@ void XtcReaderActivity::renderSpread(const uint32_t readingPage) {
 // dip-q1f.27: the reader menu and the loupe.
 
 bool XtcReaderActivity::handleDyadinkInput() {
-  if (readerMenu.isActive()) {
-    readerMenu.handleInput(mappedInput, [this] { requestUpdate(); });
-    return true;
-  }
   if (loupeOn) return handleLoupeInput();
   // Spec 6.3: a MENU press opens the reader menu, as in an EPUB; held, MENU
   // still goes back as upstream. Without spreads there is no loupe, and MENU
@@ -231,29 +232,42 @@ bool XtcReaderActivity::handleDyadinkInput() {
 
 void XtcReaderActivity::openReaderMenu() {
   const bool chapters = xtc->hasChapters() && !xtc->getChapters().empty();
-  const char* labels[3];
-  int count = 0;
-  labels[count++] = tr(STR_LOUPE);
-  if (chapters) labels[count++] = tr(STR_SELECT_CHAPTER);
-  labels[count++] = tr(STR_GO_HOME_BUTTON);
+  // The EPUB menu's groups and headings (dip-0mv); the chapter row only with chapters.
+  using Menu = XtcReaderMenuActivity;
+  std::vector<Menu::MenuItem> rows;
+  rows.reserve(3);
+  rows.push_back({Menu::MenuAction::LOUPE, StrId::STR_LOUPE});
+  if (chapters) rows.push_back({Menu::MenuAction::SELECT_CHAPTER, StrId::STR_SELECT_CHAPTER});
+  rows.push_back({Menu::MenuAction::GO_HOME, StrId::STR_GO_HOME_BUTTON});
+  reader_menu_groups::arrange(rows);
+  int opensOn = 0;  // on the loupe: a stray SELECT should not leave the book
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i].action == Menu::MenuAction::LOUPE) opensOn = static_cast<int>(i);
+  }
   {
     RenderLock lock(*this);
+    breadcrumbs::noteTitle(xtc->getTitle().c_str());  // the menu's breadcrumb
     // FW-03: the book on panel B while the menu is on panel A.
     const uint32_t pages = xtc->getPageCount();
     const uint32_t page = pages > 0 && currentPage >= pages ? pages - 1 : currentPage;
     dual_panel::showReadingContext(xtc->getTitle(), xtc->getAuthor(), chapterOf(page),
                                    pages > 0 ? xtc->calculateProgress(page) : -1);
-    readerMenu.show(tr(STR_READER_MENU), labels, count, 0, [this, chapters](const int index) {
-      if (index == 0) {
-        enterLoupe();
-      } else if (chapters && index == 1) {
-        openChapterSelection();
-      } else {
-        onGoHome();
-      }
-    });
   }
-  requestUpdate();
+  startActivityForResult(std::make_unique<Menu>(renderer, mappedInput, std::move(rows), opensOn),
+                         [this](const ActivityResult& result) {
+                           if (result.isCancelled) return;
+                           switch (static_cast<Menu::MenuAction>(std::get<MenuResult>(result.data).action)) {
+                             case Menu::MenuAction::LOUPE:
+                               enterLoupe();
+                               break;
+                             case Menu::MenuAction::SELECT_CHAPTER:
+                               openChapterSelection();
+                               break;
+                             default:
+                               onGoHome();
+                               break;
+                           }
+                         });
 }
 
 void XtcReaderActivity::enterLoupe() {

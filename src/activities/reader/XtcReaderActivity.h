@@ -7,7 +7,6 @@
 
 #include "ReaderActivity.h"
 #if FREEINK_DEVICE_DYADINK
-#include "components/OptionPopup.h"
 #include "dyadink/Loupe.h"
 #include "dyadink/LoupeView.h"
 #endif
@@ -39,7 +38,6 @@ class XtcReaderActivity final : public ReaderActivity {
   // A, one region of it enlarged on panel B (dyadink/Loupe.h). The loop task
   // changes loupeSpot under the render lock; loupeCount is 0 until the render
   // has found the regions of loupeSpot's page.
-  OptionPopup readerMenu;
   bool loupeOn = false;
   loupe::Spot loupeSpot;
   int loupeCount = 0;
@@ -52,8 +50,8 @@ class XtcReaderActivity final : public ReaderActivity {
   // False when the loupe cannot show (no memory, a page that will not load).
   bool renderLoupe();
   bool loadLoupePage(uint32_t page);
-  // A remote's turn waits while the menu or the loupe has the keys.
-  bool inputOverPage() const override { return loupeOn || readerMenu.isActive() || ReaderActivity::inputOverPage(); }
+  // A remote's turn waits while the loupe has the keys.
+  bool inputOverPage() const override { return loupeOn || ReaderActivity::inputOverPage(); }
 #endif
   // Clears the status bar's strip over a page; the padding drawStatusBar takes.
   int clearStatusBarArea(const GfxRenderer& renderer, StatusBarOverlayPosition position) const;

@@ -61,4 +61,12 @@ for key, text in (("STR_GROUP_GO_TO", "Go to"), ("STR_GROUP_THIS_PAGE", "This pa
                   ("STR_GROUP_CONNECT", "Connect"), ("STR_MORE_ACTIONS", "More")):
     assert f'{key}: "{text}"\n' in english, key
     assert f"StrId::{key}" in groups, key
+# dip-0mv: the XTC reader menu arranges its rows the same way, and shows them
+# in a list that draws each row's heading like the EPUB menu's.
+xtc = (ROOT / "src/dyadink/XtcReaderDyadink.cpp").read_text()
+assert "reader_menu_groups::arrange(rows);" in xtc
+assert xtc.index("reader_menu_groups::arrange(rows);") < xtc.index("std::make_unique<Menu>(")
+xtc_menu = (ROOT / "src/dyadink/XtcReaderMenuActivity.cpp").read_text()
+assert "item.sectionHeading = I18N.get(" in xtc_menu
+
 print("Reader menu group checks passed")
