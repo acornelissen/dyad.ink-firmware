@@ -34,6 +34,7 @@
 #include <iterator>
 #include <limits>
 
+#include "BookFontSystem.h"
 #include "BookmarkEntry.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
@@ -68,6 +69,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "components/themes/dyadell/DyadellTheme.h"
+#include "dyadink/BookFontBudget.h"
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
@@ -1603,6 +1605,11 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
                      !(wakeWordAt == gloss::PageKey{sectionSerial, currentSpineIndex, section->currentPage});
   if (wakeWordHeld && (moved || !wakeWordActive() || !dual_panel::spreadActive(renderer))) wakeWordHeld = false;
   if (!wakeWordHeld) wakeWord.reset();  // also when the loop gave panel B to another
+#if CROSSPOINT_VECTOR_FONTS
+  // dip-2hi.14: a spread draws two pages from one font cache; a single page needs half the capacity.
+  bookFontSystem.setCapacity(
+      book_font_budget::capacity(BookFontSystem::MAX_LOADED, dual_panel::spreadActive(renderer)));
+#endif
   if (dual_panel::spreadActive(renderer) && section->currentPage >= 0) {
     const bool staggered = spreadOnePage();
     // A resume, reposition or font change can land on a right-hand page.
