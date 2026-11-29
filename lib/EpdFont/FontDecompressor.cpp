@@ -104,6 +104,8 @@ bool FontDecompressor::decompressGroup(const EpdFontData* fontData, uint16_t gro
 uint32_t FontDecompressor::getAlignedOffset(const EpdFontData* fontData, uint16_t groupIndex, uint32_t glyphIndex) {
   uint32_t offset = 0;
 
+  EpdGlyph scratch;
+
   auto accumGlyph = [&](const EpdGlyph& g) {
     if (g.width > 0 && g.height > 0) {
       offset += ((g.width + 3) / 4) * g.height;
@@ -114,14 +116,14 @@ uint32_t FontDecompressor::getAlignedOffset(const EpdFontData* fontData, uint16_
     // Frequency-grouped: scan glyphs before glyphIndex that belong to this group
     for (uint32_t i = 0; i < glyphIndex; i++) {
       if (fontData->glyphToGroup[i] == groupIndex) {
-        accumGlyph(fontData->glyph[i]);
+        accumGlyph(fontData->glyphAt(i, scratch));
       }
     }
   } else {
     // Contiguous-group: sum aligned sizes of preceding glyphs in the group
     const EpdFontGroup& group = fontData->groups[groupIndex];
     for (uint32_t i = group.firstGlyphIndex; i < glyphIndex; i++) {
-      accumGlyph(fontData->glyph[i]);
+      accumGlyph(fontData->glyphAt(i, scratch));
     }
   }
 
@@ -355,10 +357,11 @@ uint16_t FontDecompressor::collectGlyphs(const EpdFontData* fontData, const char
 
 int FontDecompressor::buildSlot(const EpdFontData* fontData, const uint32_t* neededGlyphs, const uint16_t glyphCount,
                                 PageSlot& slot) {
+  EpdGlyph scratch;
   // Step 2: Compute total buffer size
   uint32_t totalBytes = 0;
   for (uint16_t i = 0; i < glyphCount; i++) {
-    totalBytes += fontData->glyph[neededGlyphs[i]].dataLength;
+    totalBytes += fontData->glyphAt(neededGlyphs[i], scratch).dataLength;
   }
 
   // Step 3: Allocate page buffer and lookup table for this slot
@@ -388,6 +391,7 @@ int FontDecompressor::buildSlot(const EpdFontData* fontData, const uint32_t* nee
 }
 
 int FontDecompressor::mergeIntoSlot(const EpdFontData* fontData, uint32_t* neededGlyphs, const uint16_t glyphCount) {
+  EpdGlyph scratch;
   int8_t index = -1;
   for (uint8_t s = 0; s < pageSlotCount; s++) {
     if (pageSlots[s].fontData == fontData) {
@@ -426,7 +430,7 @@ int FontDecompressor::mergeIntoSlot(const EpdFontData* fontData, uint32_t* neede
   for (uint16_t i = 0; i < glyphCount; i++) {
     if (resident(neededGlyphs[i])) continue;
     newCount++;
-    newBytes += fontData->glyph[neededGlyphs[i]].dataLength;
+    newBytes += fontData->glyphAt(neededGlyphs[i], scratch).dataLength;
   }
   if (newCount == 0) return 0;
 
@@ -482,6 +486,7 @@ int FontDecompressor::mergeIntoSlot(const EpdFontData* fontData, uint32_t* neede
 
 int FontDecompressor::extractGlyphs(const EpdFontData* fontData, PageSlot& slot, const uint32_t* glyphs,
                                     const uint16_t glyphCount) {
+  EpdGlyph scratch;
   // Collect the unique groups holding the glyphs to extract
   uint16_t neededGroups[128];
   uint8_t groupCount = 0;
@@ -529,7 +534,7 @@ int FontDecompressor::extractGlyphs(const EpdFontData* fontData, PageSlot& slot,
       }
       if (gpPos == groupCount) continue;  // not a needed group
 
-      const EpdGlyph& glyph = fontData->glyph[i];
+      const EpdGlyph& glyph = fontData->glyphAt(i, scratch);
 
       const int32_t entry = findEntry(slot, i);
       if (entry >= 0) slot.glyphs[entry].alignedOffset = groupAlignedTracker[gpPos];
@@ -545,7 +550,7 @@ int FontDecompressor::extractGlyphs(const EpdFontData* fontData, PageSlot& slot,
       uint32_t alignedOff = 0;
       for (uint16_t j = 0; j < group.glyphCount; j++) {
         const uint32_t glyphI = group.firstGlyphIndex + j;
-        const EpdGlyph& glyph = fontData->glyph[glyphI];
+        const EpdGlyph& glyph = fontData->glyphAt(glyphI, scratch);
 
         const int32_t entry = findEntry(slot, glyphI);
         if (entry >= 0) slot.glyphs[entry].alignedOffset = alignedOff;
@@ -587,7 +592,7 @@ int FontDecompressor::extractGlyphs(const EpdFontData* fontData, PageSlot& slot,
       if (slot.glyphs[i].bufferOffset != UINT32_MAX) continue;  // already extracted
       if (getGroupIndex(fontData, slot.glyphs[i].glyphIndex) != groupIdx) continue;
 
-      const EpdGlyph& glyph = fontData->glyph[slot.glyphs[i].glyphIndex];
+      const EpdGlyph& glyph = fontData->glyphAt(slot.glyphs[i].glyphIndex, scratch);
       compactSingleGlyph(&tempBuf[slot.glyphs[i].alignedOffset], &slot.buffer[writeOffset], glyph.width, glyph.height);
       slot.glyphs[i].bufferOffset = writeOffset;
       writeOffset += glyph.dataLength;

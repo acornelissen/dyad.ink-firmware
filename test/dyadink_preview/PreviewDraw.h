@@ -33,9 +33,8 @@ struct Face {
 };
 
 // A glyph's 2-bit rows, byte-aligned, as FontDecompressor keeps a group.
-inline const uint8_t* glyphRows(Face& face, const EpdGlyph* glyph) {
+inline const uint8_t* glyphRows(Face& face, const uint32_t index) {
   const EpdFontData* data = face.data;
-  const auto index = static_cast<uint32_t>(glyph - data->glyph);
   if (!data->groups) return nullptr;  // every built-in face is compressed
   for (uint16_t g = 0; g < data->groupCount; ++g) {
     const EpdFontGroup& group = data->groups[g];
@@ -50,7 +49,8 @@ inline const uint8_t* glyphRows(Face& face, const EpdGlyph* glyph) {
     }
     uint32_t offset = 0;
     for (uint32_t i = group.firstGlyphIndex; i < index; ++i) {
-      const EpdGlyph& g2 = data->glyph[i];
+      EpdGlyph scratch;
+      const EpdGlyph& g2 = data->glyphAt(i, scratch);
       if (g2.width > 0 && g2.height > 0) offset += ((g2.width + 3) / 4) * g2.height;
     }
     return bytes.data() + offset;
@@ -80,7 +80,9 @@ inline auto plotPacked(std::vector<uint8_t>& frame, const int w, const int h, co
 
 template <class Plot>
 void drawGlyph(Face& face, Plot&& plot, const uint32_t cp, const int cursorX, const int baseline) {
-  const EpdGlyph* glyph = face.font.getGlyph(cp);
+  EpdGlyph scratch;
+  uint32_t index = 0;
+  const EpdGlyph* glyph = face.font.getGlyph(cp, scratch, &index);
   if (!glyph || glyph->width == 0) return;
   if (!face.data->groups) {
     // An uncompressed face (the UI fonts): rows bit-contiguous, as GlyphBitmap.h reads them.
@@ -92,7 +94,7 @@ void drawGlyph(Face& face, Plot&& plot, const uint32_t cp, const int cursorX, co
     }
     return;
   }
-  const uint8_t* rows = glyphRows(face, glyph);
+  const uint8_t* rows = glyphRows(face, index);
   if (!rows) return;
   const int stride = (glyph->width + 3) / 4;
   for (int gy = 0; gy < glyph->height; ++gy) {
@@ -117,7 +119,8 @@ int setText(Face& face, Plot&& plot, const int x, const int y, const std::string
   uint32_t cp;
   while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&cursor)))) {
     if (utf8IsCombiningMark(cp)) {
-      const EpdGlyph* mark = face.font.getGlyph(cp);
+      EpdGlyph markScratch;
+      const EpdGlyph* mark = face.font.getGlyph(cp, markScratch);
       if (!mark || !Draw) continue;
       const auto anchor = combiningMark::anchorFor(cp);
       const int raise = combiningMark::raiseAboveBase(anchor, mark->top, mark->height, lastBaseTop);
@@ -128,7 +131,8 @@ int setText(Face& face, Plot&& plot, const int x, const int y, const std::string
     }
     cp = face.font.applyLigatures(cp, cursor);
     if (prevCp != 0) lastBaseX += fp4::toPixel(prevAdvanceFP + face.font.getKerning(prevCp, cp));
-    const EpdGlyph* glyph = face.font.getGlyph(cp);
+    EpdGlyph scratch;
+    const EpdGlyph* glyph = face.font.getGlyph(cp, scratch);
     lastBaseLeft = glyph ? glyph->left : 0;
     lastBaseWidth = glyph ? glyph->width : 0;
     lastBaseTop = glyph ? glyph->top : 0;
