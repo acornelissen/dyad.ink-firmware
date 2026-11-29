@@ -85,6 +85,7 @@
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
+#include "util/SilentRebootRecord.h"
 #include "util/SlideSwitch.h"
 #include "util/StoreRecovery.h"
 #include "util/TaskWatchdog.h"
@@ -177,14 +178,6 @@ EpdFontFamily ui12FontFamily(12, &ui12RegularFont, &ui12BoldFont);
 RTC_NOINIT_ATTR uint32_t silentRebootMagic;
 RTC_NOINIT_ATTR uint32_t silentRebootTarget;
 RTC_NOINIT_ATTR uint32_t silentRebootPayload;
-constexpr uint32_t SILENT_REBOOT_MAGIC = 0xC1EAB007;
-constexpr uint32_t SILENT_REBOOT_TARGET_HOME = 0;
-constexpr uint32_t SILENT_REBOOT_TARGET_READER = 1;
-constexpr uint32_t SILENT_REBOOT_TARGET_SETTINGS = 2;
-constexpr uint32_t SILENT_REBOOT_TARGET_JOIN_NETWORK = 3;
-constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_JOIN_NETWORK;
-constexpr uint32_t SILENT_REBOOT_LIGHT_ON = 1U << 0;
-constexpr uint32_t SILENT_REBOOT_SUPPRESS_POWER = 1U << 1;
 
 // How the device is coming back to life, resolved once at boot. Both resume
 // flows suppress the splash and leave the panel holding its pre-boot frame; a
@@ -890,12 +883,16 @@ void setup() {
   const bool rebootedFromPanic = HalSystem::isRebootFromPanic();
 
   // Read-and-clear so a panic later in setup() doesn't loop into silent reboot.
-  // Bound the target range too — RTC_NOINIT memory is uninitialized on cold boot.
-  const bool isSilentReboot = (silentRebootMagic == SILENT_REBOOT_MAGIC);
-  const uint32_t snapshotTarget =
-      (isSilentReboot && silentRebootTarget <= SILENT_REBOOT_TARGET_MAX) ? silentRebootTarget : 0;
-  const bool silentRebootLightOn = isSilentReboot && (silentRebootPayload & SILENT_REBOOT_LIGHT_ON) != 0;
-  const bool suppressRestartPower = isSilentReboot && (silentRebootPayload & SILENT_REBOOT_SUPPRESS_POWER) != 0;
+  // Only a deliberate restart counts: ESP.restart(), or a host's USB reset
+  // while the storage handoff waits for it. A fault reset gets a normal boot.
+  const esp_reset_reason_t resetReason = esp_reset_reason();
+  const SilentRebootRecord silentReboot =
+      SilentRebootRecord::read(silentRebootMagic, silentRebootTarget, silentRebootPayload,
+                               resetReason == ESP_RST_SW || resetReason == ESP_RST_USB);
+  const bool isSilentReboot = silentReboot.silent;
+  const uint32_t snapshotTarget = silentReboot.target;
+  const bool silentRebootLightOn = silentReboot.lightOn;
+  const bool suppressRestartPower = silentReboot.suppressPower;
   silentRebootMagic = 0;
   silentRebootTarget = 0;
   silentRebootPayload = 0;
