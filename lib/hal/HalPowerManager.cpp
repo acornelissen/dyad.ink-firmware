@@ -43,6 +43,13 @@ void HalPowerManager::begin() {
   } else if (BoardConfig::isDyadink()) {
     LOG_ERR("PWR", "BQ25180 boot limits not applied");
   }
+  // Board gauge setup (MAX17048: reset threshold for a captive cell); a no-op
+  // on other gauges.
+  if (BatteryMonitor::configureGauge()) {
+    LOG_INF("PWR", "Gauge configured");
+  } else if (BoardConfig::isDyadink()) {
+    LOG_ERR("PWR", "MAX17048 reset threshold not set");
+  }
   // A gauge alert latched before boot (MAX17048: low SOC fires from power-up)
   // would hold its shared interrupt line low; a no-op on other gauges.
   BatteryMonitor::clearGaugeAlert();
