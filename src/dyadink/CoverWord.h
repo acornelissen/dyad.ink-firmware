@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "CoverText.h"
 #include "Gloss.h"
 #include "Mix.h"
 
@@ -180,20 +181,8 @@ bool readRecord(const Span& span, ReadAt readAt, Entry& out) {
 // whitespace become one space, the ends are trimmed, and it is cut to
 // `maxBytes` on a character.
 inline std::string tidy(const std::string_view text, const size_t maxBytes) {
-  std::string out;
-  for (const char c : text) {
-    const auto u = static_cast<unsigned char>(c);
-    const bool space = u <= 0x20 || u == 0x7F;
-    if (space && (out.empty() || out.back() == ' ')) continue;
-    out.push_back(space ? ' ' : c);
-  }
-  while (!out.empty() && out.back() == ' ') out.pop_back();
-  if (out.size() <= maxBytes) return out;
-  size_t cut = maxBytes;
-  while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80) --cut;
-  out.resize(cut);
-  while (!out.empty() && out.back() == ' ') out.pop_back();
-  return out;
+  return cover_text::tidy(text, maxBytes,
+                          {cover_text::controlsAsSpace, cover_text::Spaces::Collapse, cover_text::Ellipsis::None});
 }
 
 // The word as compared for repeats: ASCII letters folded to lower case.

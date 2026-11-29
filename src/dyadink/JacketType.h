@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "CoverText.h"
 #include "JacketPattern.h"
 #include "clock_band.h"
 #include "pet.h"
@@ -47,30 +48,8 @@ inline uint32_t nextCodepoint(const std::string& text, size_t& pos) {
 // One line of text: control characters and whitespace runs as one space, the
 // ends trimmed, capped at MAX_TEXT_BYTES on a character boundary.
 inline std::string tidy(const std::string& text) {
-  std::string out;
-  out.reserve(text.size() < MAX_TEXT_BYTES ? text.size() : MAX_TEXT_BYTES);
-  bool capped = false;
-  for (const char c : text) {
-    const bool space = static_cast<unsigned char>(c) <= ' ' || c == 0x7F;
-    if (space && (out.empty() || out.back() == ' ')) continue;
-    if (out.size() == MAX_TEXT_BYTES) {
-      capped = true;
-      break;
-    }
-    out.push_back(space ? ' ' : c);
-  }
-  if (capped) {
-    // Drop a character the cap cut short.
-    size_t lead = out.size();
-    while (lead > 0 && (static_cast<unsigned char>(out[lead - 1]) & 0xC0) == 0x80) --lead;
-    if (lead > 0 && static_cast<unsigned char>(out[lead - 1]) >= 0xC0) {
-      const unsigned char first = static_cast<unsigned char>(out[lead - 1]);
-      const size_t length = (first & 0xE0) == 0xC0 ? 2 : (first & 0xF0) == 0xE0 ? 3 : 4;
-      if (out.size() - (lead - 1) < length) out.resize(lead - 1);
-    }
-  }
-  while (!out.empty() && out.back() == ' ') out.pop_back();
-  return out;
+  return cover_text::tidy(text, MAX_TEXT_BYTES,
+                          {cover_text::controlsAsSpace, cover_text::Spaces::Collapse, cover_text::Ellipsis::None});
 }
 
 // The title to set: the book's, or its file name without the extension (and

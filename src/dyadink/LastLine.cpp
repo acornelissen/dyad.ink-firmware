@@ -4,6 +4,8 @@
 #include <cctype>
 #include <cstring>
 
+#include "CoverText.h"
+
 namespace last_line {
 
 namespace {
@@ -91,22 +93,11 @@ bool endsInDash(const std::string& text) {
 }  // namespace
 
 std::string tidy(const std::string& line) {
-  std::string out;
-  out.reserve(std::min(line.size(), MAX_BYTES));
-  for (const char c : line) {
-    const auto u = static_cast<unsigned char>(c);
-    if (u == '\n' || u == '\t') {
-      out.push_back(' ');
-    } else if (u >= 0x20 && u != 0x7F) {
-      out.push_back(c);
-    }
-  }
-  if (out.size() > MAX_BYTES) {
-    size_t cut = MAX_BYTES;
-    while (cut > 0 && (static_cast<unsigned char>(out[cut]) & 0xC0) == 0x80) --cut;
-    out.resize(cut);
-  }
-  return out;
+  static constexpr auto breaksAsSpaces = [](const unsigned char c) {
+    if (c == '\n' || c == '\t') return cover_text::Byte::Space;
+    return c >= 0x20 && c != 0x7F ? cover_text::Byte::Keep : cover_text::Byte::Drop;
+  };
+  return cover_text::tidy(line, MAX_BYTES, {breaksAsSpaces, cover_text::Spaces::Keep, cover_text::Ellipsis::None});
 }
 
 std::string joinWords(const std::vector<Word>& source) {
