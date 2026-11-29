@@ -76,6 +76,7 @@
 #include "dyadink/LidSleep.h"
 #include "dyadink/NoCard.h"
 #include "dyadink/PowerOff.h"
+#include "dyadink/RomLog.h"
 #include "dyadink/WakeWord.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -877,6 +878,7 @@ void setup() {
 #if FREEINK_DEVICE_DYADINK
   // FW-09: a flat cell switches off before the panels and frontlight come up.
   dyadink_power::checkAtWake();
+  rom_log::begin();  // before the charger and lid wakes below sleep again
 #endif
 
   // Board TX-power ceiling. It can only be set once WiFi has started, so it is
