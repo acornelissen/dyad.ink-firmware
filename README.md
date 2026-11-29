@@ -142,8 +142,10 @@ dyad.ink numbers its releases on its own, from `[dyadink] version` in
 To release, bump that version, then publish a GitHub release tagged with it
 (`0.2.0` or `v0.2.0`). The release workflow checks the tag, builds
 `dyadink-release`, checks it carries no bench code and attaches
-`dyadink-<version>.bin`, the file Check for updates looks for. The release
-build has no bench commands, no serial commands and no serial log.
+`dyadink-<version>.bin`, the file Check for updates looks for, and
+`dyadink-<version>-licenses.txt`, the third-party licence notices for that
+build. The release build has no bench commands, no serial commands and no
+serial log.
 
 ## The bench
 
@@ -235,5 +237,9 @@ carries these notices in full on the pages after. A host test
 (`test/dyadink_credits`) holds that text to the licence files word for word.
 
 Other third-party code in the build (ESP-IDF, the Arduino core, NimBLE,
-JPEGDEC, AnimatedGIF, littlefs and more) comes with its own licence. A notices
-file for release builds is still to do.
+JPEGDEC, AnimatedGIF, wolfSSL and more) comes with its own licence. Each
+release carries those notices in `dyadink-<version>-licenses.txt`, which
+`scripts/build_release_license.py` writes from the libraries and packages the
+release build installed (see [licenses/README.md](licenses/README.md)). The
+device's About screen shows only the CrossPoint, FreeInk and font notices, not
+the full list.

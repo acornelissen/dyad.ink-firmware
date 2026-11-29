@@ -79,5 +79,7 @@ For the final release, the workflow attaches the license file beside the firmwar
 Pass `--title` to change the first line and `--sdk-url` to change the SDK source link.
 An empty `--sdk-url` leaves out the SDK source line and the SDK revision wording, for an SDK that is not public.
 Without flags the output keeps the CrossPoint title and the Free-Ink SDK link.
+The dyad.ink release workflow runs it with `--env dyadink-release` and attaches the result as
+`dyadink-<version>-licenses.txt`, beside `dyadink-<version>.bin`.
 Manual release candidate builds upload one firmware ZIP per device.
 The web footer links to the license information in this repository.

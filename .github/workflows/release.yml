@@ -6,6 +6,7 @@ name: Compile Release
 # dyadink-<version>.bin, the asset the updater looks for. The version is
 # dyad.ink's own ([dyadink] in platformio.ini), not CrossPoint's. Upstream's
 # eight device builds and their gh_release envs are not released from here.
+# A dyadink-<version>-licenses.txt is attached with the binary (third-party notices).
 
 on:
   release:
@@ -94,6 +95,26 @@ jobs:
           cp .pio/build/dyadink-release/firmware.bin "$asset"
           echo "name=$asset" >> "$GITHUB_OUTPUT"
 
+      # Third-party notices (dip-7cg.66): the script reads the libraries and
+      # packages this build installed. No SDK URL: the SDK copy is private.
+      - name: Prepare license asset
+        id: license
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          license="dyadink-${RELEASE_TAG#v}-licenses.txt"
+          python3 scripts/build_release_license.py --env dyadink-release \
+            --title "dyad.ink firmware licenses" --sdk-url "" --output "$license"
+          echo "name=$license" >> "$GITHUB_OUTPUT"
+
+      - name: Stage license asset
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ steps.license.outputs.name }}
+          path: ${{ steps.license.outputs.name }}
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Stage firmware asset
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -116,12 +137,21 @@ jobs:
           pattern: dyadink-*.bin
           merge-multiple: true
 
-      - name: Attach firmware asset
+      - name: Download license asset
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          pattern: dyadink-*-licenses.txt
+          merge-multiple: true
+
+      - name: Attach release assets
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           asset="dist/dyadink-${RELEASE_TAG#v}.bin"
+          license="dist/dyadink-${RELEASE_TAG#v}-licenses.txt"
           test -f "$asset"
-          gh release upload "$RELEASE_TAG" "$asset" \
+          test -s "$license"
+          gh release upload "$RELEASE_TAG" "$asset" "$license" \
             --repo "$GITHUB_REPOSITORY" --clobber
