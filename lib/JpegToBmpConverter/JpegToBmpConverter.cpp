@@ -272,15 +272,8 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   const int srcWidth = jpeg->getWidth();
   const int srcHeight = jpeg->getHeight();
   const bool progressiveDecode = (jpeg->getJPEGType() == JPEG_MODE_PROGRESSIVE);
-  // JPEGDEC forces progressive streams to JPEG_SCALE_EIGHTH in DecodeJPEG,
-  // so callback coordinates and MCU buffering must use the reduced decode grid.
-  const int decodedSrcWidth = progressiveDecode ? ((srcWidth + 7) >> 3) : srcWidth;
-  const int decodedSrcHeight = progressiveDecode ? ((srcHeight + 7) >> 3) : srcHeight;
 
   LOG_DBG("JPG", "JPEG dimensions: %dx%d", srcWidth, srcHeight);
-  if (progressiveDecode) {
-    LOG_DBG("JPG", "Progressive JPEG decode uses 1/8 source: %dx%d", decodedSrcWidth, decodedSrcHeight);
-  }
 
   constexpr int MAX_IMAGE_WIDTH = 2048;
   constexpr int MAX_IMAGE_HEIGHT = 3072;
@@ -294,20 +287,29 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   int outWidth;
   int outHeight;
   if (targetWidth <= 0 || targetHeight <= 0) {
-    outWidth = decodedSrcWidth;
-    outHeight = decodedSrcHeight;
+    // Native size: a progressive JPEG's is its 1/8 decode.
+    const int nativeScale = progressiveDecode ? 8 : 1;
+    outWidth = (srcWidth + nativeScale - 1) / nativeScale;
+    outHeight = (srcHeight + nativeScale - 1) / nativeScale;
   } else if (!calculateBmpOutputSize(srcWidth, srcHeight, targetWidth, targetHeight, crop, outWidth, outHeight)) {
     return false;
   }
 
-  const int scaleSrcWidth = decodedSrcWidth;
-  const int scaleSrcHeight = decodedSrcHeight;
+  // Callback coordinates and MCU buffering use the reduced decode grid, rounded up as JPEGDEC does.
+  const int scale = decodeScale(srcWidth, srcHeight, outWidth, outHeight, progressiveDecode);
+  const int scaleOption = scale == 8   ? JPEG_SCALE_EIGHTH
+                          : scale == 4 ? JPEG_SCALE_QUARTER
+                          : scale == 2 ? JPEG_SCALE_HALF
+                                       : 0;
+  const int scaleSrcWidth = (srcWidth + scale - 1) / scale;
+  const int scaleSrcHeight = (srcHeight + scale - 1) / scale;
   const bool needsScaling = scaleSrcWidth != outWidth || scaleSrcHeight != outHeight;
   const bool smoothUpscale =
       progressiveDecode && needsScaling && scaleSrcWidth <= outWidth && scaleSrcHeight <= outHeight;
 
-  LOG_DBG("JPG", "Scaling source %dx%d (decode grid %dx%d) -> %dx%d (target %dx%d)", srcWidth, srcHeight, scaleSrcWidth,
-          scaleSrcHeight, outWidth, outHeight, targetWidth, targetHeight);
+  LOG_DBG("JPG", "Scaling source %dx%d (decode 1/%d%s, grid %dx%d) -> %dx%d (target %dx%d)", srcWidth, srcHeight, scale,
+          progressiveDecode ? " progressive" : "", scaleSrcWidth, scaleSrcHeight, outWidth, outHeight, targetWidth,
+          targetHeight);
 
   BmpConvertCtx ctx = {};
   ctx.srcWidth = scaleSrcWidth;
@@ -351,7 +353,7 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   jpeg->setPixelType(EIGHT_BIT_GRAYSCALE);
   jpeg->setUserPointer(&ctx);
 
-  rc = jpeg->decode(0, 0, 0);
+  rc = jpeg->decode(0, 0, scaleOption);
 
   if (rc == 1 && ctx.smoothUpscale && !ctx.error) {
     finishSmoothUpscale(&ctx);
@@ -364,6 +366,17 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
 
   LOG_DBG("JPG", "Successfully converted JPEG to BMP");
   return true;
+}
+
+int JpegToBmpConverter::decodeScale(const int srcWidth, const int srcHeight, const int outWidth, const int outHeight,
+                                    const bool progressive) {
+  // JPEGDEC decodes only a progressive JPEG's first (DC) scan, at 1/8. Asking it for another scale would
+  // win over that in DecodeJPEG and misplace the blocks.
+  if (progressive) return 8;
+  for (const int scale : {8, 4, 2}) {
+    if (outWidth * scale <= srcWidth && outHeight * scale <= srcHeight) return scale;
+  }
+  return 1;
 }
 
 // Core function: Convert JPEG file to 2-bit BMP (uses default target size)
