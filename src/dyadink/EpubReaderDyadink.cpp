@@ -834,6 +834,22 @@ void EpubReaderActivity::drawGlossInRender() {
   if (glossSession) glossSession->showing(glossPage, status);
 }
 
+bool EpubReaderActivity::coverDisplayTick() {
+  if (coverDefer.done() || !epub) return false;
+  // The build ahead's clock: noted here too, as its tick does not run while
+  // the chapter builds or pages are warmed.
+  const unsigned long now = millis();
+  buildAheadQuiet.note(now, idleInputBusy(), currentSpineIndex, section ? section->currentPage : -1);
+  cover_defer::Frame frame{};
+  frame.pageShown = lastRenderCompleteMs != 0;
+  frame.working = backgroundBuildWanted() || idlePrewarmMoreMs != 0 || buildAheadOpen || overlay != Overlay::None;
+  frame.quiet = buildAheadQuiet.quiet(now, cover_defer::QUIET_MS);
+  if (!coverDefer.due(frame, [this] { return cover_display::bookFrameBuilt(*epub); })) return false;
+  // Not under the render lock: a text layout takes it to draw.
+  cover_display::showBook(*epub);
+  return true;
+}
+
 bool EpubReaderActivity::glossTick() {
   // dip-q1f.25: after the page shows, never before. A key down or a turn
   // queued goes first, so a turn waits for one step at most: a list chunk, a

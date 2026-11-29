@@ -67,7 +67,6 @@
 #include "dyadink/BookSearchActivity.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
-#include "dyadink/CoverDisplay.h"
 #include "dyadink/CoverInfo.h"
 #include "dyadink/DualPanel.h"
 #include "dyadink/GlossPanel.h"
@@ -1460,12 +1459,7 @@ void EpubReaderActivity::loop() {
   if (!prevTriggered && !nextTriggered) {
     // Nothing to act on in this frame: build more of the chapter or prewarm ahead.
 #if FREEINK_DEVICE_DYADINK
-    // The book's cover on the cover display, once the first page is up.
-    if (!coverDisplayShown && epub && lastRenderCompleteMs != 0) {
-      coverDisplayShown = true;
-      cover_display::showBook(*epub);
-      return;
-    }
+    if (coverDisplayTick()) return;
     if (glossTick()) return;  // dip-q1f.25: Word notes before more of the chapter
 #endif
     if (!backgroundBuildTick()) {

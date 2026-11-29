@@ -23,6 +23,7 @@
 #include "components/OptionPopup.h"
 #include "dyadink/ChapterCard.h"
 #include "dyadink/ColophonRecord.h"
+#include "dyadink/CoverDefer.h"
 #include "dyadink/CoverWord.h"
 #include "dyadink/Gloss.h"
 #include "dyadink/GlossSession.h"
@@ -351,7 +352,10 @@ class EpubReaderActivity final : public ReaderActivity {
   std::string loupeImagePath;
   void noteLoupeImage();
   void openLoupe();
-  bool coverDisplayShown = false;
+  // dip-7cg.76.23: the book's cover on the cover display, once its first page is up; a cover
+  // still to build waits for the reader to rest. True when it ran.
+  cover_defer::Gate coverDefer;
+  bool coverDisplayTick();
   spread::Shown spreadPages{0, spread::NONE};  // this render's pages, panel A and panel B
   // Staggered, panel A can show the page after the reading position: renderBook()
   // holds the reading position here while section->currentPage is panel A's.

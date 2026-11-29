@@ -777,6 +777,10 @@ void showBook(const Epub& epub) {
   LOG_INF("LCD", "Cover shown in %lu ms", millis() - start);
 }
 
+bool bookFrameBuilt(const Epub& epub) {
+  return cover_art::frameCached(cover_art::framePath(epub, cover_frame::Fit::Fill));
+}
+
 void restoreLastBook() {
   // Deep sleep and soft resets keep the book's frame path in RTC memory; a
   // power-on loses it, though the frame file stays in the book's cache. This

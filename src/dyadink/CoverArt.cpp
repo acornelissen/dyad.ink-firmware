@@ -1,5 +1,6 @@
 #include "CoverArt.h"
 
+#include <Arduino.h>
 #include <Bitmap.h>
 #include <Epub.h>
 #include <HalStorage.h>
@@ -73,11 +74,15 @@ bool buildFrame(const std::string& bmpPath, const std::string& outPath, const co
 bool ensureFrame(const Epub& epub, const cover_frame::Fit fit) {
   const std::string path = framePath(epub, fit);
   if (frameCached(path)) return true;
+  const unsigned long start = millis();
   if (!epub.generateCoverBmp(false)) {
-    LOG_DBG("COV", "No cover BMP for the cover display");
+    LOG_DBG("COV", "No cover BMP for the cover display (%lu ms)", millis() - start);
     return false;
   }
-  return buildFrame(epub.getCoverBmpPath(false), path, fit);
+  const unsigned long bmpMs = millis() - start;
+  const bool built = buildFrame(epub.getCoverBmpPath(false), path, fit);
+  LOG_DBG("COV", "Cover BMP in %lu ms, frame in %lu ms", bmpMs, millis() - start - bmpMs);
+  return built;
 }
 
 std::string cachedFrame(const std::string& bookPath, const cover_frame::Fit fit) {

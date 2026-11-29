@@ -64,6 +64,10 @@ namespace cover_display {
 // for a book (cover decode and dither), so callers run it when idle.
 void showBook(const Epub& epub);
 
+// Whether the book's cover frame is built, so showBook() costs a display
+// write at most (dip-7cg.76.23). One file open.
+bool bookFrameBuilt(const Epub& epub);
+
 // After a power-on, shows the most recent book's cover from its cached frame,
 // so the display is not left blank until a book is opened. A no-op after deep
 // sleep or a soft reset, which keep the display's image.
