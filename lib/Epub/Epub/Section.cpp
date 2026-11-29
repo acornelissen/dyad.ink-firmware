@@ -14,6 +14,7 @@
 
 #include "Epub/css/CssParser.h"
 #include "Page.h"
+#include "SectionFileVersion.h"
 #include "hyphenation/Hyphenator.h"
 #include "parsers/ChapterHtmlSlimParser.h"
 
@@ -90,24 +91,14 @@ namespace {
 //      data), and TextBlocks store each complex-script word's drawn form so page turns
 //      never shape.
 // v77: Book-embedded @font-face fonts (publisherFonts joins the header).
-constexpr uint8_t SECTION_FILE_VERSION = 77;
-// Written into the version field while a build is in progress; patched to
-// SECTION_FILE_VERSION only when the build is finalized. An abandoned /
-// crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
-// as unknown and clears -- so an incomplete file is never mistaken for a valid one.
-constexpr uint8_t SECTION_FILE_INCOMPLETE_VERSION = 0;
-// Written when a build is suspended partway (reader exited or device slept mid-build).
-// The file carries valid pages 0..pageCount-1, all LUTs, and a trailer with the parse
-// watermark (bytesConsumed, totalBytes) appended after the li LUT. loadSectionFile
-// accepts it so a resume shows those pages instantly; the reader extends it by
-// rebuilding in the background. Uses the same header layout as SECTION_FILE_VERSION,
-// so finalized files are untouched by this feature; older firmware treats the sentinel
-// as an unknown version and rebuilds, which is a safe downgrade.
-// MUST change in lockstep with SECTION_FILE_VERSION: the sentinel IS the partial's
-// format version, so a stale-format partial otherwise passes the header check and
-// only fails (noisily, via the block-decode error path) when a page is loaded.
-// Derived so the pairing can't be forgotten: 0xFE for v28, 0xFD for v29, ...
-constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xFE - (SECTION_FILE_VERSION - 28);
+// v78: Ruby text is stored only for the words that carry it (TextBlock flag bit 2), not as
+//      one length per word. SECTION_FILE_VERSION itself lives in SectionFileVersion.h.
+
+// Each page is serialized through this buffer and reaches the card in one or a few writes
+// instead of ~1000 small ones. Pages run about 4-11 KB (a text line is ~19 bytes a word),
+// so 4 KB already removes nearly all the per-call cost; a bigger buffer saves little more.
+constexpr size_t PAGE_WRITE_BUFFER_SIZE = 4096;
+
 constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(bool) + sizeof(uint8_t) +
                                  sizeof(uint16_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) +
                                  sizeof(uint8_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(uint32_t) +
@@ -136,7 +127,17 @@ uint32_t Section::onPageComplete(std::unique_ptr<Page> page) {
 
   build_timing::PhaseScope serializeTime(build_timing::SERIALIZE);
   const uint32_t position = file.position();
-  const bool serialized = page->serialize(file);
+  bool serialized = false;
+  {
+    // Without the buffer (allocation failed) every field is its own write.
+    uint8_t* const buffer = build_ ? build_->pageWriteBuffer.get() : nullptr;
+    serialization::BufferedFileWriter out(file, buffer, PAGE_WRITE_BUFFER_SIZE);
+    serialized = page->serialize(out);
+    serialized = out.flush() && serialized;
+    if (build_) {
+      build_->largestPageBytes = std::max<uint32_t>(build_->largestPageBytes, out.position() - position);
+    }
+  }
   serializeTime.end();
   if (!serialized) {
     LOG_ERR("SCT", "Failed to serialize page %d", builtPageCount_);
@@ -212,7 +213,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
   {
     uint8_t version;
     serialization::readPod(file, version);
-    if (version != SECTION_FILE_VERSION && version != SECTION_FILE_PARTIAL_VERSION) {
+    if (!isReadableSectionFileVersion(version)) {
       // Explicit close() required: member variable persists beyond function scope
       file.close();
       LOG_ERR("SCT", "Deserialization failed: Unknown version %u", version);
@@ -513,6 +514,12 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
     return false;
   }
 
+  // Reused by every page of this build and freed with it.
+  ctx->pageWriteBuffer = makeUniqueNoThrow<uint8_t[]>(PAGE_WRITE_BUFFER_SIZE);
+  if (!ctx->pageWriteBuffer) {
+    LOG_ERR("SCT", "OOM: page write buffer; writing pages unbuffered");
+  }
+
   ctx->parser->setTextSpacing(spec.characterSpacing, spec.wordSpacingPercent);
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
   ctx->parser->setPublisherFonts(spec.publisherFonts);
@@ -803,6 +810,8 @@ bool Section::finalizeBuild() {
     }
   }
 
+  LOG_DBG("SCT", "Largest page %lu bytes (write buffer %u)", static_cast<unsigned long>(build_->largestPageBytes),
+          static_cast<unsigned>(PAGE_WRITE_BUFFER_SIZE));
   const bool committed = commitBuildFile(SECTION_FILE_VERSION, 0, 0);
   if (build_->cssParser) build_->cssParser->clear();
   build_.reset();
@@ -1194,7 +1203,7 @@ std::optional<uint32_t> Section::getVisibleTextOffsetForPage(const uint16_t page
 
   uint8_t version;
   serialization::readPod(f, version);
-  if (version != SECTION_FILE_VERSION && version != SECTION_FILE_PARTIAL_VERSION) {
+  if (!isReadableSectionFileVersion(version)) {
     return std::nullopt;
   }
 
@@ -1250,7 +1259,7 @@ std::optional<uint16_t> Section::getPageForVisibleTextOffset(const uint32_t offs
 
   uint8_t version;
   serialization::readPod(f, version);
-  if (version != SECTION_FILE_VERSION && version != SECTION_FILE_PARTIAL_VERSION) {
+  if (!isReadableSectionFileVersion(version)) {
     return std::nullopt;
   }
   const bool partial = version == SECTION_FILE_PARTIAL_VERSION;

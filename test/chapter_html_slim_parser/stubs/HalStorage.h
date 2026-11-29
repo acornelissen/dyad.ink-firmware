@@ -7,7 +7,8 @@
 namespace HalFileTest {
 inline bool failNextWrite = false;
 inline bool failNextClose = false;
-inline int reads = 0;  // calls to read(buffer, count)
+inline int reads = 0;   // calls to read(buffer, count)
+inline int writes = 0;  // calls to write(buffer, count)
 }  // namespace HalFileTest
 
 constexpr int O_WRITE = 1;
@@ -34,6 +35,7 @@ class HalFile {
     return file_ ? std::fread(buffer, 1, count, file_) : 0;
   }
   size_t write(const void* buffer, size_t count) {
+    HalFileTest::writes++;
     if (HalFileTest::failNextWrite) {
       HalFileTest::failNextWrite = false;
       return 0;

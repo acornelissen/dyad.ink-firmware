@@ -12,6 +12,10 @@
 #include "BlockStyle.h"
 #include "Epub/FootnoteEntry.h"
 
+namespace serialization {
+class BufferedFileWriter;
+}
+
 // Represents a line of text on a page.
 //
 // All per-word data lives in ONE flat heap allocation (the arena) instead of
@@ -53,6 +57,8 @@ class TextBlock final : public Block {
   static constexpr uint8_t DISCRETIONARY_HYPHEN_FLAG = 0x80;
   // Word font slot bit for CSS small caps; the style byte's high bit is the hyphen flag.
   static constexpr uint8_t SMALL_CAPS_SLOT_FLAG = 0x80;
+  // Longest ruby text a cached line keeps; serialize() leaves out a longer one.
+  static constexpr size_t MAX_RUBY_BYTES = 1024;
   struct SourceRange {
     uint32_t start = UINT32_MAX;
     uint32_t end = UINT32_MAX;
@@ -71,6 +77,7 @@ class TextBlock final : public Block {
   // Serialized flags byte.
   static constexpr uint8_t FLAG_FOCUS = 1;
   static constexpr uint8_t FLAG_DISPLAY = 2;
+  static constexpr uint8_t FLAG_RUBY = 4;  // a ruby count and (word, text) pairs follow the arena
 
   uint16_t numWords = 0;
   uint16_t paragraphStartWord = UINT16_MAX;  // Visual index of the paragraph's first logical word.
@@ -186,6 +193,9 @@ class TextBlock final : public Block {
 
   void render(const GfxRenderer& renderer, int fontId, int x, int y) const;
   BlockType getType() override { return TEXT_BLOCK; }
+  // Writes through `out`; the caller flushes it. Write errors show in out.flush().
+  bool serialize(serialization::BufferedFileWriter& out) const;
+  // Unbuffered: every field is its own file write.
   bool serialize(HalFile& file) const;
   static std::unique_ptr<TextBlock> deserialize(HalFile& file);
 };

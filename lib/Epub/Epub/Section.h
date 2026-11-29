@@ -55,6 +55,9 @@ class Section {
     // the EMA is stepped once per build advance (not per redraw) to damp that wobble.
     float smoothedEstimate = 0;
     uint32_t smoothedAtConsumed = 0;
+    // Each page is serialized here before it is written; null if the allocation failed.
+    std::unique_ptr<uint8_t[]> pageWriteBuffer;
+    uint32_t largestPageBytes = 0;  // serialized size of the biggest page so far (debug log)
   };
   std::unique_ptr<BuildContext> build_;
   bool buildComplete_ = false;

@@ -1,6 +1,7 @@
 #include "TextBlock.h"
 
 #include <BidiUtils.h>
+#include <BufferedFile.h>
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -504,62 +505,83 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
 }
 
 bool TextBlock::serialize(HalFile& file) const {
+  serialization::BufferedFileWriter out(file, nullptr, 0);
+  const bool serialized = serialize(out);
+  if (!out.flush()) {
+    LOG_ERR("TXB", "Serialization failed: write error");
+    return false;
+  }
+  return serialized;
+}
+
+bool TextBlock::serialize(serialization::BufferedFileWriter& out) const {
   if (!isValid) {
     LOG_ERR("TXB", "Serialization failed: invalid block");
     return false;
   }
 
+  // Only words with ruby text are stored, so a line without ruby carries none.
+  const size_t rubyWords = std::min<size_t>(numWords, rubyTexts.size());
+  const auto storesRuby = [this](const size_t i) {
+    return !rubyTexts[i].empty() && rubyTexts[i].size() <= MAX_RUBY_BYTES;
+  };
+  uint16_t rubyCount = 0;
+  for (size_t i = 0; i < rubyWords; i++) {
+    if (storesRuby(i)) {
+      rubyCount++;
+    } else if (!rubyTexts[i].empty()) {
+      LOG_ERR("TXB", "Ruby text of %u bytes left out", static_cast<uint32_t>(rubyTexts[i].size()));
+    }
+  }
+
   // Word data: scalars, then the arena verbatim -- its in-memory layout is
   // exactly the on-disk layout (see TextBlock.h), so one write covers all
   // per-word arrays and the text blob.
-  serialization::writePod(file, numWords);
-  serialization::writePod(file,
-                          static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) | (displayPresent ? FLAG_DISPLAY : 0)));
-  serialization::writePod(file, textBytes);
-  serialization::writePod(file, paragraphStartWord);
+  serialization::writePod(out, numWords);
+  serialization::writePod(out, static_cast<uint8_t>((focusPresent ? FLAG_FOCUS : 0) |
+                                                    (displayPresent ? FLAG_DISPLAY : 0) | (rubyCount ? FLAG_RUBY : 0)));
+  serialization::writePod(out, textBytes);
+  serialization::writePod(out, paragraphStartWord);
   if (displayPresent) {
-    serialization::writePod(file, displayBytes);
+    serialization::writePod(out, displayBytes);
   }
   if (numWords > 0) {
-    const size_t size = arenaSize(numWords, focusPresent, textBytes, displayPresent, displayBytes);
-    if (file.write(arena.get(), size) != size) {
-      LOG_ERR("TXB", "Serialization failed: arena write (%u bytes)", static_cast<uint32_t>(size));
-      return false;
-    }
+    out.write(arena.get(), arenaSize(numWords, focusPresent, textBytes, displayPresent, displayBytes));
   }
 
-  // Ruby text data
-  for (size_t i = 0; i < numWords; i++) {
-    serialization::writeString(file, (i < rubyTexts.size()) ? rubyTexts[i] : std::string());
+  // Ruby text data: the count, then each annotated word's index and text.
+  if (rubyCount > 0) {
+    serialization::writePod(out, rubyCount);
+    for (size_t i = 0; i < rubyWords; i++) {
+      if (!storesRuby(i)) continue;
+      serialization::writePod(out, static_cast<uint16_t>(i));
+      serialization::writeString(out, rubyTexts[i]);
+    }
   }
 
   // Style (alignment + margins/padding/indent)
-  serialization::writePod(file, blockStyle.alignment);
-  serialization::writePod(file, blockStyle.textAlignDefined);
-  serialization::writePod(file, blockStyle.marginTop);
-  serialization::writePod(file, blockStyle.marginBottom);
-  serialization::writePod(file, blockStyle.marginLeft);
-  serialization::writePod(file, blockStyle.marginRight);
-  serialization::writePod(file, blockStyle.paddingTop);
-  serialization::writePod(file, blockStyle.paddingBottom);
-  serialization::writePod(file, blockStyle.paddingLeft);
-  serialization::writePod(file, blockStyle.paddingRight);
-  serialization::writePod(file, blockStyle.textIndent);
-  serialization::writePod(file, blockStyle.textIndentDefined);
-  serialization::writePod(file, blockStyle.isRtl);
-  serialization::writePod(file, blockStyle.directionDefined);
-  serialization::writePod(file, blockStyle.characterSpacing);
-  serialization::writePod(file, blockStyle.fontId);
+  serialization::writePod(out, blockStyle.alignment);
+  serialization::writePod(out, blockStyle.textAlignDefined);
+  serialization::writePod(out, blockStyle.marginTop);
+  serialization::writePod(out, blockStyle.marginBottom);
+  serialization::writePod(out, blockStyle.marginLeft);
+  serialization::writePod(out, blockStyle.marginRight);
+  serialization::writePod(out, blockStyle.paddingTop);
+  serialization::writePod(out, blockStyle.paddingBottom);
+  serialization::writePod(out, blockStyle.paddingLeft);
+  serialization::writePod(out, blockStyle.paddingRight);
+  serialization::writePod(out, blockStyle.textIndent);
+  serialization::writePod(out, blockStyle.textIndentDefined);
+  serialization::writePod(out, blockStyle.isRtl);
+  serialization::writePod(out, blockStyle.directionDefined);
+  serialization::writePod(out, blockStyle.characterSpacing);
+  serialization::writePod(out, blockStyle.fontId);
 
   // Per-word fonts: a flag, then the font table and one slot per word.
   const uint8_t hasWordFonts = wordFontData ? 1 : 0;
-  serialization::writePod(file, hasWordFonts);
+  serialization::writePod(out, hasWordFonts);
   if (hasWordFonts) {
-    const size_t size = sizeof(int32_t) * MAX_WORD_FONTS + numWords;
-    if (file.write(wordFontData.get(), size) != size) {
-      LOG_ERR("TXB", "Serialization failed: word fonts");
-      return false;
-    }
+    out.write(wordFontData.get(), sizeof(int32_t) * MAX_WORD_FONTS + numWords);
   }
 
   return true;
@@ -579,7 +601,8 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
   if (hasDisplay) {
     serialization::readPod(file, displayBytes);
   }
-  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY)) != 0 || (hasDisplay && wc == 0)) {
+  const bool hasRuby = (flags & FLAG_RUBY) != 0;
+  if ((flags & ~(FLAG_FOCUS | FLAG_DISPLAY | FLAG_RUBY)) != 0 || ((hasDisplay || hasRuby) && wc == 0)) {
     LOG_ERR("TXB", "Deserialization failed: bad flags 0x%02X", flags);
     return nullptr;
   }
@@ -655,24 +678,28 @@ std::unique_ptr<TextBlock> TextBlock::deserialize(HalFile& file) {
     }
   }
 
-  // Ruby text data. Ruby is a CJK feature, so for nearly every book every entry here
-  // is the empty string. Materializing the vector regardless costs wordCount * 24 bytes
-  // (sizeof(std::string)) plus a heap block per line, held for as long as the page is
-  // resident -- several KB of DRAM on a full page, none of it ever read. An empty
-  // rubyTexts is already the "no ruby" representation: hasRuby() reports false and every
-  // other reader is guarded by `i < rubyTexts.size()`, so allocate lazily and only once a
-  // non-empty annotation actually shows up.
-  //
-  // `scratch` is reused across words: readString() resizes it to the incoming length and
-  // overwrites every byte, so a moved-from value carries nothing into the next iteration.
-  std::string scratch;
-  for (uint16_t i = 0; i < wc; i++) {
-    serialization::readString(file, scratch);
-    if (scratch.empty()) continue;
-    if (block->rubyTexts.empty()) {
-      block->rubyTexts.resize(wc);
+  // Ruby text data, present only when some word carries ruby. A line without it keeps
+  // rubyTexts empty, the "no ruby" representation: hasRuby() reports false and every other
+  // reader is guarded by `i < rubyTexts.size()`.
+  if (hasRuby) {
+    uint16_t rubyCount = 0;
+    if (!serialization::tryReadPod(file, rubyCount) || rubyCount == 0 || rubyCount > wc) {
+      LOG_ERR("TXB", "Deserialization failed: bad ruby count %u for %u words", rubyCount, wc);
+      return nullptr;
     }
-    block->rubyTexts[i] = std::move(scratch);
+    block->rubyTexts.resize(wc);
+    int previous = -1;
+    for (uint16_t k = 0; k < rubyCount; k++) {
+      uint16_t index = 0;
+      // Indices strictly increase, so each word gets at most one ruby text.
+      if (!serialization::tryReadPod(file, index) || index >= wc || static_cast<int>(index) <= previous ||
+          !serialization::tryReadString(file, block->rubyTexts[index], MAX_RUBY_BYTES) ||
+          block->rubyTexts[index].empty()) {
+        LOG_ERR("TXB", "Deserialization failed: corrupt ruby entry %u", k);
+        return nullptr;
+      }
+      previous = index;
+    }
   }
 
   // Style (alignment + margins/padding/indent)

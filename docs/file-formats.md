@@ -90,6 +90,18 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 78
+
+Ruby text is stored only for the words that carry it. Version 77 wrote a
+length-prefixed string for every word after the arena, four bytes a word even
+on lines without ruby. Now TextBlock flags bit 2 marks a line with ruby; only
+then a `u16` count follows the arena, then for each annotated word its `u16`
+index (strictly increasing) and its text as a `u32` length (1 to 1024) and the
+bytes. A ruby text longer than 1024 bytes is left out of the cache. Layout is
+unchanged. `SECTION_FILE_VERSION` moved to `lib/Epub/Epub/SectionFileVersion.h`.
+Older completed and partial section caches rebuild automatically; book metadata
+and reading progress are kept.
+
 ### Version 77
 
 The header gains a `publisherFonts` byte after `wordSpacingPercent` (0 off, 1 ignore
@@ -440,7 +452,7 @@ import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 74
+#define EXPECTED_VERSION 78
 #define MAX_STRING_LENGTH 65535
 #define FOOTNOTE_NUMBER_LEN 32
 #define FOOTNOTE_HREF_LEN 256
@@ -504,9 +516,14 @@ struct BlockStyle {
     s32 fontId;
 };
 
+struct RubyEntry {
+    u16 wordIndex [[comment("Strictly increasing within a line")]];
+    String text [[comment("1 to 1024 bytes")]];
+};
+
 struct TextBlock {
     u16 wordCount;
-    u8 flags [[comment("Bit 0: focus split arrays present. Bit 1: display text present (v74)")]];
+    u8 flags [[comment("Bit 0: focus split arrays present. Bit 1: display text present (v74). Bit 2: ruby entries present (v78)")]];
     u16 textBytes [[comment("Total size of text[], including one NUL per word")]];
     u16 paragraphStartWord [[comment("Visual index of the paragraph's first logical word, 0xFFFF = continuation line")]];
     if ((flags & 2) != 0) {
@@ -531,6 +548,11 @@ struct TextBlock {
         if ((flags & 2) != 0) {
             char display[displayBytes] [[comment("Measured form of complex-script words (shaped glyph tokens, or reordered text from a font without shaping data)")]];
         }
+    }
+
+    if ((flags & 4) != 0) {
+        u16 rubyCount [[comment("Words with ruby text, 1 to wordCount")]];
+        RubyEntry ruby[rubyCount];
     }
 
     BlockStyle blockStyle;
@@ -613,12 +635,23 @@ struct FootnoteEntry {
     char href[FOOTNOTE_HREF_LEN];
 };
 
+struct PageLink {
+    char href[FOOTNOTE_HREF_LEN];
+    s16 x;
+    s16 y;
+    s16 width;
+    s16 height;
+};
+
 struct Page {
     u16 elementCount;
     PageElement elements[elementCount] [[inline]];
 
     u16 footnoteCount;
     FootnoteEntry footnotes[footnoteCount];
+
+    u16 linkCount;
+    PageLink links[linkCount];
 };
 
 struct AnchorEntry {
@@ -655,6 +688,7 @@ struct SectionBin {
     bool focusReadingEnabled;
     s8 characterSpacing;
     u8 wordSpacingPercent;
+    u8 publisherFonts;
 
     u16 pageCount;
     u32 pageLutOffset;

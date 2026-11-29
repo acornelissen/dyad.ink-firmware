@@ -1,3 +1,4 @@
+#include <BufferedFile.h>
 #include <Epub.h>
 #include <Epub/Page.h>
 #include <Epub/TokenBoundary.h>
@@ -7,6 +8,7 @@
 #include <Epub/converters/ImageToFramebufferDecoder.h>
 #include <Epub/hyphenation/Hyphenator.h>
 #include <GfxRenderer.h>
+#include <Serialization.h>
 
 const char* lookupHtmlEntity(const char*, size_t) { return nullptr; }
 
@@ -28,5 +30,22 @@ ImageToFramebufferDecoder* ImageDecoderFactory::getDecoder(const std::string&) {
 void ImageBlock::render(GfxRenderer&, int, int) {}
 void ImageBlock::renderPlaceholder(GfxRenderer&, int, int) const {}
 bool ImageBlock::needsDecode() const { return false; }
-bool ImageBlock::serialize(HalFile&) { return false; }
-std::unique_ptr<ImageBlock> ImageBlock::deserialize(HalFile&) { return nullptr; }
+// Same bytes as lib/Epub/Epub/blocks/ImageBlock.cpp, which the host tests do not build.
+bool ImageBlock::serialize(serialization::BufferedFileWriter& out) {
+  serialization::writeString(out, imagePath);
+  serialization::writeString(out, srcPath);
+  serialization::writePod(out, width);
+  serialization::writePod(out, height);
+  return true;
+}
+std::unique_ptr<ImageBlock> ImageBlock::deserialize(HalFile& file) {
+  std::string path;
+  std::string src;
+  int16_t w = 0;
+  int16_t h = 0;
+  if (!serialization::tryReadString(file, path, 1024) || !serialization::tryReadString(file, src, 1024) ||
+      !serialization::tryReadPod(file, w) || !serialization::tryReadPod(file, h)) {
+    return nullptr;
+  }
+  return std::make_unique<ImageBlock>(path, src, w, h);
+}
