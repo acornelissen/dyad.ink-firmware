@@ -55,6 +55,15 @@ inline Refusal refusal(const Gate& g) {
 }
 
 #if FREEINK_DEVICE_DYADINK
+// dip-7cg.75.15: once at boot. Allocates the CPU retention memory (about 13 KB
+// of internal RAM) that lets light sleep power the CPU domain down; without
+// it, or if it does not fit, light sleep keeps the CPU powered, as before.
+void begin();
+// The retention memory is in place.
+bool cpuRetention();
+// The last light sleep was set up to power the CPU domain down (the RTC
+// controller's CPU_TOP_PD_EN, which rtc_sleep_init sets for each sleep).
+bool lastSleepCpuOff();
 // One light sleep, if nothing on the board needs the CPU: false on USB power,
 // with a key down or a panel still refreshing, so the caller idles as before.
 // The caller checks what it owns (radios, the frontlight, the render lock).

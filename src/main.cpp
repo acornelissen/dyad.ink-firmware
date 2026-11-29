@@ -869,6 +869,7 @@ void setup() {
     esp_task_wdt_reconfigure(&wdt);
     esp_task_wdt_add(nullptr);
   }
+  idle_sleep::begin();  // dip-7cg.75.15: before the heap fragments
 #endif
   bench::logLastSleep();
   powerManager.begin();

@@ -5,12 +5,14 @@
 #include <Arduino.h>
 #include <BatteryMonitor.h>
 #include <BoardConfig.h>
+#include <Logging.h>
 #include <driver/gpio.h>
 #include <esp_attr.h>
 #include <esp_sleep.h>
 #include <esp_timer.h>
 #include <soc/gpio_periph.h>
 #include <soc/io_mux_reg.h>
+#include <soc/rtc_cntl_reg.h>
 
 namespace idle_sleep {
 namespace {
@@ -21,6 +23,7 @@ RTC_NOINIT_ATTR uint32_t statsMagic;
 RTC_NOINIT_ATTR Stats counters;
 uint32_t usbUntilMs = 0;  // bench: light sleep allowed on USB until then
 bool usbAllowed = false;
+bool retention = false;
 
 constexpr int KEY_COUNT = 6;
 
@@ -64,6 +67,29 @@ void disarm(const int8_t pin) {
   gpio_set_intr_type(static_cast<gpio_num_t>(pin), GPIO_INTR_DISABLE);
 }
 }  // namespace
+
+void begin() {
+#if ESP_SLEEP_POWER_DOWN_CPU
+  // With CONFIG_PM_ENABLE off nothing else allocates it, and without it
+  // cpu_domain_pd_allowed() is false (IDF sleep_cpu.c). CPU registers (8.6 KB)
+  // and the cache tags (4.5 KB), internal DMA-capable RAM, kept for good.
+  const esp_err_t err = esp_sleep_cpu_retention_init();
+#else
+  const esp_err_t err = ESP_ERR_NOT_SUPPORTED;  // CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP is off
+#endif
+  retention = err == ESP_OK;
+  if (retention) {
+    LOG_INF("SLP", "Light sleep powers the CPU down");
+  } else if (err == ESP_ERR_NO_MEM) {
+    LOG_ERR("SLP", "No memory for CPU retention: light sleep keeps the CPU powered");
+  } else {
+    LOG_ERR("SLP", "CPU retention not set up (%d): light sleep keeps the CPU powered", static_cast<int>(err));
+  }
+}
+
+bool cpuRetention() { return retention; }
+
+bool lastSleepCpuOff() { return REG_GET_BIT(RTC_CNTL_DIG_PWC_REG, RTC_CNTL_CPU_TOP_PD_EN) != 0; }
 
 bool sleep() {
   int8_t keys[KEY_COUNT];

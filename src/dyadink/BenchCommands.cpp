@@ -211,13 +211,15 @@ bool handle(const String& cmd) {
     const auto& st = idle_sleep::stats();
     logSerial.printf(
         "LIGHTSLEEP:%lu sleeps, %lu ms asleep; wakes: key %lu, lid %lu, timer %lu, other %lu; "
-        "refused: key %lu, busy %lu, usb %lu; usb %s, light %s, wifi %d, held %d\nKEY_OK\n",
+        "refused: key %lu, busy %lu, usb %lu; usb %s, light %s, wifi %d, held %d; "
+        "cpu retention %s, last sleep cpu %s\nKEY_OK\n",
         static_cast<unsigned long>(st.sleeps), static_cast<unsigned long>(st.sleptMs),
         static_cast<unsigned long>(st.keyWakes), static_cast<unsigned long>(st.lidWakes),
         static_cast<unsigned long>(st.timerWakes), static_cast<unsigned long>(st.otherWakes),
         static_cast<unsigned long>(st.keyRefusals), static_cast<unsigned long>(st.busyRefusals),
         static_cast<unsigned long>(st.usbRefusals), idle_sleep::allowedOnUsb() ? "on" : "off",
-        Frontlight.isOn() ? "on" : "off", static_cast<int>(WiFi.getMode()), activityManager.preventAutoSleep() ? 1 : 0);
+        Frontlight.isOn() ? "on" : "off", static_cast<int>(WiFi.getMode()), activityManager.preventAutoSleep() ? 1 : 0,
+        idle_sleep::cpuRetention() ? "yes" : "no", idle_sleep::lastSleepCpuOff() ? "off" : "on");
     return true;
   }
   if (cmd.startsWith("LIGHTSLEEP USB ")) {
