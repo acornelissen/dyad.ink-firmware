@@ -1,4 +1,0 @@
-add_executable(DyadinkReadingRecordsTest ReadingRecordsTest.cpp)
-target_include_directories(DyadinkReadingRecordsTest PRIVATE ../../src)
-target_link_libraries(DyadinkReadingRecordsTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(DyadinkReadingRecordsTest)

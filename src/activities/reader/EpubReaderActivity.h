@@ -22,19 +22,14 @@
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
 #include "dyadink/ChapterCard.h"
-#include "dyadink/ColophonRecord.h"
 #include "dyadink/CoverDefer.h"
 #include "dyadink/CoverWord.h"
 #include "dyadink/Gloss.h"
 #include "dyadink/GlossSession.h"
 #include "dyadink/JumpBack.h"
 #include "dyadink/PagePin.h"
-#include "dyadink/PetStats.h"
 #include "dyadink/PressTurn.h"
-#include "dyadink/ReadingLog.h"
-#include "dyadink/ReadingPace.h"
-#include "dyadink/ReadingRecords.h"
-#include "dyadink/ReadingWeek.h"
+#include "dyadink/ReaderRecords.h"
 #include "dyadink/SpreadLayout.h"
 #include "dyadink/TripleClick.h"
 
@@ -449,26 +444,12 @@ class EpubReaderActivity final : public ReaderActivity {
   std::unique_ptr<Page> previousChapterLastPage() const;
   // dip-q1f.3: the footnote action shows the notes on panel B, beside the page.
   bool notesBesidePage() const;
-  // dip-q1f.10: the reader's pace, and panel B's time left in the chapter for
-  // this render (empty when not shown).
-  reading_pace::Tracker paceTracker;
-  reading_log::Log readingLog;  // dip-q1f.12: today's reading towards the goal
-  pet_stats::Stats petStats;    // dip-q1f.23: the cover pet's card figures
-  bool petStatsLoaded = false;
-  // dip-q1f.37: the last days' reading, kept with the log, and as loaded.
-  reading_week::Week readingWeek;
-  reading_week::Week readingWeekAtOpen;
-  reading_records::Opened readingRecords;  // what onEnter loaded, so fed and saved
-  // dip-q1f.33: the book's colophon record, and as it is on the card; not
-  // kept (false) with the setting off or a record there that does not check out.
-  colophon::Record colophonRecord;
-  colophon::Record colophonOnCard;
-  bool colophonStored = false;  // colophonOnCard is what the card holds
-  bool colophonKept = false;
-  void loadColophon();
-  void noteColophonPlace();
+  // dip-2hi.11: the pace, reading log, week, pet stats and colophon record.
+  reader_records::Records records;
+  reader_records::Settings recordSettings() const;
+  void loadRecords();
+  void saveRecords();
   colophon::Place colophonPlace() const;
-  void saveColophon();
   std::string spreadTimeLeft;
   uint32_t lastReaderLoopMs = 0;
   std::atomic<bool> paceRestartPending{false};  // set by the render task
@@ -515,12 +496,8 @@ class EpubReaderActivity final : public ReaderActivity {
     int lastSavedPage = -1;
     int lastSavedPageCount = -1;
     jump_back::Tracker jumpBack;
-    reading_pace::Tracker pace;
+    reader_records::Snapshot records;
     chapter_card::ChapterTime chapterTime;
-    colophon::Record colophon;
-    reading_log::Log log;
-    reading_week::Week week;
-    pet_stats::Stats pet;
     ReaderSession session;
   };
   triple_click::Detector tripleClick;

@@ -204,7 +204,7 @@ void EpubReaderActivity::saveHomePlace() const {
     place.page = page + 1;
     place.pages = static_cast<int>(section->estimatedTotalPages() + 0.5f);
     place.minutesLeft =
-        reading_pace::minutesLeft(paceTracker.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
+        reading_pace::minutesLeft(records.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
     place.line = lastLineHere();
   } else if (lastLineReleased) {
     place.line = *lastLineReleased;
@@ -239,37 +239,21 @@ void EpubReaderActivity::saveLastLineForCover() const {
   }
 }
 
-void EpubReaderActivity::loadColophon() {
-  colophonKept = false;
-  if (!epub) return;
-  colophon::Record found;
-  const auto stored = pace_store::loadColophon(epub->getCachePath(), found, true);
-  if (!SETTINGS.coverColophon) {
-    // dip-q1f.33: read with the setting off, the time is no longer the whole
-    // book's, and the reader may leave the book away from its end. Nothing
-    // else is counted or saved.
-    if (stored == colophon::Stored::FOUND && colophon::valid(found) && colophon::unwatched(found)) {
-      pace_store::saveColophon(epub->getCachePath(), found);
-    }
-    return;
-  }
-  // No saved place yet: the book is opening for the first time. The first
-  // page's render saves one, and the render task starts after onEnter.
-  const bool firstOpen = !Storage.exists((epub->getCachePath() + "/progress.bin").c_str());
-  const auto opened = colophon::opened(stored, found, firstOpen, pace_store::today());
-  if (!opened.kept) LOG_ERR("ERS", "Colophon record did not load; left alone");
-  colophonRecord = opened.record;
-  colophonOnCard = found;
-  colophonStored = stored == colophon::Stored::FOUND;
-  colophonKept = opened.kept;
+reader_records::Settings EpubReaderActivity::recordSettings() const {
+  reader_records::Settings settings;
+  settings.paceKept = home_place::readingPaceKept();
+  settings.logKept = home_place::readingLogKept();
+  settings.coverPet = SETTINGS.coverPet;
+  settings.colophon = SETTINGS.coverColophon;
+  settings.goalMs = static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u;
+  return settings;
 }
 
-void EpubReaderActivity::noteColophonPlace() {
-  // Upstream's end-of-book screen is the finish, however it was reached.
-  if (colophonKept && isAtEndOfBook() && !(colophonRecord.flags & colophon::FINISHED)) {
-    colophon::finish(colophonRecord, pace_store::today());
-  }
+namespace {
+const std::string NO_CACHE_PATH;  // no book open
 }
+
+void EpubReaderActivity::loadRecords() { records.load(recordSettings(), epub ? epub->getCachePath() : NO_CACHE_PATH); }
 
 colophon::Place EpubReaderActivity::colophonPlace() const {
   // pageTurn()'s own test of whether a forward turn leaves the section.
@@ -286,16 +270,13 @@ colophon::Place EpubReaderActivity::colophonPlace() const {
                          nextTurnEnds);
 }
 
-void EpubReaderActivity::saveColophon() {
-  // ActivityManager holds the render lock around onExit. Where the reader
-  // leaves the book decides the card, which the cover reads from the record.
-  if (!epub || !colophonKept) return;
-  noteColophonPlace();  // a turn onto the end just before the lid closed
-  colophon::leftAt(colophonRecord, colophonPlace());
-  if (colophonStored && colophonRecord == colophonOnCard) return;
-  pace_store::saveColophon(epub->getCachePath(), colophonRecord);
-  colophonOnCard = colophonRecord;
-  colophonStored = true;
+void EpubReaderActivity::saveRecords() {
+  // ActivityManager holds the render lock around onExit.
+  if (!epub) {
+    records.save(recordSettings(), NO_CACHE_PATH, isAtEndOfBook(), colophon::Place::NOT_KNOWN);
+    return;
+  }
+  records.save(recordSettings(), epub->getCachePath(), isAtEndOfBook(), colophonPlace());
 }
 
 void EpubReaderActivity::noteLoupeImage() {
@@ -1020,7 +1001,7 @@ void EpubReaderActivity::drawChapterCard() const {
   if (pages > 0) {
     snprintf(text, sizeof(text), tr(STR_CHAPTER_END_PAGES), pages);
     line(y, text, EpdFontFamily::REGULAR);
-    const int nextMinutes = reading_pace::minutesLeft(paceTracker.pace(), pages);
+    const int nextMinutes = reading_pace::minutesLeft(records.pace(), pages);
     if (nextMinutes > 0) {
       snprintf(text, sizeof(text), tr(STR_CHAPTER_END_PACE), minutesText(nextMinutes).c_str());
       line(y, text, EpdFontFamily::REGULAR);
@@ -1299,7 +1280,7 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
             savedPositions[footnoteDepth - 1].pageNumber == to.page) {
           footnoteDepth--;
         }
-        paceTracker.restart(millis());
+        records.restartPace(millis());
         clearDeferredReposition();
         currentSpineIndex = to.spine;
         nextPageNumber = to.page;
@@ -1431,12 +1412,8 @@ void EpubReaderActivity::keepTurnUndo() {
   u.lastSavedPage = lastSavedPage;
   u.lastSavedPageCount = lastSavedPageCount;
   u.jumpBack = jumpBack;
-  u.pace = paceTracker;
+  u.records = records.snapshot();
   u.chapterTime = chapterTime;
-  u.colophon = colophonRecord;
-  u.log = readingLog;
-  u.week = readingWeek;
-  u.pet = petStats;
   u.session = readerSession;
 }
 
@@ -1458,12 +1435,8 @@ void EpubReaderActivity::openContactSheet() {
       const TurnUndo& u = turnUndo.copy();
       jumpBack = u.jumpBack;
       jumpBackRepositionedSpine = jumpBackRepositionedPage = -1;
-      paceTracker = u.pace;
+      records.restore(u.records);
       chapterTime = u.chapterTime;
-      colophonRecord = u.colophon;
-      readingLog = u.log;
-      readingWeek = u.week;
-      petStats = u.pet;
       readerSession = u.session;
       // The turns' renders saved their pages: the start page goes back on the card.
       if (lastSavedSpineIndex != u.lastSavedSpine || lastSavedPage != u.lastSavedPage ||
@@ -1520,7 +1493,7 @@ void EpubReaderActivity::openContactSheet() {
   }
   LOG_DBG("ERS", "Contact sheet from spine %d, page %d", opening.spine, opening.page);
   startActivityForResult(std::move(sheet), [this](const ActivityResult& result) {
-    paceTracker.restart(millis());  // time on the sheet is not reading
+    records.restartPace(millis());  // time on the sheet is not reading
     if (!result.isCancelled) {
       if (const auto* to = std::get_if<ProgressChangeResult>(&result.data)) {
         // A jump: jump-back returns to where the clicks started.
@@ -1559,33 +1532,17 @@ bool EpubReaderActivity::spreadPageTurn(const bool isForwardTurn) {
           (SETTINGS.statusBarTimeLeft || SETTINGS.coverShowGoal || SETTINGS.chapterEndCard || SETTINGS.coverPet ||
            home_place::finishForecastMayShow() || SETTINGS.coverColophon || SETTINGS.coverDust)) {
         const uint32_t pages = staggered ? 1 : 2;
-        const uint32_t readMs = paceTracker.turned(millis(), pages);
+        const uint32_t readMs = records.turned(recordSettings(), millis(), pages);
         chapterTime.add(contentsChapterKey(), readMs);  // dip-q1f.22
-        // dip-q1f.33: and towards the book's own time, for its colophon.
-        if (colophonKept) colophon::add(colophonRecord, readMs);
-        // dip-q1f.12: the reading counted towards today's goal, into the
-        // records onEnter loaded (the pet's streak reads the log, even one that
-        // will not be saved).
-        const uint32_t goalMs = static_cast<uint32_t>(SETTINGS.readingGoalMinutes) * 60000u;
-        const int32_t day = readingRecords.log && readMs > 0 ? pace_store::today() : reading_log::NO_DAY;
-        if (day != reading_log::NO_DAY) {
-          reading_log::add(readingLog, day, readMs, goalMs);
-          if (readingRecords.saveWeek) reading_week::add(readingWeek, day, readMs);  // dip-q1f.37
-        }
-        // dip-q1f.23: and towards the cover pet's card.
-        if (petStatsLoaded && readMs > 0) {
-          pet_stats::add(petStats, SETTINGS.coverPet, day, pace_store::localHour(), readMs, pages,
-                         static_cast<uint16_t>(reading_log::view(readingLog, day, goalMs).streak));
-        }
       } else {
-        paceTracker.restart(millis());
+        records.restartPace(millis());
       }
       spreadTurnPending = true;
       lastPageTurnTime = millis();
       return true;
     }
     section->currentPage = isForwardTurn ? section->pageCount - 1 : 0;
-    paceTracker.restart(millis());  // leaving the chapter
+    records.restartPace(millis());  // leaving the chapter
   }
   return false;
 }
@@ -1643,7 +1600,7 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
     spreadTimeLeft.clear();
     if (SETTINGS.statusBarTimeLeft) {
       const int minutes =
-          reading_pace::minutesLeft(paceTracker.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
+          reading_pace::minutesLeft(records.pace(), reading_pace::pagesLeft(section->estimatedTotalPages(), page));
       if (minutes >= 0) {
         char text[24];
         if (minutes >= 60) {

@@ -994,46 +994,16 @@ void EpubReaderActivity::onEnter() {
   // first staggered turn after opening is not a cleanup.
   pagesUntilFullRefreshB = pagesUntilFullRefresh;
   spreadOpening = true;
-  // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
-  // shown; a pace saved earlier stays on the card until it is shown again.
-  // What is loaded here is what onExit saves, whatever the settings by then.
-  const bool paceKept = home_place::readingPaceKept();
-  const bool logKept = home_place::readingLogKept();
-  bool logUnreadable = false;
-  bool weekUnreadable = false;
-  if (paceKept) paceTracker = reading_pace::Tracker(pace_store::load());
-  if (logKept) {
-    readingLog = pace_store::loadLog(&logUnreadable);
-    readingWeek = pace_store::loadWeek(&weekUnreadable);  // dip-q1f.37
-    readingWeekAtOpen = readingWeek;
-  }
-  readingRecords = reading_records::opened(paceKept, logKept, logUnreadable, weekUnreadable);
-  // dip-q1f.23: the pet's card counts the reading done while it is chosen.
-  // A file there that does not check out is left alone (the pets' history
-  // would be lost), and nothing is counted this session.
-  bool petStatsUnreadable = false;
-  if (SETTINGS.coverPet != 0) petStats = pace_store::loadPetStats(&petStatsUnreadable);
-  petStatsLoaded = SETTINGS.coverPet != 0 && !petStatsUnreadable;
-  loadColophon();  // dip-q1f.33
+  loadRecords();   // dip-2hi.11
   takeWakeWord();  // dip-q1f.30
-  paceTracker.restart(millis());
+  records.restartPace(millis());
 #endif
 }
 
 void EpubReaderActivity::onExit() {
 #if FREEINK_DEVICE_DYADINK
   if (SETTINGS.lidBookmarks && halLid.isClosed()) saveClosingBookmark();
-  if (readingRecords.pace) pace_store::save(paceTracker.pace());
-  // A log on the card that would not load is left for the next try, not
-  // replaced by this session's alone (the streak would be lost).
-  if (readingRecords.saveLog) pace_store::saveLog(readingLog);
-  if (reading_records::weekToSave(readingRecords, readingWeekAtOpen, readingWeek)) pace_store::saveWeek(readingWeek);
-  if (petStatsLoaded) {
-    // The cover may have adopted the pet since this copy was read.
-    pet_stats::adopt(petStats, SETTINGS.coverPet, pace_store::today());
-    pace_store::savePetStats(petStats);
-  }
-  saveColophon();  // dip-q1f.33
+  saveRecords();  // dip-2hi.11
   saveCoverHighlight();
   saveLastLineForCover();
   saveHomePlace();
@@ -1085,15 +1055,15 @@ void EpubReaderActivity::loop() {
   rememberBookOnceRendered();
 
 #if FREEINK_DEVICE_DYADINK
-  noteColophonPlace();  // dip-q1f.33: the end of the book reached
+  records.noteEnd(isAtEndOfBook());  // dip-q1f.33: the end of the book reached
   // dip-q1f.10: time on another screen (a menu, the chapter list) or under the
   // toolbar is not reading: the next turn is timed from when the page is back.
   {
     const uint32_t now = millis();
-    if (now - lastReaderLoopMs > PACE_AWAY_MS || overlay != Overlay::None) paceTracker.restart(now);
+    if (now - lastReaderLoopMs > PACE_AWAY_MS || overlay != Overlay::None) records.restartPace(now);
     // A chapter laid out by a render: timing starts once that render is done
     // and its page shows.
-    if (!RenderLock::peek() && paceRestartPending.exchange(false)) paceTracker.restart(now);
+    if (!RenderLock::peek() && paceRestartPending.exchange(false)) records.restartPace(now);
     lastReaderLoopMs = now;
   }
   preparePressTurn();  // dip-7cg.76.4
@@ -1998,7 +1968,7 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
 bool EpubReaderActivity::skipPages(int amount) {
   if (!section) return false;
 #if FREEINK_DEVICE_DYADINK
-  paceTracker.restart(millis());
+  records.restartPace(millis());
 #endif
   bleturner::acknowledgeLinkNote();
   if (amount > 0) {
