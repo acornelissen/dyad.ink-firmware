@@ -36,6 +36,7 @@
 #include "PaceStore.h"
 #include "ReadingLogKept.h"
 #include "RecentBooksStore.h"
+#include "ReplaceFile.h"
 #include "activities/RenderLock.h"
 #include "clock_band.h"
 #include "fontIds.h"
@@ -553,21 +554,8 @@ void saveHighlight(const std::string& bookPath, const std::string& text) {
     Storage.remove(HIGHLIGHT_PATH);
     return;
   }
-  // Written beside the file and renamed over it: a failed write leaves no
-  // highlight rather than an older one.
-  const std::string partPath = std::string(HIGHLIGHT_PATH) + ".part";
-  const std::string data = bookPath + "\n" + tidied;
-  bool ok = false;
-  {
-    HalFile out;
-    if (Storage.openFileForWrite("COV", partPath, out)) {
-      ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
-      out.close();
-    }
-  }
-  Storage.remove(HIGHLIGHT_PATH);
-  if (!ok || !Storage.rename(partPath.c_str(), HIGHLIGHT_PATH)) {
-    Storage.remove(partPath.c_str());
+  // A failed write leaves no highlight rather than an older one.
+  if (!replace_file::write("COV", HIGHLIGHT_PATH, bookPath + "\n" + tidied)) {
     LOG_ERR("COV", "Cover highlight write failed");
   }
 }
@@ -590,21 +578,8 @@ void saveLastLine(const std::string& bookPath, const std::string& line) {
     Storage.remove(LAST_LINE_PATH);
     return;
   }
-  // Written beside the file and renamed over it: a failed write leaves no
-  // line rather than an older one.
-  const std::string partPath = std::string(LAST_LINE_PATH) + ".part";
-  const std::string data = bookPath + "\n" + line.substr(0, last_line::MAX_BYTES);
-  bool ok = false;
-  {
-    HalFile out;
-    if (Storage.openFileForWrite("COV", partPath, out)) {
-      ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
-      out.close();
-    }
-  }
-  Storage.remove(LAST_LINE_PATH);
-  if (!ok || !Storage.rename(partPath.c_str(), LAST_LINE_PATH)) {
-    Storage.remove(partPath.c_str());
+  // A failed write leaves no line rather than an older one.
+  if (!replace_file::write("COV", LAST_LINE_PATH, bookPath + "\n" + line.substr(0, last_line::MAX_BYTES))) {
     LOG_ERR("COV", "Last line write failed");
   }
 }

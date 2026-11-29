@@ -56,6 +56,7 @@
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
+#include "dyadink/DyadinkStores.h"
 #include "dyadink/JoinBackoff.h"
 #include "dyadink/UpdateRollback.h"
 #if FREEINK_DEVICE_DYADINK
@@ -1003,16 +1004,10 @@ void setup() {
   HalSystem::checkPanic();
 
   // dip-7cg.57: a reset between a store's remove and rename leaves its whole
-  // temp file; finish that rename before anything reads the stores. Nothing
-  // writes them yet.
+  // temp file; finish that rename before anything reads the stores.
   static const char* const STORES[] = {
-      "settings.json",      "state.json",          "recent.json",
-      "wifi.json",          "opds.json",           "opds_tokens.json",
-      "koreader.json",      "lcp_device.json",     "lcp_passphrases.json",
-      "pace.bin",           "reading_log.bin",     "reading_week.bin",
-      "home_place.txt",     "cover_info.bin",      "cover_logo.bin",
-      "cover_charging.bin", "cover_highlight.txt", "last_line.txt",
-      "sleep_frame.bin",
+      "settings.json", "state.json",      "recent.json",          "wifi.json",    "opds.json", "opds_tokens.json",
+      "koreader.json", "lcp_device.json", "lcp_passphrases.json", DYADINK_STORES,
   };
   store_recovery::recoverInterrupted("/.crosspoint", STORES, sizeof(STORES) / sizeof(STORES[0]));
 

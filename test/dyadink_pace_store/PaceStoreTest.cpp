@@ -1,11 +1,17 @@
 // dip-7cg.42: the reading pace and log on the SD card, written beside the file
 // and renamed over it, so a power loss mid-write never leaves a torn file; and
 // a torn file left by an older build does not stop the log saving for good.
+#include <SafeWrite.h>
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
+#include "DyadinkStores.h"
 #include "PaceStore.h"
 #include "stubs/HalClock.h"
 #include "stubs/HalStorage.h"
+#include "util/StoreRecovery.h"
 
 namespace {
 constexpr char LOG_PATH[] = "/.crosspoint/reading_log.bin";
@@ -278,4 +284,39 @@ TEST_F(PaceStore, APartLeftBesideAWholeRecordIsDropped) {
   colophon::Record back;
   ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
   EXPECT_EQ(back, aFinishedBook());
+}
+
+// dip-12m: boot recovers the stores main.cpp lists (DYADINK_STORES). A reset
+// between writeRecord's remove and rename leaves only the whole ".part", so
+// every /.crosspoint record PaceStore writes must be on that list.
+TEST_F(PaceStore, ARecordCutBetweenTheRemoveAndTheRenameIsRecoveredAtBoot) {
+  static const char* const STORES[] = {DYADINK_STORES};
+  constexpr size_t COUNT = sizeof(STORES) / sizeof(STORES[0]);
+  const std::string dir = "/.crosspoint/";
+  const char* const records[] = {"pace.bin", "reading_log.bin", "reading_week.bin", "pet_stats.bin"};
+
+  pace_store::save({20000.0f, 12});
+  pace_store::saveLog(aLog());
+  pace_store::saveWeek(reading_week::Week{});
+  pet_stats::Stats stats;
+  pet_stats::adopt(stats, 2, pace_store::today());
+  pace_store::savePetStats(stats);
+
+  for (const char* record : records) {
+    ASSERT_EQ(card.files.count(dir + record), 1u) << record;
+    card.files[dir + record + ".part"] = card.files[dir + record];
+    card.files.erase(dir + record);
+  }
+  // The boot scan: every entry in the folder that is a listed store's temp file.
+  std::vector<std::string> recover;
+  for (const auto& file : card.files) {
+    const int store = store_recovery::leftoverOf(file.first.substr(dir.size()).c_str(), STORES, COUNT);
+    if (store >= 0) recover.push_back(dir + STORES[store]);
+  }
+  for (const auto& path : recover) safe_write::recoverInterrupted(path);
+
+  for (const char* record : records) EXPECT_EQ(card.files.count(dir + record), 1u) << record << " was not recovered";
+  bool unreadable = true;
+  EXPECT_EQ(pace_store::loadPetStats(&unreadable).pets[1].adoptedDay, pace_store::today());
+  EXPECT_FALSE(unreadable);
 }

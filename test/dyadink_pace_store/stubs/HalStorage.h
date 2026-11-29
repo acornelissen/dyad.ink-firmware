@@ -8,7 +8,8 @@
 
 struct FakeCard {
   std::map<std::string, std::string> files;
-  long writeBudget = -1;  // bytes until the power goes; -1 for none
+  long writeBudget = -1;    // bytes until the power goes; -1 for none
+  bool closeFails = false;  // the card faults as a file is closed
 };
 inline FakeCard card;
 
@@ -41,7 +42,7 @@ class HalFile {
     return count;
   }
   size_t size() { return card.files[path_].size(); }
-  bool close() { return true; }
+  bool close() { return !card.closeFails; }
 
  private:
   std::string path_;
