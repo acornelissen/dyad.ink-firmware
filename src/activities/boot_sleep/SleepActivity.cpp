@@ -829,7 +829,6 @@ void SleepActivity::renderCustomSleepScreen() const {
   std::string selectedPath;
   selectRandomSleepFile("/.sleep", "/sleep", SleepRecentKind::Standard, selectedPath);
   if (!selectedPath.empty()) {
-    delay(100);
     if (renderCustomSleepBmp(selectedPath)) return;
   }
 

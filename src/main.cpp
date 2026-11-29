@@ -247,7 +247,6 @@ static void silentRestartTo(const uint32_t target, const char* targetName) {
   // selectorIndex=0 opens the most-recent book, looking like a trampoline back
   // to the reader they just exited.
   GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  delay(50);
   ESP.restart();
 }
 
@@ -268,7 +267,6 @@ void silentRestartToJoinNetwork() {
   armSilentReboot(SILENT_REBOOT_TARGET_JOIN_NETWORK);
   LOG_DBG("MAIN", "Silent restart (target=join-network)");
   GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  delay(50);
   ESP.restart();
 }
 
