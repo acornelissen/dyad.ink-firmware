@@ -10,7 +10,7 @@
 
 #include "HomePet.h"
 #include "PaceStore.h"
-#include "PetSprites.h"
+#include "PetFacing.h"
 
 namespace home_pet {
 
@@ -40,7 +40,7 @@ const char* name(const int character) {
 
 void draw(const GfxRenderer& renderer, const Spot& spot, const int character, const int frame) {
   if (!spot.found || !pet_stats::isPet(character) || frame < 0 || frame >= PET_FRAMES) return;
-  const uint8_t* shape = pet_sprites::SPRITES[character - 1][frame];
+  const uint8_t* shape = pet_facing::sprite(character, frame, spot.flip);
   const uint8_t* ink = shape + PET_PLANE_BYTES;
   const int top = spot.y - HEIGHT;
   for (int row = 0; row < PET_ROWS; ++row) {

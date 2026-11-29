@@ -78,6 +78,15 @@ void redrawNextMinute();
 // SD card, as on the way to sleep after reading.
 void refreshMood();
 
+// Each time the ULP takes the display back (cover_clock::handBack, with its
+// minute stored): leaves it the sleep sprite for the way the pet faces the
+// next time it draws it asleep, the Zzz reversed when it faces left
+// (pet_facing), and has it draw again a sleeping pet it may have drawn with
+// the other sprite. Right for a whole night, which faces one way; a second
+// sleep facing the other way before the next wake (two naps, or a nap and
+// then the night) shows its Zzz back to front until that wake.
+void fitSleepFrame();
+
 // From a full boot, before deep sleep (settings loaded): stops the ULP drawing
 // a pet when none is chosen or no page is kept for it, and sets its day.
 void prepareSleep();

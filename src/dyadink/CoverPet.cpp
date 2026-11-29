@@ -2,6 +2,7 @@
 
 #if FREEINK_DEVICE_DYADINK
 
+#include <Arduino.h>
 #include <HalStorage.h>
 #include <Logging.h>
 
@@ -13,6 +14,7 @@
 #include "CrossPointSettings.h"
 #include "FrameOverlays.h"
 #include "PaceStore.h"
+#include "PetFacing.h"
 #include "PetSprites.h"
 #include "SharpLcd.h"
 #include "clock_band.h"
@@ -50,7 +52,7 @@ void fromWords(uint8_t* to, const volatile uint32_t* from, const int bytes) {
 uint8_t page[PAGE_BYTES];
 bool pageLoaded = false;
 uint8_t strip[PAGE_BYTES];
-constexpr uint32_t NOTHING_SHOWN = 0xFFFFFFFF;  // no pose's key: the ULP redraws on its next minute
+constexpr uint32_t NOTHING_SHOWN = pet_facing::NOTHING_SHOWN;  // no pose's key: the ULP redraws on its next minute
 
 int character() { return pet_stats::isPet(SETTINGS.coverPet) ? SETTINGS.coverPet : PET_NONE; }
 
@@ -98,6 +100,32 @@ void readMood(const bool adopt) {
 void copyFrames(const int c) {
   toWords(words(ulp_pet_frames), &pet_sprites::SPRITES[c - 1][0][0], PET_FRAMES * PET_FRAME_BYTES);
 }
+
+// The poses `c` is drawn from in `pose`: its sprites, but asleep facing left
+// with the sleep sprite for that (pet_facing), copied in here.
+uint8_t facingLeft[PET_FRAMES * PET_FRAME_BYTES];
+const uint8_t* posesFor(const int c, const pet_pose& pose) {
+  const uint8_t* sprites = &pet_sprites::SPRITES[c - 1][0][0];
+  if (pose.frame != PET_FRAME_SLEEP || !pose.flip) return sprites;
+  memcpy(facingLeft, sprites, sizeof(facingLeft));
+  memcpy(&facingLeft[PET_FRAME_SLEEP * PET_FRAME_BYTES], pet_facing::sprite(c, PET_FRAME_SLEEP, true), PET_FRAME_BYTES);
+  return facingLeft;
+}
+
+// How far ahead the ULP's sleep sprite is chosen: the hour to the next timer
+// wake (FW-19), with room for the sleep timer's drift.
+constexpr int SLEEP_LOOKAHEAD_MINUTES = 90;
+
+// The ULP's sleep sprite among its poses.
+volatile uint32_t* sleepWords() { return words(ulp_pet_frames) + PET_FRAME_SLEEP * pet_facing::SLEEP_WORDS; }
+
+// The ULP's minute, day and tick, for pet_facing::readMinuteAndDay.
+struct SharedDay {
+  uint32_t ticks() const { return word(ulp_tick_count); }
+  uint32_t minuteOfDay() const { return word(ulp_minute_of_day); }
+  uint32_t petDay() const { return word(ulp_pet_day); }
+  void settle() const { delay(1); }  // the ULP stores its minute and day microseconds apart
+};
 
 // The pose `c` is drawn in at `minuteOfDay`, from the ULP's words; `day` is
 // the day it was worked out for.
@@ -166,9 +194,10 @@ void draw(const uint16_t minuteOfDay, const bool force) {
   const uint32_t key = pet_pose_key(&pose);
   if (!force && !changed && key == word(ulp_pet_shown)) return;
   const int floor = static_cast<int>(word(ulp_pet_floor));
+  const uint8_t* poses = posesFor(c, pose);
+  pet_facing::leaveSleepSprite(sleepWords(), c, pose);  // the ULP holds the sprite drawn here
   for (int r = 0; r < PET_HEIGHT; ++r) {
-    pet_strip_line(&pet_sprites::SPRITES[c - 1][0][0], &pose, r, &page[r * PET_LCD_ROW_BYTES],
-                   &strip[r * PET_LCD_ROW_BYTES]);
+    pet_strip_line(poses, &pose, r, &page[r * PET_LCD_ROW_BYTES], &strip[r * PET_LCD_ROW_BYTES]);
   }
   if (day != PET_NO_DAY) word(ulp_pet_day) = static_cast<uint32_t>(day);
   // Rows half written: whatever is there, the ULP draws the pet afresh.
@@ -185,7 +214,7 @@ bool shownAt(const uint16_t minuteOfDay, Shown& out) {
   const int c = character();
   int32_t day = PET_NO_DAY;
   out.pose = poseAt(c, minuteOfDay, day);
-  out.frames = &pet_sprites::SPRITES[c - 1][0][0];  // the poses draw() gives the ULP
+  out.frames = posesFor(c, out.pose);  // as draw() draws it
   out.floor = static_cast<int>(word(ulp_pet_floor));
   return true;
 }
@@ -196,6 +225,29 @@ void redrawNextMinute() {
 
 void refreshMood() {
   if (chosen() && cover_clock::ulpRunning()) readMood(false);
+}
+
+void fitSleepFrame() {
+  if (!cover_clock::ulpRunning()) return;
+  // The ULP's own words: on an early wake the settings are not loaded.
+  const uint32_t c = word(ulp_pet_character);
+  if (c < PET_HOWARD || c > PET_CHARACTERS) return;
+  SharedDay shared;
+  uint32_t minute = 0;
+  int32_t day = 0;
+  if (!pet_facing::readMinuteAndDay(shared, minute, day)) {
+    LOG_ERR("PET", "ULP minute and day not read: sleep sprite left as it is");
+    return;
+  }
+  const pet_facing::Ulp ulp{static_cast<int>(c),
+                            minute,
+                            day,
+                            static_cast<int32_t>(word(ulp_pet_last_read)),
+                            static_cast<int32_t>(word(ulp_pet_last_goal)),
+                            static_cast<int>(word(ulp_pet_left)),
+                            static_cast<int>(word(ulp_pet_right)),
+                            word(ulp_pet_shown)};
+  if (pet_facing::fitSleepWords(sleepWords(), ulp, SLEEP_LOOKAHEAD_MINUTES)) word(ulp_pet_shown) = NOTHING_SHOWN;
 }
 
 void prepareSleep() {

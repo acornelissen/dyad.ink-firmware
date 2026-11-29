@@ -500,6 +500,7 @@ void handBack() {
       HalPowerManager::capChargerTimerUs(midnightUs);
     }
   }
+  cover_pet::fitSleepFrame();  // from the minute just stored, before the ULP may draw
   ulpWord(ulp_main_owns_bus) = 0;
 }
 
