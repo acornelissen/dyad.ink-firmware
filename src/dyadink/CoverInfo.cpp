@@ -235,6 +235,12 @@ bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH, 
     ok = out.close() && ok;  // dip-7cg.61: a failed close must not replace the frame
   }
   if (ok) {
+    // dip-ina: the old frame goes, and with it any progress bar the pet stood
+    // on; buildFrame records the bar again when its page has one.
+    if (strcmp(path, FRAME_PATH) == 0) {
+      barMagic = 0;
+      barWrittenThisBoot = true;
+    }
     Storage.remove(path);
     ok = Storage.rename(partPath.c_str(), path);
   }
