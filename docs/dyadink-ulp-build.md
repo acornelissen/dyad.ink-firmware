@@ -76,6 +76,12 @@ each time, slowly, with the trap above in reach. Build `dyadink` locally and
 leave the other S3 boards to CI. `mise run build:all` builds `default` (C3) and
 `dyadink`, which do not share the package.
 
+The same holds for two worktrees whose `dyadink` envs differ in
+`custom_sdkconfig` or `board_build.arduino.memory_type` (an experiment with
+another cache size or flash mode, say): each build swaps the shared core under
+the other. Build them one at a time, and rebuild `main` afterwards so its core
+is back before you flash it.
+
 ### Upstream S3 envs that rebuild the core
 
 An upstream S3 env that rebuilds the core (sticky) would meet `ulp/` with the

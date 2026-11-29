@@ -82,6 +82,9 @@ and open source, and private until they are ready for public use.
   you can flash your own build over USB at any time.
 - An update that cannot draw its first screen is undone: the bootloader goes
   back to the firmware it replaced (`src/dyadink/UpdateRollback.h`).
+- An update replaces the firmware, not the bootloader. The flash has run in
+  QIO mode since 6c903dca (29 November 2026); a board last flashed over USB
+  before that needs one USB flash to get the QIO bootloader and its speed.
 
 ## Building
 
@@ -167,6 +170,13 @@ put the settings and recent books back afterwards:
 ```sh
 mise run bench -- save settings 3 tap CONFIRM shot a /tmp/a.png restore
 ```
+
+`save` and `restore` cover the settings and the recent list, not a book's own
+reading position, which lives in the book's cache folder: turn back after a
+walk that turns pages. A bench key press goes through the input layer but
+closes no key contact, so anything that reacts to a key held down (a
+background chapter layout pausing, a new cover's art giving way) needs a real
+key to test.
 
 The board deep-sleeps after 10 minutes idle, on USB too, and USB serial goes
 with it. Press a key to wake it before flashing.
