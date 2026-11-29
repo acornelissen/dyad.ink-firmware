@@ -186,7 +186,78 @@ void expectLikeFullDecode(const Case& c, const double maxMean, const int maxBloc
   EXPECT_LE(diff.max, maxBlock);
 }
 
+// A caller's stop check: counts the times it is asked, and says stop from question `stopFrom` on (0: never).
+int stopAsked = 0;
+int stopFrom = 0;
+bool stopCheck() {
+  stopAsked++;
+  return stopFrom > 0 && stopAsked >= stopFrom;
+}
+
+struct Stopped {
+  bool ok = false;
+  std::vector<uint8_t> bytes;
+};
+
+Stopped convertWithStop(const Case& c, const int from) {
+  stopAsked = 0;
+  stopFrom = from;
+  Stopped result;
+  HalFile file;
+  if (!file.open(c.path.c_str(), "rb")) return result;
+  Output out;
+  if (c.kind == Kind::Cover) {
+    display.width = c.width;
+    display.height = c.height;
+    result.ok = JpegToBmpConverter::jpegFileToBmpStream(file, out, false, false, stopCheck);
+  } else {
+    result.ok = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(file, out, c.width, c.height, stopCheck);
+  }
+  result.bytes = std::move(out.bytes);
+  return result;
+}
+
+// cover420.jpg as a cover at half size and as a thumbnail at a quarter: 30 rows of 16-row MCUs.
+const Case STOP_CASES[] = {{"cover", fixture("cover420.jpg"), Kind::Cover, 240, 150, 150, 225},
+                           {"thumb", fixture("cover420.jpg"), Kind::Thumb, 80, 120, 80, 120}};
+constexpr int MCU_ROWS = 480 / 16;
+
 }  // namespace
+
+TEST(JpegToBmp, AStopCheckThatNeverSaysStopChangesNothing) {
+  for (const Case& c : STOP_CASES) {
+    SCOPED_TRACE(c.name);
+    const std::vector<uint8_t> plain = convert(c);
+    ASSERT_FALSE(plain.empty());
+    const Stopped checked = convertWithStop(c, 0);
+    EXPECT_TRUE(checked.ok);
+    EXPECT_EQ(checked.bytes, plain);
+    // Asked at least once a row of MCUs, so a stop waits for one row at most.
+    EXPECT_GE(stopAsked, MCU_ROWS);
+  }
+}
+
+TEST(JpegToBmp, AStopCheckThatSaysStopFailsTheConversionAtOnce) {
+  for (const Case& c : STOP_CASES) {
+    SCOPED_TRACE(c.name);
+    const size_t whole = convert(c).size();
+    const Stopped stopped = convertWithStop(c, 1);
+    EXPECT_FALSE(stopped.ok);
+    EXPECT_EQ(stopAsked, 1);  // not asked again once it said stop
+    EXPECT_LT(stopped.bytes.size(), whole);
+  }
+}
+
+TEST(JpegToBmp, AStopPartWayEndsTheConversionAtTheNextBlock) {
+  for (const Case& c : STOP_CASES) {
+    SCOPED_TRACE(c.name);
+    const size_t whole = convert(c).size();
+    const Stopped stopped = convertWithStop(c, MCU_ROWS / 2);
+    EXPECT_FALSE(stopped.ok);
+    EXPECT_EQ(stopAsked, MCU_ROWS / 2);
+    EXPECT_LT(stopped.bytes.size(), whole);
+  }
+}
 
 TEST(JpegToBmp, DecodeScaleIsTheLargestThatStillCoversTheOutput) {
   // A 1200x1800 cover: fitted to a 480x800 panel (480x720) at 1/2, a 400 px thumb (266x400) at 1/4,

@@ -92,6 +92,8 @@ struct BmpConvertCtx {
 
   uint8_t blocksSinceYield;
   bool error;
+  bool (*shouldStop)();  // the caller's, or null
+  bool stopped;
 };
 
 static void yieldDuringDecodeBlock(BmpConvertCtx* ctx) {
@@ -192,7 +194,12 @@ static void finishSmoothUpscale(BmpConvertCtx* ctx) {
 // row), applies scaling + dithering and writes packed BMP rows to bmpOut.
 int bmpDrawCallback(JPEGDRAW* pDraw) {
   auto* ctx = reinterpret_cast<BmpConvertCtx*>(pDraw->pUser);
-  if (!ctx || ctx->error) return 0;
+  if (!ctx || ctx->error || ctx->stopped) return 0;
+  // A 0 here ends JPEGDEC's decode, though it still reports success.
+  if (ctx->shouldStop && ctx->shouldStop()) {
+    ctx->stopped = true;
+    return 0;
+  }
   yieldDuringDecodeBlock(ctx);
 
   const uint8_t* pixels = reinterpret_cast<uint8_t*>(pDraw->pPixels);
@@ -241,8 +248,8 @@ int bmpDrawCallback(JPEGDRAW* pDraw) {
 
 // Internal implementation with configurable target size and bit depth
 bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& bmpOut, int targetWidth,
-                                                     int targetHeight, bool oneBit, bool crop,
-                                                     bool originalThresholds) {
+                                                     int targetHeight, bool oneBit, bool crop, bool originalThresholds,
+                                                     bool (*shouldStop)()) {
   LOG_DBG("JPG", "Converting JPEG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
 
   if (!HalMemory::canAllocate(JPEG_DECODER_SIZE, HEAP_RESERVE)) {
@@ -323,6 +330,8 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   ctx.smoothPrevY = -1;
   ctx.blocksSinceYield = 0;
   ctx.error = false;
+  ctx.shouldStop = shouldStop;
+  ctx.stopped = false;
 
   if (!ctx.output.begin(bmpOut, outWidth, outHeight, oneBit, originalThresholds)) return false;
   if (!smoothUpscale && !ctx.scaler.begin(scaleSrcWidth, scaleSrcHeight, ctx.output)) return false;
@@ -354,6 +363,10 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   jpeg->setUserPointer(&ctx);
 
   rc = jpeg->decode(0, 0, scaleOption);
+  if (ctx.stopped) {
+    LOG_DBG("JPG", "JPEG conversion stopped by the caller");
+    return false;
+  }
 
   if (rc == 1 && ctx.smoothUpscale && !ctx.error) {
     finishSmoothUpscale(&ctx);
@@ -380,15 +393,17 @@ int JpegToBmpConverter::decodeScale(const int srcWidth, const int srcHeight, con
 }
 
 // Core function: Convert JPEG file to 2-bit BMP (uses default target size)
-bool JpegToBmpConverter::jpegFileToBmpStream(HalFile& jpegFile, Print& bmpOut, bool crop, bool originalThresholds) {
+bool JpegToBmpConverter::jpegFileToBmpStream(HalFile& jpegFile, Print& bmpOut, bool crop, bool originalThresholds,
+                                             bool (*shouldStop)()) {
   // Use runtime display dimensions (swapped for portrait cover sizing)
   const int targetWidth = display.getDisplayHeight();
   const int targetHeight = display.getDisplayWidth();
-  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetWidth, targetHeight, false, crop, originalThresholds);
+  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetWidth, targetHeight, false, crop, originalThresholds,
+                                     shouldStop);
 }
 
 // Convert to 1-bit BMP (black and white only, no grays) for fast home screen rendering
 bool JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(HalFile& jpegFile, Print& bmpOut, int targetMaxWidth,
-                                                         int targetMaxHeight) {
-  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetMaxWidth, targetMaxHeight, true, true);
+                                                         int targetMaxHeight, bool (*shouldStop)()) {
+  return jpegFileToBmpStreamInternal(jpegFile, bmpOut, targetMaxWidth, targetMaxHeight, true, true, false, shouldStop);
 }

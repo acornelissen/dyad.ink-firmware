@@ -106,6 +106,7 @@ add_subdirectory(gif_support)
 
 add_subdirectory(bmp_to_bmp)
 add_subdirectory(jpeg_to_bmp)
+add_subdirectory(png_to_bmp)
 
 add_subdirectory(sd_card_font)
 add_subdirectory(sd_font_registry)
