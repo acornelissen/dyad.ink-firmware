@@ -1,0 +1,4 @@
+add_executable(DyadinkTransferAddressTest TransferAddressTest.cpp)
+target_include_directories(DyadinkTransferAddressTest PRIVATE ../../src)
+target_link_libraries(DyadinkTransferAddressTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkTransferAddressTest)

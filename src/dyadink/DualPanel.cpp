@@ -50,6 +50,16 @@ bool refreshPending = false;
 // dip-7cg.76.14: the splash's refresh of panel A is still running (panel B's is
 // refreshPending). Panel A's framebuffer is read until it is settled.
 bool splashPending = false;
+// dip-7cg.55.5: panel B's text column, flush left on its margins (28 px at the
+// hinge, 48 px at the outer edge), starting level with panel A's list.
+namespace panel_b_layout {
+constexpr int LEFT = 28;
+constexpr int RIGHT_MARGIN = 48;
+constexpr int TOP = 141;
+constexpr int HEADING_STEP = 34;  // a heading or value line
+constexpr int LINE_STEP = 30;     // a line of help text
+constexpr int HELP_GAP = 18;      // before the help text
+}  // namespace panel_b_layout
 // What showBookContext() last put on panel B; reset when anything else draws there.
 std::string shownKey = "\x01";
 // dip-7cg.52: whether anything drew on panel B since the last render, so a
@@ -391,23 +401,23 @@ void drawSettingContext(const char* name, const std::string& value, const char* 
   }
   // dip-7cg.55.5: flush left on panel B's margins (28 px at the hinge, 48 px
   // at the outer edge), starting level with panel A's list.
-  constexpr int LEFT = 28;
-  const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
-  int y = 141;
+  constexpr int LEFT = panel_b_layout::LEFT;
+  const int textWidth = rendererB.getScreenWidth() - LEFT - panel_b_layout::RIGHT_MARGIN;
+  int y = panel_b_layout::TOP;
   for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, name, textWidth, 2, EpdFontFamily::BOLD)) {
     rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
-    y += 34;
+    y += panel_b_layout::HEADING_STEP;
   }
   if (!value.empty()) {
     rendererB.drawText(UI_10_FONT_ID, LEFT, y + 2,
                        rendererB.truncatedText(UI_10_FONT_ID, value.c_str(), textWidth).c_str());
-    y += 34;
+    y += panel_b_layout::HEADING_STEP;
   }
   if (help) {
-    y += 18;
+    y += panel_b_layout::HELP_GAP;
     for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 14)) {
       rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
-      y += 30;
+      y += panel_b_layout::LINE_STEP;
     }
   }
   if (extra) extra();
@@ -705,6 +715,48 @@ void showPetCard(const int character, const pet_stats::Stats* stats, const int32
   refreshPending = true;
 }
 
+void showTransferAddress(const std::string& address, const std::string& network, const std::string& alternative,
+                         const char* instruction) {
+  visitState.claimed = true;
+  if (!panelBPresent || address.empty()) return;
+  const std::string key = std::string("\x0b") + address + '\x1f' + network + '\x1f' + alternative + '\x1f' +
+                          (instruction ? instruction : "");
+  if (key == shownKey) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  // The panel's margins, as a setting's help: 28 px at the hinge, 48 outside.
+  constexpr int LEFT = panel_b_layout::LEFT;
+  const int textWidth = rendererB.getScreenWidth() - LEFT - panel_b_layout::RIGHT_MARGIN;
+  int y = panel_b_layout::TOP;
+  for (const auto& line : rendererB.wrappedText(DYADELL_TITLE_FONT_ID, address.c_str(), textWidth, 2)) {
+    rendererB.drawText(DYADELL_TITLE_FONT_ID, LEFT, y, line.c_str());
+    y += rendererB.getLineHeight(DYADELL_TITLE_FONT_ID) + 4;
+  }
+  y += 14;
+  if (!network.empty()) {
+    rendererB.drawText(UI_10_FONT_ID, LEFT, y,
+                       rendererB.truncatedText(UI_10_FONT_ID, network.c_str(), textWidth, EpdFontFamily::BOLD).c_str(),
+                       true, EpdFontFamily::BOLD);
+    y += panel_b_layout::HEADING_STEP;
+  }
+  if (!alternative.empty()) {
+    rendererB.drawText(UI_10_FONT_ID, LEFT, y,
+                       rendererB.truncatedText(UI_10_FONT_ID, alternative.c_str(), textWidth).c_str());
+    y += panel_b_layout::HEADING_STEP;
+  }
+  if (instruction) {
+    y += panel_b_layout::HELP_GAP;
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, instruction, textWidth, 6)) {
+      rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
+      y += panel_b_layout::LINE_STEP;
+    }
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
 void showLevelContext(const char* name, const uint8_t percent, const char* help) {
   visitState.claimed = true;
   if (!panelBPresent || !name) return;
@@ -714,9 +766,9 @@ void showLevelContext(const char* name, const uint8_t percent, const char* help)
   shownKey = key;
   rendererB.clearScreen();
   // dip-7cg.55.5: flush left on panel B's margins, like a setting's help.
-  constexpr int LEFT = 28;
-  const int textWidth = rendererB.getScreenWidth() - LEFT - 48;
-  rendererB.drawText(UI_12_FONT_ID, LEFT, 141, name, true, EpdFontFamily::BOLD);
+  constexpr int LEFT = panel_b_layout::LEFT;
+  const int textWidth = rendererB.getScreenWidth() - LEFT - panel_b_layout::RIGHT_MARGIN;
+  rendererB.drawText(UI_12_FONT_ID, LEFT, panel_b_layout::TOP, name, true, EpdFontFamily::BOLD);
   char pct[8];
   snprintf(pct, sizeof(pct), "%u%%", static_cast<unsigned>(percent));
   rendererB.drawText(UI_10_FONT_ID, LEFT, 177, pct);
@@ -730,7 +782,7 @@ void showLevelContext(const char* name, const uint8_t percent, const char* help)
     int y = 220 + BAR_H + 36;
     for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, help, textWidth, 6)) {
       rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
-      y += 30;
+      y += panel_b_layout::LINE_STEP;
     }
   }
   drawHints();
@@ -781,11 +833,11 @@ class CreditPages {
   int width, top, bottom, y = 0;
 };
 
-constexpr int CREDITS_LEFT = 28;  // panel B's margins: 28 px at the hinge, 48 px at the outer edge
+constexpr int CREDITS_LEFT = panel_b_layout::LEFT;
 
 CreditPages layOutCredits() {
   const int small = rendererB.getLineHeight(SMALL_FONT_ID);
-  CreditPages c(rendererB.getScreenWidth() - CREDITS_LEFT - 48, dyadink_hints::TAB_H + 24,
+  CreditPages c(rendererB.getScreenWidth() - CREDITS_LEFT - panel_b_layout::RIGHT_MARGIN, dyadink_hints::TAB_H + 24,
                 rendererB.getScreenHeight() - 20);
   c.text(UI_12_FONT_ID, credits::HEADING, 34, EpdFontFamily::BOLD);
   c.gap(8);
@@ -1040,12 +1092,12 @@ void showPassage(const char* chapter, const char* position, const char* text, co
   shownKey = key;
   rendererB.clearScreen();
   // As a setting's context: flush left, level with panel A's list.
-  constexpr int LEFT = 28;
-  const int right = rendererB.getScreenWidth() - 48;
-  int y = 141;
+  constexpr int LEFT = panel_b_layout::LEFT;
+  const int right = rendererB.getScreenWidth() - panel_b_layout::RIGHT_MARGIN;
+  int y = panel_b_layout::TOP;
   for (const auto& line : rendererB.wrappedText(UI_12_FONT_ID, chapter, right - LEFT, 2, EpdFontFamily::BOLD)) {
     rendererB.drawText(UI_12_FONT_ID, LEFT, y, line.c_str(), true, EpdFontFamily::BOLD);
-    y += 34;
+    y += panel_b_layout::HEADING_STEP;
   }
   rendererB.drawText(UI_10_FONT_ID, LEFT, y + 2, position);
   y += 52;

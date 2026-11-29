@@ -119,6 +119,11 @@ void showSettingContext(const char* name, const std::string& value, const char* 
 // `signature` changes whenever anything the preview shows does.
 void showStatusBarContext(const char* name, const std::string& value, const char* help, const std::string& signature);
 
+// dip-7cg.54: File transfer's address to type, large, with the network name,
+// a second way in (`alternative` may be empty) and a line on what to do.
+void showTransferAddress(const std::string& address, const std::string& network, const std::string& alternative,
+                         const char* instruction);
+
 // dip-7cg.52: a level (0-100) for the quick panel: its name, the percentage,
 // a bar and a line of help.
 void showLevelContext(const char* name, uint8_t percent, const char* help);

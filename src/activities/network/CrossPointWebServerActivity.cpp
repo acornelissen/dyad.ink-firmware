@@ -23,6 +23,7 @@
 #include "util/TaskWatchdog.h"
 #if FREEINK_DEVICE_DYADINK
 #include "dyadink/DualPanel.h"
+#include "dyadink/TransferAddress.h"
 #endif
 
 namespace {
@@ -469,12 +470,9 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
       renderServerRunning();
 #if FREEINK_DEVICE_DYADINK
       // dip-7cg.54: the address to type, large on panel B, and what to do with it.
-      const std::string url =
-          isApMode ? std::string("http://") + AP_HOSTNAME + ".local/" : "http://" + connectedIP + "/";
-      const std::string alternative = isApMode ? std::string(tr(STR_OR_HTTP_PREFIX)) + connectedIP + "/"
-                                               : std::string(tr(STR_OR_HTTP_PREFIX)) + AP_HOSTNAME + ".local/";
-      dual_panel::showSettingContext(url.c_str(), alternative,
-                                     isApMode ? tr(STR_HELP_TRANSFER_AP) : tr(STR_HELP_TRANSFER_STA));
+      const auto address = transfer_address::make(isApMode, AP_HOSTNAME, connectedIP);
+      dual_panel::showTransferAddress(address.primary, connectedSSID, address.alternative,
+                                      isApMode ? tr(STR_HELP_TRANSFER_AP) : tr(STR_HELP_TRANSFER_STA));
 #endif
     } else {
       const auto height = renderer.getLineHeight(UI_10_FONT_ID);
