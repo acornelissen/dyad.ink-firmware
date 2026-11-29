@@ -1030,6 +1030,8 @@ void chargerWakeMaintenance(const bool timer) {
       if (!rewriteLast()) {
         coverDisplay.clear();
         overlaysShown = 0;
+        // Clock (large) does not reach this line: rewriteLast() always draws it. Another layout's
+        // white page has no bar for the pet, only the band, as in showLayoutFrame().
         cover_pet::keepWhite(bandFloor());
         cover_clock::drawNow();
       }
