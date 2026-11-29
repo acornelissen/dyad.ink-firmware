@@ -18,7 +18,8 @@ namespace serialization {
 //
 // Heap: one fixed buffer per wrapper, allocated once at construction and freed at
 // scope exit. If the allocation fails the wrapper degrades to unbuffered
-// passthrough -- correct, just slow -- so callers never need an OOM path.
+// passthrough -- correct, just slow -- so callers never need an OOM path. A writer
+// can instead borrow a caller's buffer (see its second constructor).
 //
 // Constraint: the wrapper must be the file's ONLY accessor while alive (it tracks
 // the underlying position itself); mixing direct HalFile calls in desynchronizes it.
@@ -26,7 +27,15 @@ namespace serialization {
 class BufferedFileWriter {
  public:
   BufferedFileWriter(HalFile& file, const size_t capacity)
-      : file(file), buf(makeUniqueNoThrow<uint8_t[]>(capacity)), cap(buf ? capacity : 0), pos(file.position()) {}
+      : file(file),
+        owned(makeUniqueNoThrow<uint8_t[]>(capacity)),
+        buf(owned.get()),
+        cap(buf ? capacity : 0),
+        pos(file.position()) {}
+  // Borrows a caller-owned buffer, so one allocation can serve a series of short-lived
+  // writers. The buffer must outlive the writer; a null buffer means unbuffered passthrough.
+  BufferedFileWriter(HalFile& file, uint8_t* const buffer, const size_t capacity)
+      : file(file), buf(buffer), cap(buffer ? capacity : 0), pos(file.position()) {}
   ~BufferedFileWriter() { flush(); }
   BufferedFileWriter(const BufferedFileWriter&) = delete;
   BufferedFileWriter& operator=(const BufferedFileWriter&) = delete;
@@ -41,9 +50,7 @@ class BufferedFileWriter {
       okFlag &= file.write(p, len) == len;
       return;
     }
-    // Typed local: cppcheck misreads unique_ptr<uint8_t[]>::get() arithmetic as void*.
-    uint8_t* const data = buf.get();
-    memcpy(data + fill, p, len);
+    memcpy(buf + fill, p, len);
     fill += len;
   }
 
@@ -59,12 +66,13 @@ class BufferedFileWriter {
  private:
   void flushBuffer() {
     if (fill == 0) return;
-    okFlag &= file.write(buf.get(), fill) == fill;
+    okFlag &= file.write(buf, fill) == fill;
     fill = 0;
   }
 
   HalFile& file;
-  std::unique_ptr<uint8_t[]> buf;
+  std::unique_ptr<uint8_t[]> owned;  // null when the buffer is borrowed
+  uint8_t* const buf;
   const size_t cap;
   size_t fill = 0;
   size_t pos;
