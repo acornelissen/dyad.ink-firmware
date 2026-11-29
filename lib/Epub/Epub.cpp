@@ -807,6 +807,30 @@ std::string Epub::getCoverBmpPath(bool cropped, bool originalThresholds) const {
 }
 
 namespace {
+// Hands each chunk on to `out` until `shouldStop` (if any) says stop, then
+// takes none, which fails the read that streams into it.
+class StoppableSink final : public Print {
+ public:
+  StoppableSink(Print& out, bool (*shouldStop)()) : out(out), shouldStop(shouldStop) {}
+  size_t write(const uint8_t byte) override { return write(&byte, 1); }
+  size_t write(const uint8_t* data, const size_t size) override {
+    return shouldStop && shouldStop() ? 0 : out.write(data, size);
+  }
+
+ private:
+  Print& out;
+  bool (*shouldStop)();
+};
+
+// A build its caller stopped is not an error.
+void logBuildFailed(const char* what, bool (*shouldStop)()) {
+  if (shouldStop && shouldStop()) {
+    LOG_DBG("EBP", "%s stopped", what);
+  } else {
+    LOG_ERR("EBP", "Failed to generate %s", what);
+  }
+}
+
 StaticSemaphore_t gifGenerationMutexStorage;
 const SemaphoreHandle_t gifGenerationMutex = xSemaphoreCreateMutexStatic(&gifGenerationMutexStorage);
 
@@ -878,7 +902,7 @@ bool generateGifBmp(const Epub& epub, const std::string& href, const std::string
 }
 }  // namespace
 
-bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
+bool Epub::generateCoverBmp(bool cropped, bool originalThresholds, bool (*shouldStop)()) const {
   // Already generated, return true
   if (image_cache::bmpReady(getCoverBmpPath(cropped, originalThresholds))) {
     return true;
@@ -904,7 +928,7 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     LOG_DBG("EBP", "Generating BMP from JPG cover image (%s mode%s)", cropped ? "cropped" : "fit",
             originalThresholds ? ", original thresholds" : "");
     const auto coverJpgTempPath = getCachePath() + "/.cover.jpg";
-    if (!extractItemToFile(coverImageHref, coverJpgTempPath)) return false;
+    if (!extractItemToFile(coverImageHref, coverJpgTempPath, shouldStop)) return false;
 
     HalFile coverJpg;
     if (!Storage.openFileForRead("EBP", coverJpgTempPath, coverJpg)) {
@@ -916,7 +940,7 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
                                   coverBmp)) {
       return false;
     }
-    bool success = JpegToBmpConverter::jpegFileToBmpStream(coverJpg, coverBmp, cropped, originalThresholds);
+    bool success = JpegToBmpConverter::jpegFileToBmpStream(coverJpg, coverBmp, cropped, originalThresholds, shouldStop);
     // Explicitly close() files before calling Storage.remove()
     coverJpg.close();
     coverBmp.close();
@@ -926,7 +950,7 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     if (success) success = image_cache::commit(getCoverBmpPath(cropped, originalThresholds));
 
     if (!success) {
-      LOG_ERR("EBP", "Failed to generate BMP from cover image");
+      logBuildFailed("BMP from cover image", shouldStop);
       Storage.remove(image_cache::partPath(getCoverBmpPath(cropped, originalThresholds)).c_str());
     }
     LOG_DBG("EBP", "Generated BMP from JPG cover image, success: %s", success ? "yes" : "no");
@@ -937,7 +961,7 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     LOG_DBG("EBP", "Generating BMP from PNG cover image (%s mode%s)", cropped ? "cropped" : "fit",
             originalThresholds ? ", original thresholds" : "");
     const auto coverPngTempPath = getCachePath() + "/.cover.png";
-    if (!extractItemToFile(coverImageHref, coverPngTempPath)) return false;
+    if (!extractItemToFile(coverImageHref, coverPngTempPath, shouldStop)) return false;
 
     HalFile coverPng;
     if (!Storage.openFileForRead("EBP", coverPngTempPath, coverPng)) {
@@ -949,7 +973,7 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
                                   coverBmp)) {
       return false;
     }
-    bool success = PngToBmpConverter::pngFileToBmpStream(coverPng, coverBmp, cropped, originalThresholds);
+    bool success = PngToBmpConverter::pngFileToBmpStream(coverPng, coverBmp, cropped, originalThresholds, shouldStop);
     // Explicitly close() files before calling Storage.remove()
     coverPng.close();
     coverBmp.close();
@@ -959,7 +983,7 @@ bool Epub::generateCoverBmp(bool cropped, bool originalThresholds) const {
     if (success) success = image_cache::commit(getCoverBmpPath(cropped, originalThresholds));
 
     if (!success) {
-      LOG_ERR("EBP", "Failed to generate BMP from PNG cover image");
+      logBuildFailed("BMP from PNG cover image", shouldStop);
       Storage.remove(image_cache::partPath(getCoverBmpPath(cropped, originalThresholds)).c_str());
     }
     LOG_DBG("EBP", "Generated BMP from PNG cover image, success: %s", success ? "yes" : "no");
@@ -995,14 +1019,14 @@ bool Epub::generateThumbBmp(int height) const {
   return generateThumbBmpForCover(height, bookMetadataCache->coreMetadata.coverItemHref);
 }
 
-bool Epub::generateThumbBmpFromSource(int height) {
+bool Epub::generateThumbBmpFromSource(int height, bool (*shouldStop)()) {
   if (image_cache::bmpReady(getThumbBmpPath(height))) return true;
   if (image_cache::unavailable(getThumbBmpPath(height))) return false;
   if (Txt::isTxtOrMd(filepath)) {
     std::string companionCover = Txt::findCompanionCoverImage(filepath);
     if (companionCover.empty()) return false;
     setupCacheDir();
-    return generateThumbBmpForCover(height, companionCover);
+    return generateThumbBmpForCover(height, companionCover, shouldStop);
   }
   // Parser input and metadata outlive parsing but exceed the small task stack budget.
   auto metadata = makeUniqueNoThrow<BookMetadataCache::BookMetadata>();
@@ -1026,10 +1050,10 @@ bool Epub::generateThumbBmpFromSource(int height) {
   // The cover of a protected book is encrypted like everything else.
   if (!decryptor && !openProtection()) return false;
   setupCacheDir();
-  return generateThumbBmpForCover(height, metadata->coverItemHref);
+  return generateThumbBmpForCover(height, metadata->coverItemHref, shouldStop);
 }
 
-bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHref) const {
+bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHref, bool (*shouldStop)()) const {
   if (coverImageHref.empty()) {
     LOG_DBG("EBP", "No known cover image for thumbnail");
     return false;
@@ -1042,7 +1066,7 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
   if (FsHelpers::hasJpgExtension(coverImageHref)) {
     LOG_DBG("EBP", "Generating thumb BMP from JPG cover image");
     const auto coverJpgTempPath = getCachePath() + "/.cover.jpg";
-    if (!extractItemToFile(coverImageHref, coverJpgTempPath)) return false;
+    if (!extractItemToFile(coverImageHref, coverJpgTempPath, shouldStop)) return false;
 
     HalFile coverJpg;
     if (!Storage.openFileForRead("EBP", coverJpgTempPath, coverJpg)) {
@@ -1058,7 +1082,7 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     int THUMB_TARGET_WIDTH = height * 0.6;
     int THUMB_TARGET_HEIGHT = height;
     bool success = JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(coverJpg, thumbBmp, THUMB_TARGET_WIDTH,
-                                                                       THUMB_TARGET_HEIGHT);
+                                                                       THUMB_TARGET_HEIGHT, shouldStop);
     // Explicitly close() files before calling Storage.remove()
     coverJpg.close();
     thumbBmp.close();
@@ -1068,7 +1092,7 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     if (success) success = image_cache::commit(getThumbBmpPath(height));
 
     if (!success) {
-      LOG_ERR("EBP", "Failed to generate thumb BMP from JPG cover image");
+      logBuildFailed("thumb BMP from JPG cover image", shouldStop);
       Storage.remove(image_cache::partPath(getThumbBmpPath(height)).c_str());
     }
     LOG_DBG("EBP", "Generated thumb BMP from JPG cover image, success: %s", success ? "yes" : "no");
@@ -1076,7 +1100,7 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
   } else if (FsHelpers::hasPngExtension(coverImageHref)) {
     LOG_DBG("EBP", "Generating thumb BMP from PNG cover image");
     const auto coverPngTempPath = getCachePath() + "/.cover.png";
-    if (!extractItemToFile(coverImageHref, coverPngTempPath)) return false;
+    if (!extractItemToFile(coverImageHref, coverPngTempPath, shouldStop)) return false;
 
     HalFile coverPng;
     if (!Storage.openFileForRead("EBP", coverPngTempPath, coverPng)) {
@@ -1089,8 +1113,8 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     }
     int THUMB_TARGET_WIDTH = height * 0.6;
     int THUMB_TARGET_HEIGHT = height;
-    bool success =
-        PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(coverPng, thumbBmp, THUMB_TARGET_WIDTH, THUMB_TARGET_HEIGHT);
+    bool success = PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(coverPng, thumbBmp, THUMB_TARGET_WIDTH,
+                                                                     THUMB_TARGET_HEIGHT, shouldStop);
     // Explicitly close() files before calling Storage.remove()
     coverPng.close();
     thumbBmp.close();
@@ -1100,7 +1124,7 @@ bool Epub::generateThumbBmpForCover(int height, const std::string& coverImageHre
     if (success) success = image_cache::commit(getThumbBmpPath(height));
 
     if (!success) {
-      LOG_ERR("EBP", "Failed to generate thumb BMP from PNG cover image");
+      logBuildFailed("thumb BMP from PNG cover image", shouldStop);
       Storage.remove(image_cache::partPath(getThumbBmpPath(height)).c_str());
     }
     LOG_DBG("EBP", "Generated thumb BMP from PNG cover image, success: %s", success ? "yes" : "no");
@@ -1195,14 +1219,15 @@ bool Epub::readItemContentsToStream(const std::string& itemHref, Print& out, con
   return ZipFile(filepath).readFileToStream(path.c_str(), out, chunkSize, allowEarlyStop);
 }
 
-bool Epub::extractItemToFile(const std::string& itemHref, const std::string& destPath) const {
+bool Epub::extractItemToFile(const std::string& itemHref, const std::string& destPath, bool (*shouldStop)()) const {
   HalFile out;
   if (!Storage.openFileForWrite("EBP", destPath, out)) {
     return false;
   }
   // Large images dominate lazy extraction. Match the section streamer size to
   // halve SD read/write calls while adding only 8 KB of transient ZIP buffers.
-  const bool ok = readItemContentsToStream(itemHref, out, 8192);
+  StoppableSink sink(out, shouldStop);
+  const bool ok = readItemContentsToStream(itemHref, sink, 8192);
   out.flush();
   out.close();
   if (!ok) {

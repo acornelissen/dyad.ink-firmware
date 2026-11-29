@@ -49,7 +49,7 @@ class Epub {
   bool findContentOpfFile(std::string* contentOpfFile, ZipFile* sharedZip = nullptr) const;
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
                        bool metadataOnly = false, ZipFile* sharedZip = nullptr, bool normalizeLookup = false);
-  bool generateThumbBmpForCover(int height, const std::string& coverImageHref) const;
+  bool generateThumbBmpForCover(int height, const std::string& coverImageHref, bool (*shouldStop)() = nullptr) const;
   bool openProtection();
   bool parseTocNcxFile(ZipFile* sharedZip) const;
   bool parseTocNavFile(ZipFile* sharedZip) const;
@@ -73,18 +73,22 @@ class Epub {
   const std::string& getAuthor() const;
   const std::string& getLanguage() const;
   std::string getCoverBmpPath(bool cropped = false, bool originalThresholds = false) const;
-  bool generateCoverBmp(bool cropped = false, bool originalThresholds = false) const;
+  // `shouldStop`, when given, is asked as a JPEG or PNG cover is extracted and decoded. Once it returns true the
+  // build stops, leaves no file and returns false; a later call starts it again.
+  bool generateCoverBmp(bool cropped = false, bool originalThresholds = false, bool (*shouldStop)() = nullptr) const;
   std::string getThumbBmpPath() const;
   std::string getThumbBmpPath(int height) const;
   bool generateThumbBmp(int height) const;
-  // Locate the cover without building spine, TOC, or reading caches.
-  bool generateThumbBmpFromSource(int height);
+  // Locate the cover without building spine, TOC, or reading caches. `shouldStop` as for generateCoverBmp().
+  bool generateThumbBmpFromSource(int height, bool (*shouldStop)() = nullptr);
   uint8_t* readItemContentsToBytes(const std::string& itemHref, size_t* size = nullptr,
                                    bool trailingNullByte = false) const;
   bool readItemContentsToStream(const std::string& itemHref, Print& out, size_t chunkSize,
                                 bool allowEarlyStop = false) const;
-  // Extract an item to a file on SD. On failure the partial file is removed.
-  bool extractItemToFile(const std::string& itemHref, const std::string& destPath) const;
+  // Extract an item to a file on SD. On failure, or once `shouldStop` (asked before each chunk is written) returns
+  // true, the partial file is removed.
+  bool extractItemToFile(const std::string& itemHref, const std::string& destPath,
+                         bool (*shouldStop)() = nullptr) const;
   bool getItemSize(const std::string& itemHref, size_t* size) const;
   BookMetadataCache::SpineEntry getSpineItem(int spineIndex) const;
   BookMetadataCache::TocEntry getTocItem(int tocIndex) const;
