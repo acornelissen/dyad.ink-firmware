@@ -228,6 +228,8 @@ add_subdirectory(dyadink_gloss)
 add_test(NAME setting_help COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_setting_help.py)
 add_test(NAME english_overrides COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_english_overrides.py)
 add_test(NAME reader_exit_path COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_exit_path.py)
+add_test(NAME rename_moves_cover_state COMMAND ${Python3_EXECUTABLE}
+                                               ${CMAKE_CURRENT_SOURCE_DIR}/test_rename_moves_cover_state.py)
 add_test(NAME cover_layout_readers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_cover_layout_readers.py)
 add_test(NAME gen_pets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_gen_pets.py)
 
