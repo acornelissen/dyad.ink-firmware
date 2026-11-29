@@ -55,12 +55,6 @@ uint8_t percentFromPermille(const int16_t permille) {
 }
 }  // namespace
 
-namespace {
-// dyad.ink opens QuickPanelActivity instead of this panel (dip-7cg.52), so the
-// warmth here is the slider's own.
-void setLightWarmth(const uint8_t warmth) { Frontlight.setWarmth(warmth); }
-}  // namespace
-
 FrontlightPanelActivity::FrontlightPanelActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : Activity("FrontlightPanel", renderer, mappedInput), UiAppHost(renderer) {}
 
@@ -130,7 +124,7 @@ void FrontlightPanelActivity::onWarmthEvent(const fui::ActionEvent& event, void*
   auto* self = static_cast<FrontlightPanelActivity*>(user);
   if (event.dragPermille < 0) return;
   self->warmth = percentFromPermille(event.dragPermille);
-  setLightWarmth(self->warmth);
+  Frontlight.setWarmth(self->warmth);
 }
 
 void FrontlightPanelActivity::onToggleEvent(const fui::ActionEvent&, void* user) {
@@ -222,7 +216,7 @@ void FrontlightPanelActivity::adjustWarmth(const int delta) {
   if (next > 100) next = 100;
   if (next == warmth) return;
   warmth = static_cast<uint8_t>(next);
-  setLightWarmth(warmth);
+  Frontlight.setWarmth(warmth);
   requestUpdate();
 }
 
@@ -287,11 +281,6 @@ void FrontlightPanelActivity::loop() {
                                        [this] { adjustBrightness(-BRIGHTNESS_STEP); });
   buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right},
                                        [this] { adjustBrightness(BRIGHTNESS_STEP); });
-  // Warmth is a touch slider; button-only boards step it with Up/Down instead.
-  if (!mappedInput.hasTouch() && Frontlight.hasColorTemperature()) {
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Up}, [this] { adjustWarmth(-BRIGHTNESS_STEP); });
-    buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Down}, [this] { adjustWarmth(BRIGHTNESS_STEP); });
-  }
 }
 
 int FrontlightPanelActivity::computePanelBottom() const {
@@ -388,13 +377,11 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
   }
 
   if (Frontlight.present()) {
-    int16_t top = screen.contentRect().y;
     addSliderRow(screen, tr(STR_BRIGHTNESS), brightness, ACTION_BRIGHTNESS, ACTION_BRIGHTNESS_STEP,
                  /*showToggle=*/!slideSwitchOwnsLight());
     if (Frontlight.hasColorTemperature()) {
       addSliderRow(screen, tr(STR_WARMTH), warmth, ACTION_WARMTH, ACTION_WARMTH_STEP, /*showToggle=*/false);
     }
-    (void)top;
     screen.spacer(theme.spaceSm);
   }
 
