@@ -22,7 +22,7 @@ english = (ROOT / "lib/I18n/translations/english.yaml").read_text()
 # Only dyad.ink arranges, before the row items are built from the rows.
 constructor = source[source.index("EpubReaderMenuActivity::EpubReaderMenuActivity("):]
 constructor = constructor[: constructor.index("\n}\n")]
-call = re.search(r"#if FREEINK_DEVICE_DYADINK\n\s*reader_menu_groups::arrange\(menuItems, moreItems\);.*\n#endif",
+call = re.search(r"#if FREEINK_DEVICE_DYADINK\n\s*reader_menu_groups::arrange\(menuItems\);.*\n#endif",
                  constructor)
 assert call, constructor
 assert constructor.index(call.group(0)) < constructor.index("buildMenuRowItems();")
@@ -48,9 +48,9 @@ real = enum_names(header, "enum class MenuAction {")
 test = enum_names(stand_in, "enum class Action {")
 assert test == real + ["NEW_UPSTREAM_ROW"], (real, test)
 
-# Every row the menu can add lands in a group or under More, never unheaded at the end.
+# Every row the menu can add lands in a group, never unheaded among them.
 added = set(re.findall(r"items\.push_back\(\{MenuAction::(\w+),", source))
-placed = set(re.findall(r"Action::(\w+)", groups)) - {"MORE"}
+placed = set(re.findall(r"Action::(\w+)", groups))
 assert added, "buildMenuItems moved"
 assert added <= placed, sorted(added - placed)
 assert placed <= set(real), sorted(placed - set(real))
@@ -58,7 +58,7 @@ assert placed <= set(real), sorted(placed - set(real))
 # The headings, as Albert worded them (Display is Settings' own Display).
 for key, text in (("STR_GROUP_GO_TO", "Go to"), ("STR_GROUP_THIS_PAGE", "This page"),
                   ("STR_GROUP_PANEL_B", "Panel B"), ("STR_CAT_DISPLAY", "Display"),
-                  ("STR_GROUP_CONNECT", "Connect")):
+                  ("STR_GROUP_CONNECT", "Connect"), ("STR_MORE_ACTIONS", "More")):
     assert f'{key}: "{text}"\n' in english, key
     assert f"StrId::{key}" in groups, key
 print("Reader menu group checks passed")

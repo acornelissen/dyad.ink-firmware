@@ -31,12 +31,11 @@ class EpubReaderMenuActivity final : public UiListActivity {
     SYNC,
     DELETE_CACHE,
     DICTIONARY,
-    COMPANION,   // dip-q1f.5, dyad.ink spreads
-    SEARCH,      // dip-q1f.31, dyad.ink: search inside the book
-    PIN_PAGE,    // dip-q1f.24, dyad.ink spreads: pin a page to panel B, or unpin it
-    LOUPE,       // dip-q1f.27, dyad.ink: an image enlarged on panel B
-    WORD_NOTES,  // dip-q1f.25, dyad.ink spreads: the page's uncommon words on panel B
-    MORE         // dip-7cg.52: dyad.ink, the rarely used actions in one list
+    COMPANION,  // dip-q1f.5, dyad.ink spreads
+    SEARCH,     // dip-q1f.31, dyad.ink: search inside the book
+    PIN_PAGE,   // dip-q1f.24, dyad.ink spreads: pin a page to panel B, or unpin it
+    LOUPE,      // dip-q1f.27, dyad.ink: an image enlarged on panel B
+    WORD_NOTES  // dip-q1f.25, dyad.ink spreads: the page's uncommon words on panel B
   };
 
   struct MenuItem {
@@ -48,9 +47,6 @@ class EpubReaderMenuActivity final : public UiListActivity {
   static void toggleBluetooth();
   static void buildMenuItems(std::vector<MenuItem>& items, bool hasFootnotes, bool hasBookmarks, bool hasClippings);
 #if FREEINK_DEVICE_DYADINK
-  // dip-7cg.52: the rare actions, under More (reader_menu_groups::arrange).
-  std::vector<MenuItem> moreItems;
-  std::vector<const char*> moreLabels;
   // dip-q1f.24: the pin row's label, and whether it opens a screen (the
   // reader asks which page).
   void setPinRow(StrId label, bool opensScreen);
@@ -75,8 +71,8 @@ class EpubReaderMenuActivity final : public UiListActivity {
   // only refreshes rows whose values reflect live state.
 #if FREEINK_DEVICE_DYADINK
   // With Companion panel (dip-q1f.5), Search (dip-q1f.31), Pin a page (dip-q1f.24), Loupe (dip-q1f.27) and
-  // Word notes (dip-q1f.25).
-  static constexpr size_t MAX_MENU_ITEMS = 24;
+  // Word notes (dip-q1f.25): 24 rows at most, with two to spare.
+  static constexpr size_t MAX_MENU_ITEMS = 26;
 #else
   static constexpr size_t MAX_MENU_ITEMS = 19;
 #endif

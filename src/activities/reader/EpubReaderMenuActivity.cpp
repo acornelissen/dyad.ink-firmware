@@ -39,7 +39,7 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       bookProgressPercent(bookProgressPercent) {
   buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings);
 #if FREEINK_DEVICE_DYADINK
-  reader_menu_groups::arrange(menuItems, moreItems);  // dip-7cg.52
+  reader_menu_groups::arrange(menuItems);  // dip-7cg.52
 #endif
   buildMenuRowItems();
 }
@@ -197,20 +197,6 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     return;
   }
 
-#if FREEINK_DEVICE_DYADINK
-  if (selectedAction == MenuAction::MORE) {
-    moreLabels.clear();
-    for (const auto& item : moreItems) moreLabels.push_back(I18N.get(item.labelId));
-    optionPopup.show(tr(STR_MORE_ACTIONS), moreLabels.data(), static_cast<int>(moreLabels.size()), -1, [this](int idx) {
-      if (idx < 0 || idx >= static_cast<int>(moreItems.size())) return;
-      setResult(MenuResult{static_cast<int>(moreItems[idx].action), pendingOrientation, selectedPageTurnOption});
-      finish();
-    });
-    requestUpdate();
-    return;
-  }
-#endif
-
   if (selectedAction == MenuAction::NIGHT_MODE) {
     SETTINGS.screenInverted = SETTINGS.screenInverted == 0 ? 1 : 0;
     SETTINGS.saveToFile();
@@ -304,7 +290,7 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
              action == MenuAction::FOOTNOTES || action == MenuAction::VIEW_CLIPPINGS ||
              action == MenuAction::TEXT_SETTINGS || action == MenuAction::GO_TO_PERCENT ||
              action == MenuAction::DICTIONARY || action == MenuAction::COMPANION || action == MenuAction::WORD_NOTES ||
-             action == MenuAction::MORE || (action == MenuAction::PIN_PAGE && pinRowOpensScreen)) {
+             action == MenuAction::DISPLAY_QR || (action == MenuAction::PIN_PAGE && pinRowOpensScreen)) {
       menuRowItems[i].value = "\u203A";
     }
 #endif

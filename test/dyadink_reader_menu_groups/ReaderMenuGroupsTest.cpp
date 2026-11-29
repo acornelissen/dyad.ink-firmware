@@ -1,6 +1,7 @@
-// dyad.ink's reader menu in groups under headings, the rare actions under More.
+// dyad.ink's reader menu in groups under headings, the rare actions last, under More.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -35,7 +36,6 @@ enum class Action {
   PIN_PAGE,
   LOUPE,
   WORD_NOTES,
-  MORE,
   NEW_UPSTREAM_ROW,
 };
 
@@ -83,8 +83,7 @@ std::vector<Heading> headings(const std::vector<Item>& items) {
 
 TEST(ReaderMenuGroups, EveryRowUnderItsHeading) {
   std::vector<Item> items = built();
-  std::vector<Item> more;
-  reader_menu_groups::arrange(items, more);
+  reader_menu_groups::arrange(items);
 
   // clang-format off
   const std::vector<Action> expected = {
@@ -96,31 +95,27 @@ TEST(ReaderMenuGroups, EveryRowUnderItsHeading) {
       // Panel B
       Action::COMPANION, Action::WORD_NOTES,
       // Display
-      Action::TEXT_SETTINGS, Action::NIGHT_MODE, Action::FRONTLIGHT, Action::ROTATE_SCREEN, Action::AUTO_PAGE_TURN,
+      Action::TEXT_SETTINGS, Action::NIGHT_MODE, Action::FRONTLIGHT,
       // Connect
       Action::SYNC, Action::BLUETOOTH,
-      Action::MORE,
+      // More
+      Action::ROTATE_SCREEN, Action::AUTO_PAGE_TURN, Action::SCREENSHOT, Action::DISPLAY_QR, Action::DELETE_CACHE,
   };
   // clang-format on
   EXPECT_EQ(actions(items), expected);
   const std::vector<Heading> expectedHeadings = {
       {0, StrId::STR_GROUP_GO_TO},  {7, StrId::STR_GROUP_THIS_PAGE}, {12, StrId::STR_GROUP_PANEL_B},
-      {14, StrId::STR_CAT_DISPLAY}, {19, StrId::STR_GROUP_CONNECT},
+      {14, StrId::STR_CAT_DISPLAY}, {17, StrId::STR_GROUP_CONNECT},  {19, StrId::STR_MORE_ACTIONS},
   };
   EXPECT_EQ(headings(items), expectedHeadings);
-  EXPECT_EQ(actions(more), (std::vector<Action>{Action::SCREENSHOT, Action::DISPLAY_QR, Action::DELETE_CACHE}));
 }
 
 TEST(ReaderMenuGroups, RowsKeepTheirLabels) {
   std::vector<Item> items = built();
-  std::vector<Item> more;
-  reader_menu_groups::arrange(items, more);
+  reader_menu_groups::arrange(items);
 
   for (const Item& item : items) {
-    const StrId label = item.action == Action::PIN_PAGE ? StrId::STR_PIN_PAGE
-                        : item.action == Action::MORE   ? StrId::STR_MORE_ACTIONS
-                                                        : StrId::STR_ROW;
-    EXPECT_EQ(item.labelId, label);
+    EXPECT_EQ(item.labelId, item.action == Action::PIN_PAGE ? StrId::STR_PIN_PAGE : StrId::STR_ROW);
   }
 }
 
@@ -131,8 +126,7 @@ TEST(ReaderMenuGroups, AbsentRowsDoNotShow) {
   std::vector<Item> items = built({Action::FOOTNOTES, Action::BOOKMARKS, Action::VIEW_CLIPPINGS, Action::COMPANION,
                                    Action::PIN_PAGE, Action::WORD_NOTES, Action::LOUPE, Action::FRONTLIGHT,
                                    Action::BLUETOOTH, Action::DICTIONARY, Action::SYNC});
-  std::vector<Item> more;
-  reader_menu_groups::arrange(items, more);
+  reader_menu_groups::arrange(items);
 
   // clang-format off
   const std::vector<Action> expected = {
@@ -141,22 +135,24 @@ TEST(ReaderMenuGroups, AbsentRowsDoNotShow) {
       // This page
       Action::TOGGLE_BOOKMARK, Action::SAVE_CLIPPING,
       // Display
-      Action::TEXT_SETTINGS, Action::NIGHT_MODE, Action::ROTATE_SCREEN, Action::AUTO_PAGE_TURN,
-      Action::MORE,
+      Action::TEXT_SETTINGS, Action::NIGHT_MODE,
+      // More
+      Action::ROTATE_SCREEN, Action::AUTO_PAGE_TURN, Action::SCREENSHOT, Action::DISPLAY_QR, Action::DELETE_CACHE,
   };
   // clang-format on
   EXPECT_EQ(actions(items), expected);
   // Panel B and Connect have no rows here, so no headings.
-  const std::vector<Heading> expectedHeadings = {
-      {0, StrId::STR_GROUP_GO_TO}, {4, StrId::STR_GROUP_THIS_PAGE}, {6, StrId::STR_CAT_DISPLAY}};
+  const std::vector<Heading> expectedHeadings = {{0, StrId::STR_GROUP_GO_TO},
+                                                 {4, StrId::STR_GROUP_THIS_PAGE},
+                                                 {6, StrId::STR_CAT_DISPLAY},
+                                                 {8, StrId::STR_MORE_ACTIONS}};
   EXPECT_EQ(headings(items), expectedHeadings);
 }
 
 // A group's heading goes to whichever of its rows comes first on this book.
 TEST(ReaderMenuGroups, TheFirstRowPresentCarriesTheHeading) {
-  std::vector<Item> items = built({Action::SYNC, Action::COMPANION});
-  std::vector<Item> more;
-  reader_menu_groups::arrange(items, more);
+  std::vector<Item> items = built({Action::SYNC, Action::COMPANION, Action::ROTATE_SCREEN, Action::AUTO_PAGE_TURN});
+  reader_menu_groups::arrange(items);
 
   const auto at = [&](const Action action) {
     for (const Item& item : items) {
@@ -166,41 +162,44 @@ TEST(ReaderMenuGroups, TheFirstRowPresentCarriesTheHeading) {
   };
   EXPECT_EQ(at(Action::BLUETOOTH), StrId::STR_GROUP_CONNECT);
   EXPECT_EQ(at(Action::WORD_NOTES), StrId::STR_GROUP_PANEL_B);
+  EXPECT_EQ(at(Action::SCREENSHOT), StrId::STR_MORE_ACTIONS);
   EXPECT_EQ(at(Action::SYNC), StrId::STR_ROW);
   EXPECT_EQ(at(Action::COMPANION), StrId::STR_ROW);
+  EXPECT_EQ(at(Action::ROTATE_SCREEN), StrId::STR_ROW);
 }
 
 TEST(ReaderMenuGroups, EachHeadingShowsOnce) {
   std::vector<Item> items = built();
-  std::vector<Item> more;
-  reader_menu_groups::arrange(items, more);
-  EXPECT_EQ(headings(items).size(), 5u);
-  for (const Item& item : more) EXPECT_EQ(item.heading, StrId::STR_NONE_OPT);
+  reader_menu_groups::arrange(items);
+  EXPECT_EQ(headings(items).size(), 6u);
 }
 
-// A row upstream adds later shows rather than vanishing: after the groups,
-// still above More.
+// A row upstream adds later shows rather than vanishing: after the other
+// groups, unheaded, with More still last.
 TEST(ReaderMenuGroups, AnUnnamedRowStaysBeforeMore) {
   std::vector<Item> items = built();
   items.push_back({Action::NEW_UPSTREAM_ROW, StrId::STR_ROW});
-  std::vector<Item> more;
-  reader_menu_groups::arrange(items, more);
+  reader_menu_groups::arrange(items);
 
-  ASSERT_GE(items.size(), 2u);
-  EXPECT_EQ(items[items.size() - 2].action, Action::NEW_UPSTREAM_ROW);
-  EXPECT_EQ(items[items.size() - 2].heading, StrId::STR_NONE_OPT);
-  EXPECT_EQ(items.back().action, Action::MORE);
-  EXPECT_EQ(items.back().labelId, StrId::STR_MORE_ACTIONS);
+  const std::vector<Action> order = actions(items);
+  const size_t row = std::find(order.begin(), order.end(), Action::NEW_UPSTREAM_ROW) - order.begin();
+  ASSERT_GT(row, 0u);
+  ASSERT_LT(row + 1, items.size());
+  EXPECT_EQ(items[row - 1].action, Action::BLUETOOTH);
+  EXPECT_EQ(items[row].heading, StrId::STR_NONE_OPT);
+  EXPECT_EQ(items[row + 1].action, Action::ROTATE_SCREEN);
+  EXPECT_EQ(items[row + 1].heading, StrId::STR_MORE_ACTIONS);
+  EXPECT_EQ(items.back().action, Action::DELETE_CACHE);
 }
 
-TEST(ReaderMenuGroups, NoMoreRowWithoutRareRows) {
-  std::vector<Item> items = built({Action::SCREENSHOT, Action::DISPLAY_QR, Action::DELETE_CACHE});
-  std::vector<Item> more = {{Action::SCREENSHOT, StrId::STR_ROW}};  // left from before: cleared
-  reader_menu_groups::arrange(items, more);
+TEST(ReaderMenuGroups, AnEmptyMoreGroupShowsNoHeading) {
+  std::vector<Item> items = built(
+      {Action::ROTATE_SCREEN, Action::AUTO_PAGE_TURN, Action::SCREENSHOT, Action::DISPLAY_QR, Action::DELETE_CACHE});
+  reader_menu_groups::arrange(items);
 
-  EXPECT_TRUE(more.empty());
   EXPECT_EQ(items.back().action, Action::BLUETOOTH);
-  for (const Item& item : items) EXPECT_NE(item.action, Action::MORE);
+  EXPECT_EQ(headings(items).size(), 5u);
+  for (const Item& item : items) EXPECT_NE(item.heading, StrId::STR_MORE_ACTIONS);
 }
 
 }  // namespace
