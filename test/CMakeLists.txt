@@ -135,6 +135,7 @@ add_subdirectory(ble_remote_turn_gate)
 add_subdirectory(build_ahead)
 add_subdirectory(build_timing)
 add_subdirectory(wifi_rejoin_hint)
+add_subdirectory(absent_codepoints)
 
 # Suites that build themselves with run.sh. They need ArduinoJson at the version
 # platformio.ini pins, which a checkout without PlatformIO packages (CI) lacks.

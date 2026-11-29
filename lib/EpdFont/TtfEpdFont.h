@@ -49,6 +49,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "AbsentCodepoints.h"
 #include "ComplexShaper.h"
 #include "EpdFont.h"
 #include "EpdFontData.h"
@@ -158,6 +159,8 @@ class TtfEpdFont {
     freeink::font::PsramVector<EpdGlyph> glyphs;
     freeink::font::PsramVector<uint32_t> cps;
     freeink::font::PsramVector<uint16_t> slot;
+    // Codepoints this face has no glyph for (curly quotes in a font without them).
+    AbsentCodepoints<8> absent;
     // Kern pair cache ((left<<32)|right → 4.4 value), sorted by key. Kerning
     // resolves through FtFont (legacy 'kern' table, then the GPOS 'kern'
     // feature) once per pair, then serves from here — getKerning runs for

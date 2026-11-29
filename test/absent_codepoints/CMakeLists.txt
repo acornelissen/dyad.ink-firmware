@@ -1,0 +1,3 @@
+add_executable(AbsentCodepointsTest AbsentCodepointsTest.cpp)
+target_link_libraries(AbsentCodepointsTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(AbsentCodepointsTest)
