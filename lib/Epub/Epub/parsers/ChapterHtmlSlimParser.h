@@ -261,6 +261,8 @@ class ChapterHtmlSlimParser {
   size_t readAheadFill_ = 0;
   size_t readAheadPos_ = 0;
   uint32_t parseStartTime_ = 0;
+  // The next up to PARSE_BUFFER_SIZE bytes of parseFile_, through readAhead_ when there is one.
+  size_t readParseChunk(void* buf);
 
   void updateEffectiveInlineStyle();
   void startNewTextBlock(const BlockStyle& blockStyle, bool paragraphEnd = true);

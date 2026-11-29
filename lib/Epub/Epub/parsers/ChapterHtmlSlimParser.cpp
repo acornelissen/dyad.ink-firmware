@@ -3003,28 +3003,31 @@ bool ChapterHtmlSlimParser::detectBodyFont() {
     return false;
   }
   probe->attach(xmlParser_);
+  // The scan starts at the top of the file, so the bytes parsed are also the file position.
+  const size_t fileSize = parseFile_.size();
   size_t consumed = 0;
-  while (parseFile_.available() > 0 && consumed < BODY_FONT_SCAN_BYTES) {
+  while (consumed < fileSize && consumed < BODY_FONT_SCAN_BYTES) {
     void* const buffer = XML_GetBuffer(xmlParser_, PARSE_BUFFER_SIZE);
     if (!buffer) {
       LOG_ERR("EHP", "OOM: body font scan buffer");
       return false;
     }
-    const size_t length = parseFile_.read(buffer, PARSE_BUFFER_SIZE);
+    const size_t length = readParseChunk(buffer);
     if (length == 0) {
       LOG_ERR("EHP", "Body font scan read failed");
       return false;
     }
     consumed += length;
-    if (XML_ParseBuffer(xmlParser_, static_cast<int>(length), parseFile_.available() == 0) == XML_STATUS_ERROR) {
+    if (XML_ParseBuffer(xmlParser_, static_cast<int>(length), consumed >= fileSize) == XML_STATUS_ERROR) {
       // The layout pass reports malformed XML and handles tolerated trailing data.
       break;
     }
-    delay(1);
   }
   bodyFontFamily = probe->family();
   LOG_DBG("EHP", "Body font %08x from %u bytes (probe %u bytes)", static_cast<unsigned>(bodyFontFamily),
           static_cast<unsigned>(consumed), static_cast<unsigned>(sizeof(BodyFontProbe)));
+  readAheadFill_ = 0;
+  readAheadPos_ = 0;
   if (!XML_ParserReset(xmlParser_, nullptr) || !parseFile_.seek(0)) {
     LOG_ERR("EHP", "Failed to rewind after body font scan");
     return false;
@@ -3114,6 +3117,22 @@ bool ChapterHtmlSlimParser::beginParse() {
   return true;
 }
 
+size_t ChapterHtmlSlimParser::readParseChunk(void* const buf) {
+  if (!readAhead_) {
+    const int got = parseFile_.read(buf, PARSE_BUFFER_SIZE);
+    return got > 0 ? static_cast<size_t>(got) : 0;
+  }
+  if (readAheadPos_ == readAheadFill_) {
+    const int got = parseFile_.read(readAhead_.get(), READ_AHEAD_SIZE);
+    readAheadFill_ = got > 0 ? static_cast<size_t>(got) : 0;
+    readAheadPos_ = 0;
+  }
+  const size_t len = std::min(PARSE_BUFFER_SIZE, readAheadFill_ - readAheadPos_);
+  memcpy(buf, readAhead_.get() + readAheadPos_, len);
+  readAheadPos_ += len;
+  return len;
+}
+
 ChapterHtmlSlimParser::ParseStatus ChapterHtmlSlimParser::parseStep() {
   if (stopRequested) return ParseStatus::Error;
   // Layout OOM latched during the previous buffer's callbacks: fail the build
@@ -3129,20 +3148,7 @@ ChapterHtmlSlimParser::ParseStatus ChapterHtmlSlimParser::parseStep() {
     return ParseStatus::Error;
   }
 
-  size_t len = 0;
-  if (readAhead_) {
-    if (readAheadPos_ == readAheadFill_) {
-      const int got = parseFile_.read(readAhead_.get(), READ_AHEAD_SIZE);
-      readAheadFill_ = got > 0 ? static_cast<size_t>(got) : 0;
-      readAheadPos_ = 0;
-    }
-    len = std::min(PARSE_BUFFER_SIZE, readAheadFill_ - readAheadPos_);
-    memcpy(buf, readAhead_.get() + readAheadPos_, len);
-    readAheadPos_ += len;
-  } else {
-    len = parseFile_.read(buf, PARSE_BUFFER_SIZE);
-  }
-
+  const size_t len = readParseChunk(buf);
   if (len == 0 && parseFile_.available() > 0) {
     LOG_ERR("EHP", "File read error");
     return ParseStatus::Error;

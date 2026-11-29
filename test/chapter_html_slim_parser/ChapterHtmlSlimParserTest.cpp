@@ -1721,6 +1721,44 @@ TEST_F(PublisherBodyFontTest, LongChapterRewindsBeforeLayingOutTheFirstPage) {
   EXPECT_EQ(fontFor("Lastaccent"), 902100);
 }
 
+TEST_F(PublisherBodyFontTest, BodyFontScanReadsThroughTheReadAhead) {
+  std::string html = "<html><body><p class='indent'>First ";
+  for (size_t i = 0; i < 20000; ++i) html += "prose ";
+  html += "</p><p class='block'>Lastaccent</p></body></html>";
+  const size_t readAheadReads = (html.size() + 8191) / 8192;
+
+  halMemoryTestPsramBytes = 8u << 20;
+  HalFileTest::reads = 0;
+  parse(html);
+  halMemoryTestPsramBytes = 0;
+
+  // The scan's 64 KB are 8 reads of 8 KB, not 64 of 1 KB; the layout pass then reads the file once more.
+  EXPECT_LE(HalFileTest::reads, static_cast<int>(64 / 8 + readAheadReads + 2));
+  EXPECT_EQ(parser.bodyFontFamily, CssParser::hashFontFamily("EBGaramond"));
+  // The layout pass starts again at the top of the file, not in the scan's last read.
+  EXPECT_EQ(fontFor("First"), 0);
+  EXPECT_EQ(fontFor("Lastaccent"), 902100);
+}
+
+TEST_F(PublisherBodyFontTest, BodyFontScanFindsTheSameFamilyWithAndWithoutReadAhead) {
+  // Longer than the 64 KB scan: the accent family dominates the scanned part only.
+  std::string html = "<html><body>";
+  for (size_t i = 0; i < 700; ++i) html += "<p class='block'>Accent words in a quotation run on.</p>";
+  for (size_t i = 0; i < 1500; ++i) html += "<p class='indent'>Ordinary prose fills the rest of it.</p>";
+  html += "</body></html>";
+  ASSERT_GT(html.size(), 64u * 1024u);
+
+  parse(html);
+  const uint32_t plain = parser.bodyFontFamily;
+  parser.abortParse();
+  pages.clear();
+  halMemoryTestPsramBytes = 8u << 20;
+  parse(html);
+  halMemoryTestPsramBytes = 0;
+  EXPECT_EQ(parser.bodyFontFamily, plain);
+  EXPECT_EQ(plain, CssParser::hashFontFamily("Roboto"));
+}
+
 TEST_F(ChapterBlockDecorationTest, UnloadableVariantFallsBackToSectionFont) {
   EXPECT_EQ(TextBlock::renderFontId(renderer, 12345, 7), 7);
   installSyntheticVariants(renderer);
