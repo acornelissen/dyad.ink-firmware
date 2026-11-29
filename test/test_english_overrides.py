@@ -21,6 +21,12 @@ class EnglishOverridesTest(unittest.TestCase):
         codes, _, _, _, strings, _ = load_translations(TRANSLATIONS)
         self.assertEqual(strings["STR_SLEEP_SCREEN"][codes.index("EN")], "Sleep Screen")
 
+    def test_an_override_that_changes_a_printf_format_is_refused(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write('STR_PLUGIN_UNINSTALL_CONFIRM: "Uninstall it?"\n')
+        with self.assertRaises(ValueError):
+            load_translations(TRANSLATIONS, english_overrides=f.name)
+
     def test_an_unknown_key_is_refused(self):
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
             f.write('STR_NOT_A_REAL_KEY: "x"\n')

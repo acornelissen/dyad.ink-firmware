@@ -233,6 +233,7 @@ def load_translations(
 
     # A board's English overrides (custom_i18n_english_overrides): same keys,
     # different English text, e.g. dyad.ink's sentence-case labels.
+    original_english = dict(english_data)
     if english_overrides:
         for key, value in parse_yaml_file(english_overrides).items():
             if key.startswith("_"):
@@ -268,9 +269,12 @@ def load_translations(
     # must keep them, in the same order, or the call reads the wrong arguments.
     mismatches: List[str] = []
     for key in string_keys:
-        expected = printf_specifiers(english_data[key])
+        expected = printf_specifiers(original_english[key])
         if not expected:
             continue
+        overridden = printf_specifiers(english_data[key])
+        if overridden != expected:  # an override keeps them too
+            mismatches.append(f"{english_overrides}: {key} has {_listed(overridden)}; English has {_listed(expected)}")
         for lang_idx, fname in enumerate(ordered_files):
             found = printf_specifiers(translations[key][lang_idx])
             if fname != english_file and found != expected:
