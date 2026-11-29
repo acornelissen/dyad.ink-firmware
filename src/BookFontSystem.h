@@ -37,6 +37,14 @@ class BookFontSystem {
   /// Re-register a font id resolve() handed out earlier (after eviction or a reboot).
   bool load(int fontId);
 
+  /// Fonts kept loaded for one page: the block font, word slots, and a drop cap.
+  static constexpr size_t MAX_LOADED = TextBlock::MAX_WORD_FONTS + 2;
+  /// How many fonts stay loaded before the least recently used goes (at least 1). A caller
+  /// that draws more than one page from this cache can raise it; lowering it evicts at once.
+  /// close() restores MAX_LOADED. Each loaded font takes about 2.3 KB of internal RAM, and its
+  /// glyph caches in PSRAM grow to about 93 KB per face, 400-450 KB with all four faces.
+  void setCapacity(size_t fonts);
+
  private:
   struct Family {
     uint32_t hash = 0;
@@ -49,18 +57,17 @@ class BookFontSystem {
     uint32_t lastUse;
     std::unique_ptr<TtfEpdFont> font;
   };
-  // Block font, word slots, and a drop cap.
-  static constexpr size_t MAX_LOADED = TextBlock::MAX_WORD_FONTS + 2;
-
   static int fontIdFor(uint32_t family, uint8_t pointSize);
   bool readFamilyBytes(Family& family);
   bool loadFont(Family& family, uint8_t pointSize, int fontId);
+  void evictDownTo(size_t slots);
 
   std::shared_ptr<Epub> epub_;
   GfxRenderer* renderer_ = nullptr;
   std::vector<Family> families_;
   std::vector<Loaded> loaded_;
   uint32_t clock_ = 0;
+  size_t capacity_ = MAX_LOADED;
 };
 
 extern BookFontSystem bookFontSystem;

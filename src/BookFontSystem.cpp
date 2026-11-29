@@ -56,7 +56,7 @@ void BookFontSystem::open(const std::shared_ptr<Epub>& epub, GfxRenderer& render
   close();
   epub_ = epub;
   renderer_ = &renderer;
-  loaded_.reserve(MAX_LOADED);
+  loaded_.reserve(capacity_);
 
   std::vector<CssFontFace> faces;
   if (!CssParser::loadFontFaces(epub->getCachePath(), faces)) return;
@@ -91,6 +91,24 @@ void BookFontSystem::close() {
   loaded_.clear();
   families_.clear();
   epub_.reset();
+  capacity_ = MAX_LOADED;
+}
+
+void BookFontSystem::setCapacity(const size_t fonts) {
+  capacity_ = std::max<size_t>(fonts, 1);
+  if (loaded_.capacity() < capacity_) loaded_.reserve(capacity_);
+  evictDownTo(capacity_);
+}
+
+// Drop least recently used fonts until at most `slots` stay loaded.
+void BookFontSystem::evictDownTo(const size_t slots) {
+  while (loaded_.size() > slots) {
+    const auto oldest = std::min_element(loaded_.begin(), loaded_.end(),
+                                         [](const Loaded& a, const Loaded& b) { return a.lastUse < b.lastUse; });
+    renderer_->unregisterTtfFont(oldest->fontId);
+    renderer_->removeFont(oldest->fontId);
+    loaded_.erase(oldest);
+  }
 }
 
 int BookFontSystem::fontIdFor(const uint32_t family, const uint8_t pointSize) {
@@ -163,13 +181,7 @@ bool BookFontSystem::loadFont(Family& family, const uint8_t pointSize, const int
   }
   if (!readFamilyBytes(family)) return false;
 
-  if (loaded_.size() >= MAX_LOADED) {
-    const auto oldest = std::min_element(loaded_.begin(), loaded_.end(),
-                                         [](const Loaded& a, const Loaded& b) { return a.lastUse < b.lastUse; });
-    renderer_->unregisterTtfFont(oldest->fontId);
-    renderer_->removeFont(oldest->fontId);
-    loaded_.erase(oldest);
-  }
+  evictDownTo(capacity_ - 1);  // a slot for the font about to load
   auto font = makeUniqueNoThrow<TtfEpdFont>();
   if (!font) {
     LOG_ERR("BKF", "OOM: TtfEpdFont @%upt", pointSize);
