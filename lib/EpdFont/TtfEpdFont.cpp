@@ -365,6 +365,7 @@ void TtfEpdFont::flushFace(Face& f) {
   f.glyphs.clear();
   f.cps.clear();
   f.slot.clear();
+  f.absent.clear();
   f.kernKeys.clear();
   f.kernVals.clear();
   f.coreUsed = 0;
@@ -454,6 +455,7 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp, const bool al
     const auto it = std::lower_bound(f.cps.begin(), f.cps.end(), cp);
     if (it != f.cps.end() && *it == cp) return &f.glyphs[f.slot[static_cast<size_t>(it - f.cps.begin())]];
   }
+  if (f.absent.contains(cp)) return nullptr;
   const build_timing::FaultScope timing(build_timing::GLYPH);
 
   // Resolve to a glyph ID: cmap first, then the GSUB result for the ligature
@@ -461,7 +463,10 @@ const EpdGlyph* TtfEpdFont::faultGlyph(Face& f, const uint32_t cp, const bool al
   // Shaped glyph tokens name a glyph ID directly (ShapingTokens.h).
   freeink::font::FtFont::GlyphId gid = shaping::isGlyphToken(cp) ? shaping::glyphTokenId(cp) : f.ft->glyphId(cp);
   if (gid == 0 && cp >= 0xFB00u && cp <= 0xFB04u) gid = f.ligGid[cp - 0xFB00u];
-  if (gid == 0 && cp != REPLACEMENT_GLYPH) return nullptr;
+  if (gid == 0 && cp != REPLACEMENT_GLYPH) {
+    f.absent.add(cp);
+    return nullptr;
+  }
 
   const size_t faceIdx = static_cast<size_t>(&f - faces_);
   FaceLock lock(master_ ? master_ : this, faceIdx);
@@ -630,19 +635,21 @@ int8_t TtfEpdFont::faultKern(Face& f, const uint32_t leftCp, const uint32_t righ
   if (k4 < -128) k4 = -128;
   if (k4 > 127) k4 = 127;
 
-  // Text uses few distinct pairs; the cap only guards against pathological
-  // content churning the cache without bound.
-  static constexpr size_t kKernCap = 512;
+  // A chapter of Latin text passes 512 pairs in a style, and a clear makes each
+  // pair fault again (a GPOS walk). 2048 leaves room for a book's pairs; only
+  // content churning past that pays a full clear. A pair costs 9 bytes: 18 KB a
+  // face at the cap, in PSRAM like all TrueType state.
+  static constexpr size_t kKernCap = 2048;
+  static constexpr size_t kKernStep = 512;
   if (f.kernKeys.size() >= kKernCap) {
     build_timing::noteKernClear();
     f.kernKeys.clear();
     f.kernVals.clear();
   }
-  // One-time exact reserve: with capacity pinned at the cap, the sorted
-  // inserts below never touch the allocator. Uncached result if the heap
-  // cannot fund the cache at all.
-  if (!reserveChecked(f.kernKeys, kKernCap, kKernCap, kKernCap) ||
-      !reserveChecked(f.kernVals, kKernCap, kKernCap, kKernCap)) {
+  // Exact reserves in 512-pair steps: the sorted inserts below touch the
+  // allocator once a step. Uncached result if the heap cannot fund the step.
+  if (!reserveChecked(f.kernKeys, f.kernKeys.size() + 1, kKernStep, kKernCap) ||
+      !reserveChecked(f.kernVals, f.kernVals.size() + 1, kKernStep, kKernCap)) {
     return static_cast<int8_t>(k4);
   }
   const auto it = std::lower_bound(f.kernKeys.begin(), f.kernKeys.end(), key);
