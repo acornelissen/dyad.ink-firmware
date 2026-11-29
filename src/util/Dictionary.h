@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "DictZip.h"
+
 // Result of an index search — file location of a definition without reading it.
 struct DictLocation {
   uint32_t offset = 0;  // byte offset in .dict data
@@ -249,6 +251,11 @@ class Dictionary {
   // The entry list of the current lookup. Allocated once when the dictionary
   // opens and reused by every lookup, so a lookup never allocates a container.
   std::unique_ptr<DictEntryList> entryList;
+
+  // The .dict.dz header and chunk table, read on the first lookup and kept
+  // while the dictionary is open (at most ~32KB, typically a few KB). Emptied
+  // by open() and after a lookup that ran out of memory.
+  DictZip::Info dictZipInfo;
 
   // Shared scan buffer: lookups are single-threaded and this avoids a
   // 256-byte array on the stack of every locate() call.

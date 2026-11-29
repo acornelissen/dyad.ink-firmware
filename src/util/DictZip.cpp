@@ -68,7 +68,7 @@ int chunkReadCb(uzlib_uncomp* u) {
 }
 
 bool extractChunkSlice(HalFile& file, uint32_t compressedOffset, uint32_t compressedSize, uint32_t discardSize,
-                       uint32_t extractSize, HalFile& outFile, ExtractError* outError) {
+                       uint32_t extractSize, uint8_t* out, ExtractError* outError) {
   const auto fail = [outError](ExtractError e) {
     if (outError) *outError = e;
     return false;
@@ -103,29 +103,23 @@ bool extractChunkSlice(HalFile& file, uint32_t compressedOffset, uint32_t compre
   // already comes through the callback. Set it after, which resets state.
   src->reader.setReadCallback(&chunkReadCb);
 
-  auto buf = makeUniqueNoThrow<uint8_t[]>(512);
-  if (!buf) return fail(ExtractError::LowMemory);
-
   // A decode failure after the callback hit an IO error is a read failure, not
   // a corrupt stream — keep the two distinguishable for the caller.
   const auto decodeFail = [&src, &fail] {
     return fail(src->readFailed ? ExtractError::ReadError : ExtractError::Decompress);
   };
 
-  uint32_t batch;
-  while (discardSize > 0) {
-    batch = discardSize < 512 ? discardSize : 512;
-    if (!src->reader.read(buf.get(), batch)) return decodeFail();
-    discardSize -= batch;
+  if (discardSize > 0) {
+    auto buf = makeUniqueNoThrow<uint8_t[]>(512);
+    if (!buf) return fail(ExtractError::LowMemory);
+    while (discardSize > 0) {
+      const uint32_t batch = discardSize < 512 ? discardSize : 512;
+      if (!src->reader.read(buf.get(), batch)) return decodeFail();
+      discardSize -= batch;
+    }
   }
 
-  while (extractSize > 0) {
-    batch = extractSize < 512 ? extractSize : 512;
-    if (!src->reader.read(buf.get(), batch)) return decodeFail();
-    if (outFile.write(buf.get(), batch) != batch) return fail(ExtractError::ReadError);
-    extractSize -= batch;
-  }
-
+  if (!src->reader.read(out, extractSize)) return decodeFail();
   return true;
 }
 
@@ -228,6 +222,7 @@ bool parse(HalFile& file, Info* info, ExtractError* outError) {
 
   info->dataOffset = static_cast<uint32_t>(file.position());
   const uint32_t fileSize = static_cast<uint32_t>(file.fileSize());
+  info->fileSize = fileSize;
   if (fileSize < 4) return fail(ExtractError::Decompress);
   if (!file.seekSet(fileSize - 4)) return fail(ExtractError::ReadError);
   uint8_t isizeRaw[4];
@@ -239,21 +234,28 @@ bool parse(HalFile& file, Info* info, ExtractError* outError) {
   return true;
 }
 
-bool extractEntry(const char* path, uint32_t offset, uint32_t size, HalFile& outFile, ExtractError* outError) {
+bool extractEntry(const char* path, uint32_t offset, uint32_t size, uint8_t* out, Info& info, ExtractError* outError) {
   const auto fail = [outError](ExtractError e) {
     if (outError) *outError = e;
     return false;
   };
   if (outError) *outError = ExtractError::None;
   if (size == 0) return true;
+  if (!out) return fail(ExtractError::ReadError);
 
   HalFile file;
   if (!Storage.openFileForRead("DICTZIP", path, file)) return fail(ExtractError::ReadError);
 
-  Info info;
-  // parse() reports its own cause: a header/table read failure is ReadError,
-  // a malformed/unsupported .dz is Decompress.
-  if (!parse(file, &info, outError)) return false;
+  // The chunk table is read two bytes at a time, up to 8192 entries; a lookup
+  // reuses the caller's copy unless the file has changed size since.
+  if (!info.valid || info.fileSize != static_cast<uint32_t>(file.fileSize())) {
+    // parse() reports its own cause: a header/table read failure is ReadError,
+    // a malformed/unsupported .dz is Decompress.
+    if (!parse(file, &info, outError)) {
+      info = Info{};  // gives a partly read table back to the heap
+      return false;
+    }
+  }
 
   // Reject ranges outside the uncompressed data (offset/size come from the
   // untrusted .idx). Subtraction form avoids uint32 overflow in offset + size
@@ -277,8 +279,9 @@ bool extractEntry(const char* path, uint32_t offset, uint32_t size, HalFile& out
 
     const uint32_t compOffset = info.dataOffset + info.chunkOffsets[chunk];
     const uint32_t compSize = info.chunkOffsets[chunk + 1] - info.chunkOffsets[chunk];
-    if (!extractChunkSlice(file, compOffset, compSize, localOffset, take, outFile, outError)) return false;
+    if (!extractChunkSlice(file, compOffset, compSize, localOffset, take, out, outError)) return false;
 
+    out += take;
     remaining -= take;
     if (remaining == 0) break;
   }

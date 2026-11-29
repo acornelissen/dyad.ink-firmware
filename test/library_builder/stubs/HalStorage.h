@@ -175,6 +175,10 @@ class HalFile {
     pos += size;
     return static_cast<int>(size);
   }
+  int read() {
+    uint8_t byte = 0;
+    return read(&byte, 1) == 1 ? byte : -1;
+  }
   size_t write(const uint8_t* data, size_t size) {
     if (size == 0) return 0;
     fake::writesByPath[path]++;

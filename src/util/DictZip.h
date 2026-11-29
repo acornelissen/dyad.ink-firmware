@@ -15,6 +15,7 @@ struct Info {
   uint32_t totalSize = 0;              // uncompressed size (gzip ISIZE trailer)
   uint16_t chunkLength = 0;            // uncompressed bytes per chunk
   std::vector<uint32_t> chunkOffsets;  // cumulative compressed offsets, chunkCount+1 entries
+  uint32_t fileSize = 0;               // size of the file this was parsed from
   bool valid = false;
 };
 
@@ -33,9 +34,14 @@ enum class ExtractError : uint8_t {
 // reports ReadError for a truncated/IO read or Decompress for a malformed file.
 bool parse(HalFile& file, Info* info, ExtractError* outError = nullptr);
 
-// Decompress the uncompressed byte range [offset, offset+size) into outFile.
-// On failure, *outError (if provided) reports the specific cause so callers can
-// distinguish low memory from IO from a corrupt file.
-bool extractEntry(const char* path, uint32_t offset, uint32_t size, HalFile& outFile, ExtractError* outError = nullptr);
+// Decompress the uncompressed byte range [offset, offset+size) into `out`,
+// which holds at least `size` bytes. `info` is the caller's copy of the file's
+// header, kept between calls: it is parsed again only when it is not valid or
+// the file's size has changed, and is left empty when parsing fails. On
+// failure, *outError (if provided) reports the specific cause so callers can
+// distinguish low memory from IO from a corrupt file, and `out` holds
+// unspecified bytes.
+bool extractEntry(const char* path, uint32_t offset, uint32_t size, uint8_t* out, Info& info,
+                  ExtractError* outError = nullptr);
 
 }  // namespace DictZip
