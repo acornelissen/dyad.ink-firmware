@@ -36,6 +36,15 @@ class SourceReferenceTest(unittest.TestCase):
             (path / ".piopm").write_text(json.dumps({"spec": {"uri": source_url}}))
             self.assertEqual(release_license.source_reference(path), source_url)
 
+    def test_git_dependency_without_metadata_points_to_platformio_ini(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "AnimatedGIF"
+            path.mkdir()
+            self.assertEqual(
+                release_license.source_reference(path),
+                "See the AnimatedGIF URL and commit in platformio.ini.",
+            )
+
     def test_missing_metadata_does_not_silently_omit_source(self):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "Missing source package metadata"):
@@ -45,6 +54,33 @@ class SourceReferenceTest(unittest.TestCase):
         with patch.object(release_license, "git", side_effect=["reader-sha", "pinned-sdk", "other-sdk"]):
             with self.assertRaisesRegex(ValueError, "SDK checkout differs"):
                 release_license.build_license("default", "owner/reader", Path("packages"))
+
+
+class HeaderTest(unittest.TestCase):
+    def header(self, **overrides):
+        arguments = dict(
+            title=release_license.DEFAULT_TITLE, environment="default",
+            source_url="https://example.org/reader", revision="reader-sha",
+            sdk_url=release_license.DEFAULT_SDK_URL, sdk_revision="sdk-sha",
+        )
+        arguments.update(overrides)
+        return release_license.release_header(**arguments)
+
+    def test_defaults_keep_the_upstream_title_and_sdk_link(self):
+        header = self.header()
+        self.assertEqual(header.splitlines()[0], "CrossPoint Reader firmware licenses")
+        self.assertIn("SDK source: https://github.com/Free-Ink/freeink-sdk/tree/sdk-sha\n", header)
+        self.assertIn("Use the SDK revision and library source packages", header)
+
+    def test_title_is_the_first_line(self):
+        self.assertEqual(self.header(title="Example firmware licenses").splitlines()[0], "Example firmware licenses")
+
+    def test_empty_sdk_url_leaves_out_the_sdk_line_and_revision_wording(self):
+        header = self.header(sdk_url="")
+        self.assertNotIn("SDK source", header)
+        self.assertNotIn("sdk-sha", header)
+        self.assertNotIn("SDK revision", header)
+        self.assertIn("Use the library source packages listed in this file.", header)
 
 
 if __name__ == "__main__":

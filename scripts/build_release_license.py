@@ -14,6 +14,7 @@ import subprocess
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 LIBRARY_NOTICES = {
     "Arduino-wolfSSL": ("LICENSING", "COPYING"),
+    "AnimatedGIF": ("LICENSE",),
     "ArduinoJson": ("LICENSE.txt",),
     "JPEGDEC": ("LICENSE",),
     "NimBLE-Arduino": ("LICENSE", "NOTICE"),
@@ -22,6 +23,8 @@ LIBRARY_NOTICES = {
     "SdFat": ("LICENSE.md",),
     "WebSockets": ("LICENSE",),
 }
+# Libraries that platformio.ini takes from a Git URL and commit: no .piopm file.
+GIT_DEPENDENCIES = {"AnimatedGIF", "JPEGDEC"}
 
 
 def git(*args: str) -> str:
@@ -49,19 +52,32 @@ def source_reference(directory: Path) -> str:
             f"{name}/{version}/{name}-{version}.tar.gz"
         )
     # Git dependencies keep their exact URL and revision in platformio.ini.
-    if directory.name == "JPEGDEC":
-        return "See the JPEGDEC URL and commit in platformio.ini."
+    if directory.name in GIT_DEPENDENCIES:
+        return f"See the {directory.name} URL and commit in platformio.ini."
     raise ValueError(f"Missing source package metadata: {directory}")
 
 
-def build_license(environment: str, repository: str, packages_dir: Path) -> str:
-    revision = git("rev-parse", "HEAD")
-    sdk_revision = git("rev-parse", "HEAD:freeink-sdk")
-    if git("-C", "freeink-sdk", "rev-parse", "HEAD") != sdk_revision:
-        raise ValueError("The SDK checkout differs from the recorded source revision.")
-    source_url = f"https://github.com/{repository}"
-    text = (
-        "CrossPoint Reader firmware licenses\n\n"
+DEFAULT_TITLE = "CrossPoint Reader firmware licenses"
+DEFAULT_SDK_URL = "https://github.com/Free-Ink/freeink-sdk"
+
+
+def release_header(
+    title: str,
+    environment: str,
+    source_url: str,
+    revision: str,
+    sdk_url: str,
+    sdk_revision: str,
+) -> str:
+    # An empty sdk_url means the SDK has no public source: name no SDK revision.
+    sdk_line = f"SDK source: {sdk_url}/tree/{sdk_revision}\n" if sdk_url else ""
+    use_line = (
+        "Use the SDK revision and library source packages listed in this file.\n"
+        if sdk_url
+        else "Use the library source packages listed in this file.\n"
+    )
+    return (
+        f"{title}\n\n"
         "Original CrossPoint code uses MIT, except where a file states other terms.\n"
         "Third-party code and assets keep their own licenses.\n"
         "The combined firmware executable uses GPLv3 because it includes wolfSSL.\n\n"
@@ -69,12 +85,27 @@ def build_license(environment: str, repository: str, packages_dir: Path) -> str:
         f"Notice collection environment: {environment}\n"
         f"Source archive: {source_url}/archive/{revision}.tar.gz\n"
         f"Source and patches: {source_url}/tree/{revision}\n"
-        f"SDK source: https://github.com/Free-Ink/freeink-sdk/tree/{sdk_revision}\n"
+        f"{sdk_line}"
         f"Build instructions: {source_url}/blob/{revision}/licenses/README.md\n\n"
         "GitHub's source archive omits SDK contents and downloaded libraries.\n"
-        "Use the SDK revision and library source packages listed in this file.\n"
+        f"{use_line}"
         "platformio.ini selects the platform, flags, and dependency patch scripts.\n"
     )
+
+
+def build_license(
+    environment: str,
+    repository: str,
+    packages_dir: Path,
+    title: str = DEFAULT_TITLE,
+    sdk_url: str = DEFAULT_SDK_URL,
+) -> str:
+    revision = git("rev-parse", "HEAD")
+    sdk_revision = git("rev-parse", "HEAD:freeink-sdk")
+    if git("-C", "freeink-sdk", "rev-parse", "HEAD") != sdk_revision:
+        raise ValueError("The SDK checkout differs from the recorded source revision.")
+    source_url = f"https://github.com/{repository}"
+    text = release_header(title, environment, source_url, revision, sdk_url, sdk_revision)
     text += section("CrossPoint MIT license", (PROJECT_DIR / "LICENSE").read_text())
     for path in sorted((PROJECT_DIR / "licenses").iterdir()):
         if path.is_file():
@@ -170,12 +201,19 @@ def main() -> None:
         "--packages-dir", type=Path,
         default=Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio")) / "packages",
     )
+    parser.add_argument("--title", default=DEFAULT_TITLE, help="first line of the file")
+    parser.add_argument(
+        "--sdk-url", default=DEFAULT_SDK_URL,
+        help="SDK repository URL for the SDK source line; empty leaves the line out",
+    )
     parser.add_argument(
         "--repository",
         default=os.environ.get("GITHUB_REPOSITORY", "crosspoint-reader/crosspoint-reader"),
     )
     args = parser.parse_args()
-    text = build_license(args.env, args.repository, args.packages_dir)
+    text = build_license(
+        args.env, args.repository, args.packages_dir, args.title, args.sdk_url
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(text, encoding="utf-8")
 

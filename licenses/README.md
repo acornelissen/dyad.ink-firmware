@@ -4,7 +4,7 @@ CrossPoint's original code uses the MIT license in the root `LICENSE` file.
 Third-party code and assets keep their own licenses.
 The combined firmware executable uses GPLv3 because it includes wolfSSL.
 
-The release `LICENSE` file includes the full license texts and third-party notices.
+The release license file includes the full license texts and third-party notices.
 Short references in the source point to the notices in this directory.
 These notices do not change the original licenses or grant extra permissions.
 
@@ -14,7 +14,7 @@ Corresponding Source means the source and scripts needed to rebuild the firmware
 GitHub provides a source archive for each release tag.
 That archive contains CrossPoint's code and patches, but it omits submodule contents and downloaded libraries.
 
-The release `LICENSE` identifies the source revision and the SDK revision.
+The release license file identifies the source revision and, for a public SDK, the SDK revision.
 It also lists the source packages for the libraries that PlatformIO downloads.
 Keep these sources and this license file available with the firmware downloads.
 
@@ -72,9 +72,12 @@ Keep these questions separate from the notice changes.
 ## Release files
 
 Run `python3 scripts/build_release_license.py --env <environment> --output <path>` after the firmware build.
-The script reads the installed dependency notices and writes one release `LICENSE` file.
+The script reads the installed dependency notices and writes one release license file.
 It does not download packages or create another source archive.
 
 For the final release, the workflow attaches the license file beside the firmware files.
+Pass `--title` to change the first line and `--sdk-url` to change the SDK source link.
+An empty `--sdk-url` leaves out the SDK source line and the SDK revision wording, for an SDK that is not public.
+Without flags the output keeps the CrossPoint title and the Free-Ink SDK link.
 Manual release candidate builds upload one firmware ZIP per device.
 The web footer links to the license information in this repository.
