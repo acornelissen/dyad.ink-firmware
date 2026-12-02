@@ -1284,12 +1284,14 @@ void setup() {
   allowSleepAt = millis() + (isSilentReboot ? 0 : 2000);
 }
 
+#ifdef CROSSPOINT_SERIAL_TEST_HOOKS
 static bool parseSerialNumber(const char* start, const char* end, long& value) {
   char* next;
   errno = 0;
   value = strtol(start, &next, 10);
   return next != start && next == end && errno != ERANGE && value >= 0;
 }
+#endif
 
 void loop() {
   resetTaskWatchdogIfSubscribed();  // dip-7cg.57
@@ -1325,7 +1327,7 @@ void loop() {
   scene.pageShown = homeShown || remoteContext;
   scene.storageBusy = activityManager.requiresExclusiveStorageLoop();
   scene.wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
-  const bool remoteActed = bleturner::tick(scene);
+  bool remoteActed = bleturner::tick(scene);
 
   if (activityManager.requiresExclusiveStorageLoop()) {
     // USB Drive handed the raw SD card to the host. Do not run screenshots,
@@ -1389,6 +1391,7 @@ void loop() {
         uint8_t* buf = display.getFrameBuffer();
         logSerial.write(buf, bufferSize);
         logSerial.printf("SCREENSHOT_END\n");
+#ifdef CROSSPOINT_SERIAL_TEST_HOOKS
       } else if (cmd.startsWith("KEY ")) {
         // CMD:KEY CONFIRM|BACK|HOME|NEXT|PREV: one click, as from a page turner.
         String key = cmd.substring(4);
@@ -1400,7 +1403,9 @@ void loop() {
                                     : key == "NEXT"  ? RemoteButton::Next
                                     : key == "PREV"  ? RemoteButton::Previous
                                                      : RemoteButton::None;
-        logSerial.print(mappedInputManager.injectRemoteClick(button) ? "KEY_OK\n" : "KEY_ERR\n");
+        const bool accepted = mappedInputManager.injectRemoteClick(button);
+        remoteActed |= accepted;
+        logSerial.print(accepted ? "KEY_OK\n" : "KEY_ERR\n");
       } else if (cmd == "LIGHT" || cmd.startsWith("LIGHT ")) {
         // CMD:LIGHT percent: frontlight brightness, 0 = off. Not saved.
         long percent;
@@ -1448,6 +1453,7 @@ void loop() {
         } else {
           logSerial.print("TAP_ERR\n");
         }
+#endif
       } else {
         bench::handle(cmd);
       }
@@ -1470,7 +1476,7 @@ void loop() {
 #endif
   lastActivityTime = hold.idleStart;
   const bool userInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
-                         halTiltSensor.hadActivity() || remoteActed || mappedInputManager.hasRemoteClick();
+                         halTiltSensor.hadActivity() || remoteActed;
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
   if (userInput || hold.resetIdle) {
@@ -1534,11 +1540,12 @@ void loop() {
   const bool powerDoubleClickEnabled =
       CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE;
 
-#ifndef CROSSPOINT_NO_AUTO_SLEEP
-#define CROSSPOINT_NO_AUTO_SLEEP 0
-#endif
+#if defined(CROSSPOINT_NO_AUTO_SLEEP) && CROSSPOINT_NO_AUTO_SLEEP
   // CROSSPOINT_NO_AUTO_SLEEP=1 keeps the device awake on a test bench; the power key still sleeps it.
-  const unsigned long sleepTimeoutMs = CROSSPOINT_NO_AUTO_SLEEP ? 0 : hold.sleepTimeoutMs;
+  const unsigned long sleepTimeoutMs = 0;
+#else
+  const unsigned long sleepTimeoutMs = hold.sleepTimeoutMs;
+#endif
   if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     bench::noteSleep("idle timeout");
