@@ -44,7 +44,10 @@ struct CrossPointSettings {{
   enum {{ {", ".join(slide) or "SLIDE_SWITCH_NONE"} }};
   {has_power_key}
 }};
-struct {{ bool present() const {{ return true; }} }} Frontlight;
+struct {{
+  bool present() const {{ return true; }}
+  bool hasColorTemperature() const {{ return true; }}
+}} Frontlight;
 struct {{ bool isAvailable() const {{ return true; }} }} halTiltSensor, halClock;
 bool slideSwitchOwnsLight() {{ return false; }}
 bool slideSwitchOwns(int) {{ return false; }}
