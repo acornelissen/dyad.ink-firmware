@@ -1,7 +1,6 @@
 // Plugin event delivery on the way into sleep, through the real drain and plugin HTTP code over a scripted
 // client: every request shares the sleep time limit, and what was not delivered stays queued, in order.
 #include <HalStorage.h>
-#include <RequestDeadline.h>
 #include <SecureHttpClient.h>
 
 #include <cassert>
@@ -47,14 +46,17 @@ void setUp(const std::string& events) {
   pluginevents::refreshSubscriptions();
 }
 
+// The sleep path's limits (main.cpp, SLEEP_DRAIN_LIMITS).
+constexpr pluginevents::DrainLimits SLEEP_LIMITS{4, 15000};
+
 uint32_t drainBeforeSleep() {
   const uint32_t started = millis();
-  pluginevents::drainBeforeSleep(nullptr);
+  pluginevents::drain(nullptr, 4, SLEEP_LIMITS);
   return millis() - started;
 }
 
 void sleepDeliveryStopsAtItsTimeLimit() {
-  constexpr uint32_t limit = pluginevents::SLEEP_DRAIN_TIME_LIMIT_MS;
+  constexpr uint32_t limit = SLEEP_LIMITS.maxElapsedMs;
 
   // The second acknowledgement never finishes: the first event is delivered, the rest wait.
   setUp(queued({"1", "2", "3", "4"}));
@@ -69,12 +71,12 @@ void sleepDeliveryStopsAtItsTimeLimit() {
   pluginevents::drain(nullptr);
   assert(fake::requestsStarted == 5 && !fake::files.count(outbox));
 
-  // Slow acknowledgements, 12 s each: two fit in the limit.
+  // Slow acknowledgements, 12 s each: one fits in the limit, the second is cut off.
   setUp(queued({"1", "2", "3", "4"}));
   fake::latencyMs = 12000;
   took = drainBeforeSleep();
   assert(took >= limit && took < limit + 100);
-  assert(file(outbox) == queued({"3", "4"}));
+  assert(file(outbox) == queued({"2", "3", "4"}));
 
   // A sleep image that never finishes downloading leaves the old one in place, and the event queued.
   setUp(queued({"1"}, "sleep.enter"));
