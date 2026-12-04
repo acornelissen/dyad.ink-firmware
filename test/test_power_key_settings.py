@@ -30,7 +30,7 @@ def block(source, signature):
 has_power_key = block(settings_header, "static bool hasPowerKey()")
 hidden = block(settings_list, "inline bool isHiddenOnDevice(")
 names = sorted(set(re.findall(r"StrId::(STR_\w+)", hidden)) |
-               {"STR_SHORT_PWR_BTN", "STR_POWER_DOUBLE_CLICK", "STR_PWR_BTN_FOOTNOTE_BACK", "STR_LANGUAGE"})
+               {"STR_SHORT_PWR_BTN", "STR_POWER_DOUBLE_CLICK", "STR_LANGUAGE"})
 slide = sorted(set(re.findall(r"CrossPointSettings::(SLIDE_SWITCH_\w+)", hidden)))
 
 program = f"""
@@ -55,7 +55,7 @@ bool slideSwitchOwns(int) {{ return false; }}
 int main(int, char** argv) {{
   const bool expected = std::strcmp(argv[1], "1") == 0;
   assert(CrossPointSettings::hasPowerKey() == expected);
-  for (StrId id : {{StrId::STR_SHORT_PWR_BTN, StrId::STR_POWER_DOUBLE_CLICK, StrId::STR_PWR_BTN_FOOTNOTE_BACK}}) {{
+  for (StrId id : {{StrId::STR_SHORT_PWR_BTN, StrId::STR_POWER_DOUBLE_CLICK}}) {{
     assert(isHiddenOnDevice(SettingInfo{{id}}) == !expected);
   }}
   assert(!isHiddenOnDevice(SettingInfo{{StrId::STR_LANGUAGE}}));

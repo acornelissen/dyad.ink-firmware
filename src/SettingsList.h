@@ -346,7 +346,6 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
     // Nothing to set without a power key.
     case StrId::STR_SHORT_PWR_BTN:
     case StrId::STR_POWER_DOUBLE_CLICK:
-    case StrId::STR_PWR_BTN_FOOTNOTE_BACK:
       return !CrossPointSettings::hasPowerKey();
     default:
       return false;
