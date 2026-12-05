@@ -969,13 +969,24 @@ void setup() {
     eegoWakeHeld = gpio.isPowerButtonPhysicallyPressed();
   }
 
+  // A board without a power key wakes on its keys, and the check above took no
+  // samples: commit the keys still held as the debounced state, with no press
+  // edge, so the checks below see them and the first loop() takes no press.
+  if (wakeupReason == HalGPIO::WakeupReason::PowerButton && BoardConfig::ACTIVE.input.power < 0) {
+    gpio.update();
+    delay(10);
+    gpio.update();
+  }
+
   // X4 Pro and X4 Classic both map BTN_UP to GPIO0 — an ESP32-S3 boot strap — so
   // gate recovery on the non-strap Down key (GPIO7) to avoid a stuck-in-recovery loop.
   const auto recoveryButton = (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()) ? MappedInputManager::Button::Down
                                                                                      : MappedInputManager::Button::Up;
-  // The Picco has no second app slot to flash into (partitions_picco.csv).
+  // The Picco has no second app slot to flash into (partitions_picco.csv). The
+  // chord needs a power key: without one, a held key is the press that woke it.
   const bool recoveryFirmwareMode = wakeupReason == HalGPIO::WakeupReason::PowerButton && !BoardConfig::isPaperMono() &&
-                                    !BoardConfig::isPicco() && mappedInputManager.isPressed(recoveryButton);
+                                    !BoardConfig::isPicco() && BoardConfig::ACTIVE.input.power >= 0 &&
+                                    mappedInputManager.isPressed(recoveryButton);
 
   halTiltSensor.begin();
   halClock.begin();
