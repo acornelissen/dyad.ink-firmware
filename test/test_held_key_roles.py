@@ -17,6 +17,8 @@ code = between("void MappedInputManager::settleKeyRecords()", "bool MappedInputM
 code += source[source.index("bool MappedInputManager::isNavDirectionSwapped()"):
                source.index("namespace {", source.index("bool MappedInputManager::mapButton("))]
 code += between("bool MappedInputManager::wasReleased(", "bool MappedInputManager::isPressed(")
+library = (ROOT / "src/activities/library/LibraryListActivity.cpp").read_text()
+code += library[library.index("bool releaseStillComing("):library.index("\n}\n", library.index("bool releaseStillComing(")) + 3]
 
 stub = r"""
 #pragma once
@@ -120,6 +122,22 @@ int main() {
   assert(input.isReleaseSwallowed(Button::Confirm));
   poll(input, gpio, 0);
   assert(!input.isReleaseSwallowed(Button::Confirm));
+
+  // The Library, opened while SELECT is held, locks that release only if it
+  // will arrive: a press Home took early (120 ms) already has its release
+  // hidden, and a lock for it would eat the user's next SELECT.
+  heldMs = 0;
+  input.setEarlyPressMs(120);
+  poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));
+  heldMs = 150;
+  assert(input.takePress(Button::Confirm));  // Home opens the Library
+  assert(!releaseStillComing(input, Button::Confirm));
+  poll(input, gpio, 0);
+  input.setEarlyPressMs(0);
+  heldMs = 0;
+  poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));
+  assert(releaseStillComing(input, Button::Confirm));  // held, nothing acted yet
+  poll(input, gpio, 0);
 
   // The hiding lasts one poll: the key's next press and release act.
   heldMs = 80;

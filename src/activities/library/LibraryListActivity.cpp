@@ -35,6 +35,14 @@ namespace fui = freeink::ui;
 namespace {
 constexpr int SIDE_PADDING = 12;
 
+// A held key's release that will reach this screen, so the Library swallows
+// it itself or it would act on row 0. A release the input layer already hides
+// (its press acted early or as a long press) never arrives, and a lock set for
+// it would eat the next press instead.
+bool releaseStillComing(const MappedInputManager& input, const MappedInputManager::Button button) {
+  return input.isPressed(button) && !input.isReleaseSwallowed(button);
+}
+
 // Side clearance for the footer text in the panel's bottom corners.
 int bottomCornerClearance() {
   const auto& board = BoardConfig::ACTIVE;
@@ -117,11 +125,8 @@ void LibraryListActivity::onEnter() {
   resolvePinned();
 
   // Entered while Confirm was still held (typical when launched from the home
-  // menu): ignore its release, or we would open whatever sits at row 0. A
-  // release the input layer already hides never arrives, and a lock set for
-  // it would eat the next press instead.
-  lockNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
-                           !mappedInput.isReleaseSwallowed(MappedInputManager::Button::Confirm);
+  // menu): ignore its release, or we would open whatever sits at row 0.
+  lockNextConfirmRelease = releaseStillComing(mappedInput, MappedInputManager::Button::Confirm);
   requestUpdate(true);
 }
 
@@ -147,9 +152,8 @@ bool LibraryListActivity::rebuildIndex() {
 }
 
 void LibraryListActivity::swallowHeldReleases() {
-  using Button = MappedInputManager::Button;
-  lockNextConfirmRelease = mappedInput.isPressed(Button::Confirm) && !mappedInput.isReleaseSwallowed(Button::Confirm);
-  lockNextBackRelease = mappedInput.isPressed(Button::Back) && !mappedInput.isReleaseSwallowed(Button::Back);
+  lockNextConfirmRelease = releaseStillComing(mappedInput, MappedInputManager::Button::Confirm);
+  lockNextBackRelease = releaseStillComing(mappedInput, MappedInputManager::Button::Back);
 }
 
 int LibraryListActivity::selectedEntry() const {
