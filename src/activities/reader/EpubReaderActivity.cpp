@@ -2122,6 +2122,25 @@ bool EpubReaderActivity::skipLoopDelay() {
   return BUILD_AHEAD_BUILT_IN && buildAhead.moreMs != 0 && millis() - buildAhead.moreMs < IDLE_PREWARM_FRESH_MS;
 }
 
+uint32_t EpubReaderActivity::msUntilTimedChange() const {
+  // The messages loop() clears after BOOKMARK_MESSAGE_DURATION_MS.
+  const unsigned long now = millis();
+  uint32_t soonest = NOTHING_TIMED;
+  const auto clearsAt = [&](const bool shown, const unsigned long since) {
+    if (!shown) return;
+    const unsigned long shownFor = now - since;
+    const unsigned long left = shownFor >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS
+                                   ? 0
+                                   : ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS - shownFor;
+    soonest = std::min<uint32_t>(soonest, left);
+  };
+  clearsAt(showBookmarkMessage, bookmarkMessageTime);
+  clearsAt(showDictionaryMessage, dictionaryMessageTime);
+  clearsAt(showFontDamagedMessage, fontDamagedMessageTime);
+  clearsAt(showClippingMessage, clippingMessageTime);
+  return soonest;
+}
+
 void EpubReaderActivity::renderBook() {
   currentPageLinks.clear();
   if (!epub) return;

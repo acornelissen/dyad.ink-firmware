@@ -111,6 +111,7 @@ class ActivityManager {
 
   bool preventAutoSleep() const;
   uint32_t autoSleepHoldWaitingMs(bool unattended) const;
+  uint32_t msUntilTimedChange() const;
   bool requiresExclusiveStorageLoop() const;
   bool isReaderActivity() const;
   // Bluetooth page turner (lib/BlePageTurner): the book in front, whether it has painted a page, and

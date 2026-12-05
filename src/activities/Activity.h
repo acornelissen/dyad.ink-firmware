@@ -54,6 +54,10 @@ class Activity {
   // client's automatic polling then does not count as hearing from it.
   static constexpr uint32_t AWAITS_KEYS = UINT32_MAX;
   virtual uint32_t autoSleepHoldWaitingMs(bool /*unattended*/) { return 0; }
+  // How soon, in ms, this screen changes on its own (a message that clears),
+  // or NOTHING_TIMED. A product that idles in long waits ends one in time.
+  static constexpr uint32_t NOTHING_TIMED = UINT32_MAX;
+  virtual uint32_t msUntilTimedChange() const { return NOTHING_TIMED; }
   // Exclusive storage activities suspend global controls and normal activity
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }

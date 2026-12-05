@@ -511,6 +511,10 @@ uint32_t ActivityManager::autoSleepHoldWaitingMs(const bool unattended) const {
   return currentActivity ? currentActivity->autoSleepHoldWaitingMs(unattended) : 0;
 }
 
+uint32_t ActivityManager::msUntilTimedChange() const {
+  return currentActivity ? currentActivity->msUntilTimedChange() : Activity::NOTHING_TIMED;
+}
+
 bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();
 }
