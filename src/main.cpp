@@ -681,16 +681,43 @@ static bool holdSleepWhileUsbPowered() {
 }
 #endif
 
+// The first steps of every sleep, and those that leave the screen for it.
+// Also called by a board's own switch-off path.
+void beginSleep() {
+  APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  // Light off first: what follows (plugin delivery, Sync On Sleep, SD writes)
+  // can hold the device awake for a long time. SETTINGS.frontlightOn keeps the
+  // preference for wake.
+  Frontlight.setOn(false);
+}
+
+// Runs after ActivityManager::prepareForSleep(), which queues the screens' own state.
+void leaveScreenForSleep(const bool fromTimeout, const bool keepFrame) {
+  // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
+  // it visible until the first useful reader or home paint replaces it.
+  APP_STATE.showBootScreen = false;
+
+  APP_STATE.saveToFile();
+
+#if FREEINK_DEVICE_DYADINK
+  // FW-13: panel B's sleep screen, refreshing while panel A draws its own.
+  // Quick Resume keeps both panels' frames; a Blank sleep screen blanks both.
+  if (!keepFrame) {
+    // dip-7cg.35: the render task may be mid-render on panel B (a spread turn).
+    RenderLock lock;
+    dual_panel::showSleepScreen(
+        SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK ? std::string() : APP_STATE.openEpubPath);
+  }
+#endif
+  activityManager.goToSleep(fromTimeout, keepFrame);
+}
+
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   bench::noteSleepIfUnset("enterDeepSleep");
   halLid.noteSleep();               // before the preparation below, which can take seconds
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
-  APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
-
-  // Light off first: plugin delivery and Sync On Sleep below can hold the device
-  // awake for a long time. SETTINGS.frontlightOn keeps the preference for wake.
-  Frontlight.setOn(false);
+  beginSleep();
 
   // Sleep may end in a power-off (battery death, latch); persist the clock
   // floor now so a later cold boot resumes from it.
@@ -710,23 +737,7 @@ void enterDeepSleep(bool fromTimeout = false) {
       {SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME, fromTimeout,
        SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT,
        FREEINK_DEVICE_DYADINK && halLid.isClosed()});
-  // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
-  // it visible until the first useful reader or home paint replaces it.
-  APP_STATE.showBootScreen = false;
-
-  APP_STATE.saveToFile();
-
-#if FREEINK_DEVICE_DYADINK
-  // FW-13: panel B's sleep screen, refreshing while panel A draws its own.
-  // Quick Resume keeps both panels' frames; a Blank sleep screen blanks both.
-  if (!isQuickResumeSleep) {
-    // dip-7cg.35: the render task may be mid-render on panel B (a spread turn).
-    RenderLock lock;
-    dual_panel::showSleepScreen(
-        SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK ? std::string() : APP_STATE.openEpubPath);
-  }
-#endif
-  activityManager.goToSleep(fromTimeout, isQuickResumeSleep);
+  leaveScreenForSleep(fromTimeout, isQuickResumeSleep);
 #if FREEINK_DEVICE_DYADINK
   cover_display::beforeSleep();  // after the reader has saved its progress
 #endif
