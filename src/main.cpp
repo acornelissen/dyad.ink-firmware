@@ -956,6 +956,7 @@ void setup() {
   // (HalLid::armWake): sleep again, armed for it opening, before anything starts.
   if (wakeupReason == HalGPIO::WakeupReason::PowerButton && halLid.isClosed()) {
     LOG_DBG("MAIN", "Woken by the lid closing, sleeping until it opens");
+    halLid.noteSleep();  // now, so a lid reopened during the sleep's own setup wakes it
     bench::noteSleep("lid closing wake");
     powerManager.startDeepSleep(gpio);
   }
