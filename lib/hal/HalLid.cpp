@@ -44,9 +44,24 @@ void HalLid::armWake() const {
   const int8_t keys[] = {in.back, in.confirm, in.left, in.right, in.up, in.down};
   constexpr int KEY_COUNT = sizeof(keys) / sizeof(keys[0]);
   const int keyCount = BoardConfig::isDyadink() ? KEY_COUNT : 0;
+  if (!sleepNoted) closedAtSleep = isClosed();
+  const auto anyKeyHeld = [&] {
+    for (int i = 0; i < keyCount; ++i) {
+      if (keys[i] >= 0 && digitalRead(keys[i]) == LOW) return true;
+    }
+    return false;
+  };
+  // A held key is left out of the wake, so it could not wake the board later.
+  // The press that asked for sleep may still be down (the quick panel's Sleep
+  // acts while SELECT is held): give it a moment to come up.
+  constexpr unsigned long KEY_RELEASE_WAIT_MS = 1000;
+  if (!closedAtSleep && anyKeyHeld()) {
+    const unsigned long waitStart = millis();
+    while (anyKeyHeld() && millis() - waitStart < KEY_RELEASE_WAIT_MS) delay(10);
+    delay(20);  // past the contact's release bounce
+  }
   bool held[KEY_COUNT] = {};
   for (int i = 0; i < keyCount; ++i) held[i] = keys[i] >= 0 && digitalRead(keys[i]) == LOW;
-  if (!sleepNoted) closedAtSleep = isClosed();
   const auto a = lid_wake::arming(lidPin(), in.lidClosedHigh, closedAtSleep, keys, held, keyCount);
   freeink::PowerManager::armWakeOnPins(a.mask, a.wakeLow);
 }
