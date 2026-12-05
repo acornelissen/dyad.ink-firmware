@@ -46,6 +46,12 @@ TEST(IdleSleepTest, ReleaseNotYetDebouncedRefuses) {
   EXPECT_EQ(idle_sleep::refusal(g), Refusal::Key);
 }
 
+TEST(IdleSleepTest, KeyChangeNotYetDebouncedRefuses) {
+  Gate g = clear();
+  g.keyDebouncing = true;
+  EXPECT_EQ(idle_sleep::refusal(g), Refusal::Key);
+}
+
 TEST(IdleSleepTest, RefreshingPanelRefuses) {
   Gate g = clear();
   g.panelBusy = true;

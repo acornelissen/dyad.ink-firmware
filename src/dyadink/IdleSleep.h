@@ -55,6 +55,9 @@ struct Gate {
   // Sleeping then leaves the release to the poll after the wake, where it
   // cancels against the press that woke the board, and that press is lost.
   bool keyDebouncedDown;
+  // A key change sampled once, not yet committed (a bench tap, whose pin
+  // never closes, can be seen by one poll only).
+  bool keyDebouncing;
 };
 
 // USB-Serial-JTAG stops in light sleep, so only a charger that answers and
@@ -62,7 +65,7 @@ struct Gate {
 // sleeping while it is low wakes again at once, so the sleep waits it out.
 inline Refusal refusal(const Gate& g) {
   if ((g.usbPresent || !g.usbKnown) && !g.usbAllowed) return Refusal::Usb;
-  if (g.keyDown || g.keyDebouncedDown) return Refusal::Key;
+  if (g.keyDown || g.keyDebouncedDown || g.keyDebouncing) return Refusal::Key;
   if (g.panelBusy) return Refusal::Busy;
   if (g.rtcPulseLow) return Refusal::RtcPulse;
   return Refusal::None;

@@ -118,6 +118,7 @@ bool sleep(const uint32_t dueInMs) {
   gate.usbAllowed = allowedOnUsb();
   gate.keyDown = anyKeyDown(keys);
   gate.keyDebouncedDown = anyKeyDebouncedDown();
+  gate.keyDebouncing = gpio.isDebouncePending();
   gate.panelBusy = panelBusy();
   gate.rtcPulseLow = rtcPulseLow();
   switch (refusal(gate)) {
