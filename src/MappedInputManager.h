@@ -87,6 +87,9 @@ class MappedInputManager {
   bool wasReleased(Button button) const;
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
+  // The held key's release will be hidden: its press already acted (a long
+  // press, an early takePress()). A screen it opened need not swallow it.
+  bool isReleaseSwallowed(Button button) const;
   // A press for menus and lists to act on: its release by default. With an
   // early press time set, the release or that long held, whichever is first
   // (a held key's release is then swallowed), and never if Back joins first,

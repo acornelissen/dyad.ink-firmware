@@ -110,6 +110,17 @@ int main() {
   poll(input, gpio, 0);
   assert(input.wasReleased(Button::Right));
 
+  // A screen opened by a press that already acted can tell its release will
+  // not reach it, and need not swallow it itself; a plain held key's will.
+  heldMs = 0;
+  poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));
+  assert(!input.isReleaseSwallowed(Button::Confirm));
+  heldMs = 500;
+  assert(input.wasLongPressed(Button::Confirm, 400));
+  assert(input.isReleaseSwallowed(Button::Confirm));
+  poll(input, gpio, 0);
+  assert(!input.isReleaseSwallowed(Button::Confirm));
+
   // The hiding lasts one poll: the key's next press and release act.
   heldMs = 80;
   poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));

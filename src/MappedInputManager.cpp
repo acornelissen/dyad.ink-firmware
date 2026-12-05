@@ -564,6 +564,11 @@ bool MappedInputManager::takePress(const Button button) const {
 
 void MappedInputManager::suppressNextRelease(const Button button) const { suppressedReleaseKeys |= heldKeys(button); }
 
+bool MappedInputManager::isReleaseSwallowed(const Button button) const {
+  const uint8_t held = heldKeys(button);
+  return held != 0 && (suppressedReleaseKeys & held) == held;
+}
+
 bool MappedInputManager::isPressed(const Button button) const { return mapButton(button, &HalGPIO::isPressed); }
 
 unsigned long MappedInputManager::getHeldTime() const {
