@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <BatteryMonitor.h>
 #include <BoardConfig.h>
+#include <HalGPIO.h>
 #include <Logging.h>
 #include <driver/gpio.h>
 #include <esp_attr.h>
@@ -36,6 +37,15 @@ void keyPins(int8_t (&keys)[KEY_COUNT]) {
 bool anyKeyDown(const int8_t (&keys)[KEY_COUNT]) {
   for (const int8_t pin : keys) {
     if (pin >= 0 && gpio_get_level(static_cast<gpio_num_t>(pin)) == 0) return true;  // active low
+  }
+  return false;
+}
+
+// The same six keys as the input poll last committed them.
+static_assert(HalGPIO::BTN_DOWN - HalGPIO::BTN_BACK + 1 == KEY_COUNT, "the six keys are contiguous indices");
+bool anyKeyDebouncedDown() {
+  for (uint8_t button = HalGPIO::BTN_BACK; button <= HalGPIO::BTN_DOWN; ++button) {
+    if (gpio.isPressed(button)) return true;
   }
   return false;
 }
@@ -105,6 +115,7 @@ bool sleep() {
   gate.usbPresent = battery.isExternalPowerPresent(&gate.usbKnown);
   gate.usbAllowed = allowedOnUsb();
   gate.keyDown = anyKeyDown(keys);
+  gate.keyDebouncedDown = anyKeyDebouncedDown();
   gate.panelBusy = panelBusy();
   gate.rtcPulseLow = rtcPulseLow();
   switch (refusal(gate)) {

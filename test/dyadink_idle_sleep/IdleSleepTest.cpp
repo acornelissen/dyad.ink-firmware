@@ -37,6 +37,15 @@ TEST(IdleSleepTest, KeyDownRefuses) {
   EXPECT_EQ(idle_sleep::refusal(g), Refusal::Key);
 }
 
+// A key let go since the last poll: sleeping now leaves the release to the
+// debounce after the wake, which merges it with the press that woke the board,
+// and that press is lost.
+TEST(IdleSleepTest, ReleaseNotYetDebouncedRefuses) {
+  Gate g = clear();
+  g.keyDebouncedDown = true;
+  EXPECT_EQ(idle_sleep::refusal(g), Refusal::Key);
+}
+
 TEST(IdleSleepTest, RefreshingPanelRefuses) {
   Gate g = clear();
   g.panelBusy = true;
