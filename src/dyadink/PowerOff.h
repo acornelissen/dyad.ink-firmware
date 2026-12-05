@@ -15,9 +15,11 @@ void loop();
 // battery is empty, without lighting the panels.
 void checkAtWake();
 
-// Switches off: a message on panel A (when the panels are awake), both panels
-// into deep sleep, the cover display's power-off sequence, CLKOUT low, then
-// the charger's shutdown mode, which drops SYS until a charger is plugged in.
+// Switches off. When the panels are awake: the light off, the screen left as
+// a Quick Resume sleep (the reader's state saved), and a message on panel A.
+// Then both panels into deep sleep, the cover display's power-off sequence,
+// CLKOUT low, and the charger's shutdown mode, which drops SYS until a
+// charger is plugged in.
 void shutdown(bool panelsAwake);
 
 // dip-7cg.75.1: deep sleep from a boot that found no SD card. Nothing is saved
