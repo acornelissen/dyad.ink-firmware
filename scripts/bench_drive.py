@@ -18,7 +18,7 @@ Steps, run in order:
   shot a|b PATH       save panel A or B as a PNG
   spread PATH         save A and B side by side, A on the left
   lastsleep           print why the board last slept (dip-7cg.53)
-  cmd "TEXT"          send CMD:TEXT and print its answer (OTASTATE, LIGHTSLEEP, BOOTMARKS)
+  cmd "TEXT"          send CMD:TEXT and print its answer (OTASTATE, LIGHTSLEEP, BOOTMARKS, LOGS)
   save                copy the card's reader state aside (dip-7cg.71)
   restore             put it back and restart: undoes a walk's side effects
   home                go to Home
@@ -205,8 +205,11 @@ def main(argv):
             buf, end = b"", time.time() + 5
             while b"KEY_OK" not in buf and time.time() < end:
                 buf += read_some(s)
+            # Log lines ("[ms] ...") are noise, except inside LOGS' dump.
+            in_logs = False
             for line in buf.decode(errors="replace").splitlines():
-                if line and line != "KEY_OK" and not line.startswith("["):
+                in_logs = (in_logs or line == "LOGS_START") and line != "LOGS_END"
+                if line and line != "KEY_OK" and (in_logs or not line.startswith("[")):
                     print(line)
             i += 2
         elif op in ("save", "restore"):

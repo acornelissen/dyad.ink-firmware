@@ -11,6 +11,7 @@
 //   CMD:RELEASE <key>   let it go; CMD:RELEASE ALL lets every key go
 //   CMD:SCREENSHOT_B    panel B's framebuffer, framed like CMD:SCREENSHOT
 //   CMD:LASTSLEEP       why the board last slept (dip-7cg.53)
+//   CMD:LOGS            the last lines logged, from the RTC ring
 //   CMD:LIGHTSLEEP      the idle light sleep counters (dip-7cg.58); RESET zeroes
 //                       them, USB <s> allows light sleep on USB power for s
 //                       seconds (0 ends it); the port is silent meanwhile

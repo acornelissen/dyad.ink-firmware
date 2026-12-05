@@ -204,6 +204,16 @@ bool handle(const String& cmd) {
     logSerial.printf("LASTSLEEP:%s\nKEY_OK\n", lastSleep);
     return true;
   }
+  // The last lines logged, from the RTC ring, so a run on battery (or in
+  // light sleep, port silent) can be read back over USB afterwards.
+  if (cmd == "LOGS") {
+    // Written as is: printf would copy the ring (up to 4 KB) into a second buffer.
+    const std::string logs = getLastLogs();
+    logSerial.printf("LOGS_START\n");
+    logSerial.write(reinterpret_cast<const uint8_t*>(logs.data()), logs.size());
+    logSerial.printf("LOGS_END\nKEY_OK\n");
+    return true;
+  }
   // dip-7cg.58: the light sleep counters (kept through reboots), RESET to zero
   // them, USB <s> to allow light sleep on USB power for s seconds (0 ends it).
   if (cmd == "LIGHTSLEEP" || cmd == "LIGHTSLEEP RESET") {
