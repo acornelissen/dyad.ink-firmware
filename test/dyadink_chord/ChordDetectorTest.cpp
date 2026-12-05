@@ -121,6 +121,16 @@ TEST(ChordDetector, SelectHeldBeforeMenuIsNotTheQuickPanel) {
   }
 }
 
+// Menus act on SELECT once it has been held 120 ms (main.cpp's early press):
+// MENU joining after that finds the press already taken, so no chord forms.
+TEST(ChordDetector, MenuJoiningAfterSelectActedIsNotAChord) {
+  ChordDetector chord(HOLD);
+  chord.update(false, true, 0);  // SELECT
+  const auto r = chord.update(true, true, 150);
+  EXPECT_FALSE(r.suppress);
+  EXPECT_FALSE(chord.update(false, false, 300).tapped);
+}
+
 TEST(ChordDetector, AChordFormsAgainOnceARollIsLetGo) {
   ChordDetector chord(HOLD);
   chord.update(true, false, 0);

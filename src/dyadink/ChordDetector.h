@@ -19,8 +19,10 @@ class ChordDetector {
     bool tapped = false;    // let go this frame, before the hold
   };
 
-  static constexpr unsigned long NO_HOLD = ~0UL;   // every chord is a tap
-  static constexpr unsigned long WINDOW_MS = 200;  // under SELECT's 400 ms hold
+  static constexpr unsigned long NO_HOLD = ~0UL;  // every chord is a tap
+  // No longer than SELECT's early press (120 ms, main.cpp): once a menu has
+  // acted on SELECT, MENU joining it must not make a chord as well.
+  static constexpr unsigned long WINDOW_MS = 120;
 
   explicit ChordDetector(const unsigned long holdMs) : holdMs(holdMs) {}
 
