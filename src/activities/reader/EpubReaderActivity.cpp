@@ -1168,6 +1168,11 @@ void EpubReaderActivity::loop() {
     requestUpdate();
   }
 
+  if (showClippingMessage && (millis() - clippingMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
+    showClippingMessage = false;
+    requestUpdate();
+  }
+
   // The toolbar reader menu owns all input while shown, ahead of the automatic page turn
   // below: the More panel's rate popup switches automatic turning on and leaves the panel
   // open, so the timer must neither flip the page under it nor eat the panel's next
@@ -1237,11 +1242,6 @@ void EpubReaderActivity::loop() {
       requestUpdate();
       return;
     }
-  }
-
-  if (showClippingMessage && (millis() - clippingMessageTime) >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) {
-    showClippingMessage = false;
-    requestUpdate();
   }
 
   // While the end-of-book suggestion menu is up it owns Confirm/Back/navigation, so it
@@ -2123,21 +2123,22 @@ bool EpubReaderActivity::skipLoopDelay() {
 }
 
 uint32_t EpubReaderActivity::msUntilTimedChange() const {
-  // The messages loop() clears after BOOKMARK_MESSAGE_DURATION_MS.
+  // What loop() does on a timer: clear a message after
+  // BOOKMARK_MESSAGE_DURATION_MS (ahead of any early return there), and turn
+  // the page automatically, which an open overlay holds.
   const unsigned long now = millis();
   uint32_t soonest = NOTHING_TIMED;
-  const auto clearsAt = [&](const bool shown, const unsigned long since) {
-    if (!shown) return;
-    const unsigned long shownFor = now - since;
-    const unsigned long left = shownFor >= ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS
-                                   ? 0
-                                   : ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS - shownFor;
-    soonest = std::min<uint32_t>(soonest, left);
+  const auto dueAfter = [&](const bool active, const unsigned long since, const unsigned long period) {
+    if (!active) return;
+    const unsigned long elapsed = now - since;
+    soonest = std::min<uint32_t>(soonest, elapsed >= period ? 0 : period - elapsed);
   };
-  clearsAt(showBookmarkMessage, bookmarkMessageTime);
-  clearsAt(showDictionaryMessage, dictionaryMessageTime);
-  clearsAt(showFontDamagedMessage, fontDamagedMessageTime);
-  clearsAt(showClippingMessage, clippingMessageTime);
+  constexpr unsigned long MESSAGE_MS = ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS;
+  dueAfter(showBookmarkMessage, bookmarkMessageTime, MESSAGE_MS);
+  dueAfter(showDictionaryMessage, dictionaryMessageTime, MESSAGE_MS);
+  dueAfter(showFontDamagedMessage, fontDamagedMessageTime, MESSAGE_MS);
+  dueAfter(showClippingMessage, clippingMessageTime, MESSAGE_MS);
+  dueAfter(automaticPageTurnActive && overlay == Overlay::None, lastPageTurnTime, pageTurnDuration);
   return soonest;
 }
 
