@@ -98,6 +98,9 @@ class HalGPIO {
   // without going through the debounced state.
   // Cheap enough to call every few ms.
   bool rawInputActive();
+  // A change the debounce has sampled but not committed yet: its next poll
+  // decides it.
+  bool isDebouncePending() const;
   bool hasTouch() const;
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap
   // event fires on release and excludes a long hold.
