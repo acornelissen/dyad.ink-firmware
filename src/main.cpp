@@ -980,7 +980,9 @@ void setup() {
   // A board without a power key wakes on its keys, and verifyPowerButtonWakeup()
   // took no samples: commit the keys still held as the debounced state, so the
   // checks below see them and the first loop() finds them held, not newly pressed.
-  if (wakeupReason == HalGPIO::WakeupReason::PowerButton && BoardConfig::ACTIVE.input.power < 0) {
+  // Only plain GPIO keys: the other input styles read their keys their own way.
+  if (wakeupReason == HalGPIO::WakeupReason::PowerButton && BoardConfig::ACTIVE.input.power < 0 &&
+      BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalButtons) {
     gpio.update();
     delay(10);
     gpio.update();
