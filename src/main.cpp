@@ -1576,13 +1576,15 @@ void loop() {
       // (idle_sleep checks USB power itself). The frontlight stays lit
       // only where its PWM runs from RC_FAST (FREEINK_FRONTLIGHT_LS); APB stops
       // in light sleep. The render lock is held through it so no render starts
-      // mid-sleep.
+      // mid-sleep, and a render asked for already runs first: it would wait
+      // out the whole sleep.
 #ifdef FREEINK_FRONTLIGHT_LS
       constexpr bool lightBlocks = false;
 #else
       const bool lightBlocks = Frontlight.isOn();
 #endif
-      if (WiFi.getMode() == WIFI_MODE_NULL && !lightBlocks && !activityManager.preventAutoSleep()) {
+      if (WiFi.getMode() == WIFI_MODE_NULL && !lightBlocks && !activityManager.preventAutoSleep() &&
+          !activityManager.renderPending()) {
         RenderLock lock(RenderLock::Mode::Try);
         if (lock.ownsLock() && idle_sleep::sleep()) return;
       }
