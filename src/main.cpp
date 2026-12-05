@@ -956,7 +956,6 @@ void setup() {
   // (HalLid::armWake): sleep again, armed for it opening, before anything starts.
   if (wakeupReason == HalGPIO::WakeupReason::PowerButton && halLid.isClosed()) {
     LOG_DBG("MAIN", "Woken by the lid closing, sleeping until it opens");
-    halLid.noteSleep();
     bench::noteSleep("lid closing wake");
     powerManager.startDeepSleep(gpio);
   }
@@ -977,9 +976,9 @@ void setup() {
     eegoWakeHeld = gpio.isPowerButtonPhysicallyPressed();
   }
 
-  // A board without a power key wakes on its keys, and the check above took no
-  // samples: commit the keys still held as the debounced state, with no press
-  // edge, so the checks below see them and the first loop() takes no press.
+  // A board without a power key wakes on its keys, and verifyPowerButtonWakeup()
+  // took no samples: commit the keys still held as the debounced state, so the
+  // checks below see them and the first loop() finds them held, not newly pressed.
   if (wakeupReason == HalGPIO::WakeupReason::PowerButton && BoardConfig::ACTIVE.input.power < 0) {
     gpio.update();
     delay(10);

@@ -3,7 +3,8 @@
 #include <cstdint>
 
 // What deep sleep arms on a board with a lid sensor (HalLid::armWake). ext1
-// wakes on the level the lid is not at now. Active-low keys share it only when
+// wakes on the level the lid was not at when sleep was decided
+// (HalLid::noteSleep). Active-low keys share it only when
 // that level is low, since ext1 takes one level for every pin: on dyad.ink,
 // while the lid is open (spec INP-02, dip-7cg.36). A key already held is left
 // out, or it would wake the board at once, and a stuck one would never let it

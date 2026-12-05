@@ -92,8 +92,9 @@ class MappedInputManager {
   bool isReleaseSwallowed(Button button) const;
   // A press for menus and lists to act on: its release by default. With an
   // early press time set, the release or that long held, whichever is first
-  // (a held key's release is then swallowed), and never if Back joins first,
-  // so a chord with Back is not taken for a press.
+  // (a held key's release is then swallowed, and the hold is not also a long
+  // press), and never if Back joins first, so a chord with Back is not taken
+  // for a press.
   bool takePress(Button button) const;
   // 0, the default, keeps takePress() on the release.
   void setEarlyPressMs(unsigned long ms) { earlyPressMs = ms; }

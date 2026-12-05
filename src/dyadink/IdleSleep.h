@@ -4,7 +4,7 @@
 
 // dip-7cg.58: light sleep while awake and idle. Both panels and the cover keep
 // what they show; only the CPU stops, until a key, the lid, the RTC's minute
-// pulse (when armed) or a five-second timer wakes it. The loop's own checks
+// pulse (when armed) or a timer (five seconds at most) wakes it. The loop's own checks
 // (battery 30 s, charge window 10 s, frontlight warmth 20 s, auto sleep in
 // minutes) all have longer periods, so the timer only has to bound their delay.
 // A screen's own timed change (a message that clears after 2.5 s) ends the

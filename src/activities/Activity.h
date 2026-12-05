@@ -55,7 +55,8 @@ class Activity {
   static constexpr uint32_t AWAITS_KEYS = UINT32_MAX;
   virtual uint32_t autoSleepHoldWaitingMs(bool /*unattended*/) { return 0; }
   // How soon, in ms, this screen changes on its own (a message that clears),
-  // or NOTHING_TIMED. A product that idles in long waits ends one in time.
+  // or NOTHING_TIMED. A caller that waits a long time (a light sleep) uses it
+  // to end the wait when the change is due.
   static constexpr uint32_t NOTHING_TIMED = UINT32_MAX;
   virtual uint32_t msUntilTimedChange() const { return NOTHING_TIMED; }
   // Exclusive storage activities suspend global controls and normal activity
