@@ -117,8 +117,11 @@ void LibraryListActivity::onEnter() {
   resolvePinned();
 
   // Entered while Confirm was still held (typical when launched from the home
-  // menu): ignore its release, or we would open whatever sits at row 0.
-  lockNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
+  // menu): ignore its release, or we would open whatever sits at row 0. A
+  // release the input layer already hides never arrives, and a lock set for
+  // it would eat the next press instead.
+  lockNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
+                           !mappedInput.isReleaseSwallowed(MappedInputManager::Button::Confirm);
   requestUpdate(true);
 }
 
@@ -144,8 +147,9 @@ bool LibraryListActivity::rebuildIndex() {
 }
 
 void LibraryListActivity::swallowHeldReleases() {
-  lockNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
-  lockNextBackRelease = mappedInput.isPressed(MappedInputManager::Button::Back);
+  using Button = MappedInputManager::Button;
+  lockNextConfirmRelease = mappedInput.isPressed(Button::Confirm) && !mappedInput.isReleaseSwallowed(Button::Confirm);
+  lockNextBackRelease = mappedInput.isPressed(Button::Back) && !mappedInput.isReleaseSwallowed(Button::Back);
 }
 
 int LibraryListActivity::selectedEntry() const {
@@ -772,9 +776,9 @@ bool LibraryListActivity::handleButtons() {
 
   // Every hold action fires at the threshold, mid-hold, including the ones
   // that open a dialog (remove-recent, delete). The release that follows is
-  // armed as suppressed by wasLongPressed() and consumed globally by
-  // ActivityManager::loop() before any activity runs, so it cannot land in
-  // the freshly opened confirmation and select its default.
+  // armed as suppressed by wasLongPressed() and hidden from every screen by
+  // MappedInputManager, so it cannot land in the freshly opened confirmation
+  // and select its default.
   if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, LONG_PRESS_MS)) {
     if (tabsFocused()) {
       if (!degraded) toggleSortDirection();
