@@ -515,7 +515,10 @@ bool MappedInputManager::takePress(const Button button) const {
   }
   if (isPressed(button) && getHeldTime() >= earlyPressMs) {
     pendingTakes &= ~bit;
-    suppressNextRelease(button);  // acted: its release must not act again
+    // Acted: neither its release nor the rest of the hold (a long press on
+    // the screen this opens) may act again.
+    longPressFiredButtons |= bit;
+    suppressNextRelease(button);
     return true;
   }
   return false;

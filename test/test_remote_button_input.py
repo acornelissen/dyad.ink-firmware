@@ -14,7 +14,7 @@ power_actions = "enum SHORT_PWRBTN {" + settings_header.split(
 methods = []
 for signature, following in (
     ("void MappedInputManager::update(", "bool MappedInputManager::isNavDirectionSwapped("),
-    ("bool MappedInputManager::injectRemoteClick(", "bool MappedInputManager::wasLongPressed("),
+    ("bool MappedInputManager::injectRemoteClick(", "bool MappedInputManager::isPressed("),
     ("bool MappedInputManager::isPressed(", "MappedInputManager::Labels MappedInputManager::mapLabels("),
 ):
     methods.append(signature + source.split(signature, 1)[1].split(following, 1)[0])
@@ -42,6 +42,7 @@ struct HalGPIO {
   unsigned long getHeldTime() const { return 900; }
   unsigned long getPowerButtonHeldTime() const { return powerHeldMs; }
   bool wasCapacitivePagePressed() const { return false; }
+  bool isCapacitivePagePressed(uint8_t) const { return false; }
   bool hasHomeKey() const { return false; }
   bool wasHomeKeyTapped() const { return false; }
   bool wasHomeKeyLongPressed() const { return false; }
@@ -114,6 +115,21 @@ int main() {
     assert(!input.wasPressed(button) && !input.wasReleased(button));
     assert(input.getHeldTime() == 900);
   }
+  // A press a screen acted on early is not also a long press for the next
+  // screen while the key stays down.
+  input.setEarlyPressMs(120);
+  gpio.button = HalGPIO::BTN_CONFIRM;
+  gpio.pressed = true; gpio.held = true;
+  assert(input.takePress(Button::Confirm));
+  gpio.pressed = false;
+  assert(!input.wasLongPressed(Button::Confirm, 400));
+  gpio.held = false; gpio.released = true;
+  input.update();
+  assert(!input.wasReleased(Button::Confirm) || input.consumeSuppressedRelease());
+  gpio.released = false;
+  input.update();
+  input.setEarlyPressMs(0);
+
   // Physical edges and held Confirm/Back must win over a simultaneous remote click.
   gpio.pressed = true;
   assert(!input.injectRemoteClick(RemoteButton::Confirm));
