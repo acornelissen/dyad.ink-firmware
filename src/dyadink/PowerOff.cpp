@@ -7,7 +7,6 @@
 #include <GfxRenderer.h>
 #include <HalClock.h>
 #include <HalDisplay.h>
-#include <HalFrontlight.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
@@ -21,13 +20,14 @@
 #include "BatteryPolicy.h"
 #include "CoverClock.h"
 #include "CoverDisplay.h"
-#include "CrossPointState.h"
 #include "DualPanel.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "components/UITheme.h"
 
 extern GfxRenderer renderer;
+void beginSleep();                                           // main.cpp
+void leaveScreenForSleep(bool fromTimeout, bool keepFrame);  // main.cpp
 
 namespace dyadink_power {
 namespace {
@@ -50,16 +50,14 @@ void shutdown(const bool panelsAwake) {
   // has no render task to hold off.
   std::optional<RenderLock> lock;
   if (panelsAwake) {
-    Frontlight.setOn(false);  // the largest load, off before the work below
+    beginSleep();  // the light, the largest load, off before the work below
     // Leave the screen as a lid sleep does (Quick Resume), so the reader saves
     // its session, place and cover texts, and the next boot reopens the book.
     // The page stays on the glass under the popup. Without a card there is
     // nothing to save.
     if (Storage.ready()) {
-      APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
       activityManager.prepareForSleep();
-      activityManager.goToSleep(false, /*keepFrame=*/true);
-      APP_STATE.saveToFile();
+      leaveScreenForSleep(false, /*keepFrame=*/true);
     }
     lock.emplace();
     GUI.drawPopup(renderer, tr(STR_BATTERY_EMPTY));  // stays on the glass
