@@ -684,6 +684,7 @@ static bool holdSleepWhileUsbPowered() {
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   bench::noteSleepIfUnset("enterDeepSleep");
+  halLid.noteSleep();               // before the preparation below, which can take seconds
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
@@ -931,11 +932,17 @@ void setup() {
     WiFi.onEvent(applyTxCap, ARDUINO_EVENT_WIFI_AP_START);
   }
 
-  const auto wakeupReason = gpio.getWakeupReason();
+  // A timer or charger wake that raced the lid moving is a lid wake: the lid's
+  // own wake would have come at once. Taken as one, it resumes without the
+  // splash and goes back to sleep if the lid closed.
+  const auto wakeupReason = esp_reset_reason() == ESP_RST_DEEPSLEEP && halLid.changedSinceSleep()
+                                ? HalGPIO::WakeupReason::PowerButton
+                                : gpio.getWakeupReason();
   // A charger interrupt or charge-window timer wake: powerManager.begin() has
   // applied the window; sleep again before anything starts, unless the lid
   // moved meanwhile.
   if (powerManager.wokeForCharger() && !halLid.changedSinceSleep()) {
+    halLid.noteSleep();  // a lid opened during the upkeep below wakes the board again
 #if FREEINK_DEVICE_DYADINK
     cover_clock::noteChargerWake();  // dip-q1f.13: time on the cable is not drain
     const bool timerWake = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
@@ -949,6 +956,7 @@ void setup() {
   // (HalLid::armWake): sleep again, armed for it opening, before anything starts.
   if (wakeupReason == HalGPIO::WakeupReason::PowerButton && halLid.isClosed()) {
     LOG_DBG("MAIN", "Woken by the lid closing, sleeping until it opens");
+    halLid.noteSleep();
     bench::noteSleep("lid closing wake");
     powerManager.startDeepSleep(gpio);
   }

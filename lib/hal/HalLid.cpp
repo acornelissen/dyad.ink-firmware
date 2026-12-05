@@ -12,6 +12,8 @@ int8_t lidPin() { return BoardConfig::ACTIVE.input.lidSensor; }
 
 // The lid's state when the board last went to sleep; survives deep sleep.
 RTC_DATA_ATTR bool closedAtSleep = false;
+// noteSleep() ran since this boot.
+bool sleepNoted = false;
 }  // namespace
 
 void HalLid::begin() const {
@@ -26,6 +28,12 @@ bool HalLid::isClosed() const {
   return digitalRead(lidPin()) == (BoardConfig::ACTIVE.input.lidClosedHigh ? HIGH : LOW);
 }
 
+void HalLid::noteSleep() const {
+  if (!present()) return;
+  closedAtSleep = isClosed();
+  sleepNoted = true;
+}
+
 void HalLid::armWake() const {
   if (!present()) return;
   // Wake on the closed level while open, on the open level while closed. The
@@ -38,7 +46,7 @@ void HalLid::armWake() const {
   const int keyCount = BoardConfig::isDyadink() ? KEY_COUNT : 0;
   bool held[KEY_COUNT] = {};
   for (int i = 0; i < keyCount; ++i) held[i] = keys[i] >= 0 && digitalRead(keys[i]) == LOW;
-  closedAtSleep = isClosed();
+  if (!sleepNoted) closedAtSleep = isClosed();
   const auto a = lid_wake::arming(lidPin(), in.lidClosedHigh, closedAtSleep, keys, held, keyCount);
   freeink::PowerManager::armWakeOnPins(a.mask, a.wakeLow);
 }
