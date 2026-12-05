@@ -123,6 +123,13 @@ int main() {
   poll(input, gpio, 0);
   assert(!input.isReleaseSwallowed(Button::Confirm));
 
+  // The hiding lasts one poll: the key's next press and release act.
+  heldMs = 80;
+  poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));
+  assert(!input.wasLongPressed(Button::Confirm, 400));
+  poll(input, gpio, 0);
+  assert(input.wasReleased(Button::Confirm));
+
   // The Library, opened while SELECT is held, locks that release only if it
   // will arrive: a press Home took early (120 ms) already has its release
   // hidden, and a lock for it would eat the user's next SELECT.
@@ -138,13 +145,6 @@ int main() {
   poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));
   assert(releaseStillComing(input, Button::Confirm));  // held, nothing acted yet
   poll(input, gpio, 0);
-
-  // The hiding lasts one poll: the key's next press and release act.
-  heldMs = 80;
-  poll(input, gpio, bit(HalGPIO::BTN_CONFIRM));
-  assert(!input.wasLongPressed(Button::Confirm, 400));
-  poll(input, gpio, 0);
-  assert(input.wasReleased(Button::Confirm));
 }
 """
 with tempfile.TemporaryDirectory() as directory:
