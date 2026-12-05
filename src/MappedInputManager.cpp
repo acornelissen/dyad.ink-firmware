@@ -124,9 +124,19 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
     homeAction = deferredHomeAction;
     deferredHomeAction = HomeButtonAction::Ignore;
   }
-  for (uint8_t value = 0; value <= static_cast<uint8_t>(Button::ScreenDown); ++value) {
-    if (!isPressed(static_cast<Button>(value))) longPressFiredButtons &= ~(1u << value);
+  settleKeyRecords();
+}
+
+void MappedInputManager::settleKeyRecords() const {
+  uint8_t held = 0;
+  uint8_t released = 0;
+  for (uint8_t key = 0; key <= HalGPIO::BTN_POWER; ++key) {
+    if (gpio.isPressed(key)) held |= 1u << key;
+    if (gpio.wasReleased(key)) released |= 1u << key;
   }
+  longPressFiredKeys &= held;
+  hiddenReleaseKeys = suppressedReleaseKeys & released;
+  suppressedReleaseKeys &= ~released;
 }
 
 bool MappedInputManager::isNavDirectionSwapped() const {
@@ -180,72 +190,87 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
   return directions[orientation][direction];
 }
 
-bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const) const {
+namespace {
+uint8_t keyBit(const uint8_t key) { return key <= HalGPIO::BTN_POWER ? 1u << key : 0; }
+}  // namespace
+
+uint8_t MappedInputManager::physicalKeys(const Button button) const {
   const auto sideLayout = SETTINGS.sideButtonLayout;
 
   switch (button) {
     case Button::Back:
       // Logical Back maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonBack);
+      return keyBit(SETTINGS.frontButtonBack);
     case Button::Confirm:
       // Logical Confirm maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonConfirm);
+      return keyBit(SETTINGS.frontButtonConfirm);
     case Button::Left:
       // Logical Left maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonLeft);
+      return keyBit(SETTINGS.frontButtonLeft);
     case Button::Right:
       // Logical Right maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonRight);
+      return keyBit(SETTINGS.frontButtonRight);
     case Button::Up:
       // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_UP);
+      return keyBit(HalGPIO::BTN_UP);
     case Button::Down:
       // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_DOWN);
+      return keyBit(HalGPIO::BTN_DOWN);
     case Button::Power:
       // Power button bypasses remapping.
-      return (gpio.*fn)(HalGPIO::BTN_POWER);
+      return keyBit(HalGPIO::BTN_POWER);
     case Button::PageBack:
       // Reader page navigation uses side buttons and can be swapped via settings.
       switch (sideLayout) {
         case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+          return keyBit(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
         case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
+          return keyBit(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
         case CrossPointSettings::PREV_PREV:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
+          return keyBit(HalGPIO::BTN_UP) | keyBit(HalGPIO::BTN_DOWN);
         case CrossPointSettings::NEXT_NEXT:
         case CrossPointSettings::SIDE_BUTTONS_DISABLED:
         default:
-          return false;
+          return 0;
       }
     case Button::PageForward:
       // Reader page navigation uses side buttons and can be swapped via settings.
       switch (sideLayout) {
         case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
+          return keyBit(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
         case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+          return keyBit(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
         case CrossPointSettings::NEXT_NEXT:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
+          return keyBit(HalGPIO::BTN_UP) | keyBit(HalGPIO::BTN_DOWN);
         case CrossPointSettings::PREV_PREV:
         case CrossPointSettings::SIDE_BUTTONS_DISABLED:
         default:
-          return false;
+          return 0;
       }
     case Button::NavNext:
-      return isNavDirectionSwapped() ? (mapButton(Button::Up, fn) || mapButton(Button::Left, fn))
-                                     : (mapButton(Button::Down, fn) || mapButton(Button::Right, fn));
+      return isNavDirectionSwapped() ? (physicalKeys(Button::Up) | physicalKeys(Button::Left))
+                                     : (physicalKeys(Button::Down) | physicalKeys(Button::Right));
     case Button::NavPrevious:
-      return isNavDirectionSwapped() ? (mapButton(Button::Down, fn) || mapButton(Button::Right, fn))
-                                     : (mapButton(Button::Up, fn) || mapButton(Button::Left, fn));
+      return isNavDirectionSwapped() ? (physicalKeys(Button::Down) | physicalKeys(Button::Right))
+                                     : (physicalKeys(Button::Up) | physicalKeys(Button::Left));
     case Button::ScreenLeft:
     case Button::ScreenRight:
     case Button::ScreenUp:
     case Button::ScreenDown:
-      return mapButton(mapScreenDirection(button), fn);
+      return physicalKeys(mapScreenDirection(button));
   }
 
+  return 0;
+}
+
+bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const) const {
+  return anyKey(physicalKeys(button), fn);
+}
+
+bool MappedInputManager::anyKey(const uint8_t keys, bool (HalGPIO::*fn)(uint8_t) const) const {
+  for (uint8_t key = 0; key <= HalGPIO::BTN_POWER; ++key) {
+    if ((keys & (1u << key)) != 0 && (gpio.*fn)(key)) return true;
+  }
   return false;
 }
 
@@ -482,14 +507,27 @@ bool MappedInputManager::wasReleased(const Button button) const {
 #if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
 #endif
-  return mapButton(button, &HalGPIO::wasReleased);
+  // A release whose press already acted is hidden from every role of its key.
+  return anyKey(physicalKeys(button) & ~hiddenReleaseKeys, &HalGPIO::wasReleased);
+}
+
+uint8_t MappedInputManager::heldKeys(const Button button) const {
+  const uint8_t keys = physicalKeys(button);
+  uint8_t held = 0;
+  for (uint8_t key = 0; key <= HalGPIO::BTN_POWER; ++key) {
+    if ((keys & (1u << key)) != 0 && gpio.isPressed(key)) held |= 1u << key;
+  }
+  return held;
 }
 
 bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs) const {
-  if (!isPressed(button)) return false;
-  const uint16_t bit = 1u << static_cast<uint8_t>(button);
-  if ((longPressFiredButtons & bit) != 0 || getHeldTime() < thresholdMs) return false;
-  longPressFiredButtons |= bit;
+  // Recorded by key, not by role: a role can move to another key while it is
+  // held (an orientation change swaps the side keys), and the hold must not
+  // fire again under its new role.
+  const uint8_t held = heldKeys(button);
+  if (held == 0) return false;
+  if ((longPressFiredKeys & held) != 0 || getHeldTime() < thresholdMs) return false;
+  longPressFiredKeys |= held;
   suppressNextRelease(button);
   if (mapButton(button, &HalGPIO::isCapacitivePagePressed)) {
     HalHaptics::longPress(SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE, SETTINGS.hapticIntensity);
@@ -517,28 +555,14 @@ bool MappedInputManager::takePress(const Button button) const {
     pendingTakes &= ~bit;
     // Acted: neither its release nor the rest of the hold (a long press on
     // the screen this opens) may act again.
-    longPressFiredButtons |= bit;
+    longPressFiredKeys |= heldKeys(button);
     suppressNextRelease(button);
     return true;
   }
   return false;
 }
 
-void MappedInputManager::suppressNextRelease(const Button button) const {
-  suppressedReleaseButtons |= 1u << static_cast<uint8_t>(button);
-}
-
-bool MappedInputManager::consumeSuppressedRelease() const {
-  uint16_t released = 0;
-  for (uint8_t value = 0; value <= static_cast<uint8_t>(Button::ScreenDown); ++value) {
-    const uint16_t bit = 1u << value;
-    if ((suppressedReleaseButtons & bit) != 0 && mapButton(static_cast<Button>(value), &HalGPIO::wasReleased)) {
-      released |= bit;
-    }
-  }
-  suppressedReleaseButtons &= ~released;
-  return released != 0;
-}
+void MappedInputManager::suppressNextRelease(const Button button) const { suppressedReleaseKeys |= heldKeys(button); }
 
 bool MappedInputManager::isPressed(const Button button) const { return mapButton(button, &HalGPIO::isPressed); }
 

@@ -87,7 +87,6 @@ class MappedInputManager {
   bool wasReleased(Button button) const;
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
-  bool consumeSuppressedRelease() const;
   // A press for menus and lists to act on: its release by default. With an
   // early press time set, the release or that long held, whichever is first
   // (a held key's release is then swallowed), and never if Back joins first,
@@ -177,6 +176,12 @@ class MappedInputManager {
   bool areSidePageButtonsSwapped() const;
   Labels mapFrontLabels(const char* back, const char* confirm, const char* left, const char* right) const;
   bool mapButton(Button button, bool (HalGPIO::*fn)(uint8_t) const) const;
+  // The physical keys (a HalGPIO index bit each) a role maps to now.
+  uint8_t physicalKeys(Button button) const;
+  // Those of the role's keys that are down.
+  uint8_t heldKeys(Button button) const;
+  bool anyKey(uint8_t keys, bool (HalGPIO::*fn)(uint8_t) const) const;
+  void settleKeyRecords() const;
   // SDK edge classification (fui::edgeSwipe) + the shared decode/held-time
   // bookkeeping; the wrappers below give each edge its board meaning.
   bool wasEdgeSwipe(freeink::ui::ScreenEdge edge) const;
@@ -202,8 +207,11 @@ class MappedInputManager {
   mutable bool touchHeldOverrideValid = false;
   mutable unsigned long touchHeldOverrideMs = 0;
   mutable unsigned long touchHeldOverrideAt = 0;
-  mutable uint16_t longPressFiredButtons = 0;
-  mutable uint16_t suppressedReleaseButtons = 0;
-  mutable uint16_t pendingTakes = 0;  // takePress(): pressed, not acted yet
+  // By physical key (HalGPIO index), not by role: a role can move to another
+  // key while it is held. settleKeyRecords() keeps them after each poll.
+  mutable uint8_t longPressFiredKeys = 0;
+  mutable uint8_t suppressedReleaseKeys = 0;  // releases that must not act
+  mutable uint8_t hiddenReleaseKeys = 0;      // this poll's releases that do not act
+  mutable uint16_t pendingTakes = 0;          // takePress(): pressed, not acted yet
   unsigned long earlyPressMs = 0;
 };
