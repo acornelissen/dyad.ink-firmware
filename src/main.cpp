@@ -1586,7 +1586,7 @@ void loop() {
       if (WiFi.getMode() == WIFI_MODE_NULL && !lightBlocks && !activityManager.preventAutoSleep() &&
           !activityManager.renderPending()) {
         RenderLock lock(RenderLock::Mode::Try);
-        if (lock.ownsLock() && idle_sleep::sleep()) return;
+        if (lock.ownsLock() && idle_sleep::sleep(activityManager.msUntilTimedChange())) return;
       }
 #endif
       // Sleep in short slices and wake the poll as soon as a button contact closes.

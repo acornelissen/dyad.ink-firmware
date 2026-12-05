@@ -101,7 +101,9 @@ bool cpuRetention() { return retention; }
 
 bool lastSleepCpuOff() { return REG_GET_BIT(RTC_CNTL_DIG_PWC_REG, RTC_CNTL_CPU_TOP_PD_EN) != 0; }
 
-bool sleep() {
+bool sleep(const uint32_t dueInMs) {
+  const uint64_t timer = timerUs(dueInMs);
+  if (timer == 0) return false;
   int8_t keys[KEY_COUNT];
   keyPins(keys);
   // A press in progress must reach the poll twice; a refresh must finish so its
@@ -144,7 +146,7 @@ bool sleep() {
   // RTC_INT keeps the low-level wake the cover clock gave it for its ULP, so
   // its minute pulse wakes this sleep too; it is left as it is.
   esp_sleep_enable_gpio_wakeup();
-  esp_sleep_enable_timer_wakeup(MAX_SLEEP_US);
+  esp_sleep_enable_timer_wakeup(timer);
 
   const int64_t start = esp_timer_get_time();
   const esp_err_t slept = esp_light_sleep_start();

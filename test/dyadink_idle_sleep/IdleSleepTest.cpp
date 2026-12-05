@@ -71,6 +71,15 @@ TEST(IdleSleepTest, FirstReasonWins) {
   EXPECT_EQ(idle_sleep::refusal(g), Refusal::RtcPulse);
 }
 
+// A screen's timed change (a message clearing) ends the sleep in time; with
+// none, the sleep runs its full length; one already due means no sleep.
+TEST(IdleSleepTest, TimerEndsByTheNextTimedChange) {
+  EXPECT_EQ(idle_sleep::timerUs(UINT32_MAX), idle_sleep::MAX_SLEEP_US);
+  EXPECT_EQ(idle_sleep::timerUs(2500), 2500ULL * 1000);
+  EXPECT_EQ(idle_sleep::timerUs(9000), idle_sleep::MAX_SLEEP_US);
+  EXPECT_EQ(idle_sleep::timerUs(0), 0u);
+}
+
 // dip-7cg.75.3, dip-7cg.75.7: the values the owner asked for.
 TEST(IdleSleepTest, TimingConstants) {
   EXPECT_EQ(idle_sleep::POWER_SAVING_AFTER_MS, 400u);

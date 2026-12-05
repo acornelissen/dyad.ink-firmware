@@ -7,6 +7,9 @@
 // pulse (when armed) or a five-second timer wakes it. The loop's own checks
 // (battery 30 s, charge window 10 s, frontlight warmth 20 s, auto sleep in
 // minutes) all have longer periods, so the timer only has to bound their delay.
+// A screen's own timed change (a message that clears after 2.5 s) ends the
+// sleep in time; work that waits for a rest (the cover art's 3 s) may start up
+// to one sleep late.
 namespace idle_sleep {
 
 // dip-7cg.75.3: power saving (and with it light sleep) starts this long after
@@ -16,6 +19,13 @@ constexpr uint32_t POWER_SAVING_AFTER_MS = 400;
 // dip-7cg.75.7: the longest one light sleep lasts.
 constexpr uint64_t MAX_SLEEP_US = 5ULL * 1000 * 1000;
 
+// The timer for one light sleep when the screen changes on its own in
+// `dueInMs` (UINT32_MAX: it does not). 0: the change is due, so no sleep.
+inline uint64_t timerUs(const uint32_t dueInMs) {
+  const uint64_t dueUs = static_cast<uint64_t>(dueInMs) * 1000;
+  return dueUs < MAX_SLEEP_US ? dueUs : MAX_SLEEP_US;
+}
+
 // Counted since the last reset of the counters, kept through reboots (RTC
 // memory) so a run on battery can be read back over USB afterwards.
 struct Stats {
@@ -23,7 +33,7 @@ struct Stats {
   uint32_t sleptMs;
   uint32_t keyWakes;
   uint32_t lidWakes;
-  uint32_t timerWakes;    // the MAX_SLEEP_US timer ran out
+  uint32_t timerWakes;    // the timer ran out
   uint32_t otherWakes;    // the RTC's minute pulse, or a wake no pin explains
   uint32_t keyRefusals;   // tries a key down turned away
   uint32_t busyRefusals;  // tries a refreshing panel turned away
@@ -70,8 +80,9 @@ bool cpuRetention();
 bool lastSleepCpuOff();
 // One light sleep, if nothing on the board needs the CPU: false on USB power,
 // with a key down or a panel still refreshing, so the caller idles as before.
-// The caller checks what it owns (radios, the frontlight, the render lock).
-bool sleep();
+// The caller checks what it owns (radios, the frontlight, the render lock),
+// and passes how soon the screen changes on its own (timerUs()).
+bool sleep(uint32_t dueInMs);
 const Stats& stats();
 void resetStats();
 // Bench only: allow light sleep on USB power for `seconds`. It stops
