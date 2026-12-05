@@ -20,7 +20,9 @@
 #include "BatteryPolicy.h"
 #include "CoverClock.h"
 #include "CoverDisplay.h"
+#include "CrossPointState.h"
 #include "DualPanel.h"
+#include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "components/UITheme.h"
 
@@ -47,6 +49,13 @@ void shutdown(const bool panelsAwake) {
   // has no render task to hold off.
   std::optional<RenderLock> lock;
   if (panelsAwake) {
+    // Leave the screen as a lid sleep does (Quick Resume), so the reader saves
+    // its session, place and cover texts, and the next boot reopens the book.
+    // The page stays on the glass under the popup.
+    APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+    activityManager.prepareForSleep();
+    activityManager.goToSleep(false, /*keepFrame=*/true);
+    APP_STATE.saveToFile();
     lock.emplace();
     GUI.drawPopup(renderer, tr(STR_BATTERY_EMPTY));  // stays on the glass
     display.deepSleep();
