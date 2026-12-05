@@ -126,6 +126,9 @@ class ActivityManager {
   bool remoteShortcut(bool readerMenu);
   bool handleForcedRefresh();
   bool skipLoopDelay() const;
+  // A render was asked for and the render task has not started it yet. A
+  // caller about to stop the CPU (light sleep) lets it run first.
+  bool renderPending() const;
   ScreenshotInfo getScreenshotInfo() const;
   void prepareForSleep();
 

@@ -568,6 +568,15 @@ bool ActivityManager::handleForcedRefresh() { return currentActivity && currentA
 
 bool ActivityManager::skipLoopDelay() const { return currentActivity && currentActivity->skipLoopDelay(); }
 
+bool ActivityManager::renderPending() const {
+  if (requestedUpdate.load()) return true;
+  // Notified, the render task is ready but has not run: it shares the main
+  // loop's core and priority, so a notify does not preempt the caller.
+  if (!renderTaskHandle) return false;
+  const eTaskState state = eTaskGetState(renderTaskHandle);
+  return state == eReady || state == eRunning;
+}
+
 ScreenshotInfo ActivityManager::getScreenshotInfo() const {
   if (currentActivity) {
     return currentActivity->getScreenshotInfo();
