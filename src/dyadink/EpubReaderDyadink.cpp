@@ -529,6 +529,14 @@ int EpubReaderActivity::nextSpreadPages(int (&pages)[2]) const {
   return n;
 }
 
+int EpubReaderActivity::spreadPagesPerTurn() const { return spreadOnePage() ? 1 : 2; }
+
+void EpubReaderActivity::queuedTurnsDropped() {
+  if (!spreadGreySkipped) return;
+  spreadRedrawOwed = true;
+  requestUpdate();
+}
+
 bool EpubReaderActivity::panelAShowsSpread() const {
   return spreadARendered && dual_panel::refreshCount(dual_panel::PANEL_A) == spreadARefreshesAtRender;
 }
@@ -1153,10 +1161,14 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
     if (panelB) dual_panel::finishPanelB();
     LOG_DBG("ERS", "Spread grey: skipped, a turn is waiting");
   };
+  // The skip is marked before the queue is read, and the loop does the reverse:
+  // a press cancelled meanwhile is either seen here or owes a redraw.
+  spreadGreySkipped = true;
   if (turnQueuedInRender) {
     finishWithoutGrey();
     return;
   }
+  spreadGreySkipped = false;
   const bool greyA = panelA && left && needsGrey(*left);
   const bool greyB = right && needsGrey(*right);
   // Both greys at once need panel B's planes drawn before panel A's grey starts,
@@ -1201,10 +1213,12 @@ void EpubReaderActivity::renderSpreadGrayscale(Page* const left, const uint8_t p
   const auto t0 = millis();
   if (greyA) renderPlanes(*left, lsb.get(), msb.get());
   if (overlap) renderRightPlanes(lsbB.get(), msbB.get());
+  spreadGreySkipped = true;  // before the read, as above
   if (turnQueuedInRender) {  // pressed while the planes were drawn: no grey has started
     finishWithoutGrey();
     return;
   }
+  spreadGreySkipped = false;
   if (greyA) {
     renderer.waitRefreshComplete();
     renderer.writeGrayscalePlaneStrip(true, lsb.get(), 0, gh);
@@ -1262,6 +1276,8 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
   // On the page only: menus, panels and the end-of-book screen keep their own keys.
   if (inputOverPage() || isAtEndOfBook() || !section) return false;
   pendingManualTurn = 0;  // a turn queued by the chord's first key
+  turnQueuedInRender = false;
+  queuedTurnsDropped();
   tripleClick.reset();    // dip-q1f.26: and the clicks its first key began
   turnUndo.disarm();
   {
@@ -1411,11 +1427,11 @@ bool EpubReaderActivity::contactSheetClick() {
 }
 
 void EpubReaderActivity::keepTurnUndo() {
-  // dip-q1f.26: what this turn and the clicks' next will change. Under the
-  // render lock: each page's render writes the jump-back, progress and session
-  // state, and a staggered render moves section->currentPage while it draws.
+  // dip-q1f.26: what this turn and the clicks' next will change. The caller
+  // (pageTurnLocked) holds the render lock: each page's render writes the
+  // jump-back, progress and session state, and a staggered render moves
+  // section->currentPage while it draws.
   if (!turnUndo.wantsCopy() || !section) return;
-  RenderLock lock;
   TurnUndo& u = turnUndo.keep();
   u.spine = currentSpineIndex;
   u.page = section->currentPage;
@@ -1439,6 +1455,7 @@ void EpubReaderActivity::openContactSheet() {
     // A turn's render under way finishes first; no other starts until this is done.
     RenderLock lock;
     pendingManualTurn = 0;  // a turn the clicks queued
+    turnQueuedInRender = false;
     pendingManualTurnTouch = false;
     turnPages.clear();
     spreadTurnPending = false;
@@ -1575,6 +1592,8 @@ void EpubReaderActivity::prepareSpread(const ReaderRenderSpec& renderSpec, const
                                        const int orientedMarginLeft) {
   turnPagesTaken = 0;
   spreadReadingPage = -1;
+  spreadGreySkipped = false;
+  if (spreadRedrawOwed.exchange(false)) spreadShown.valid = false;  // both panels, with their grey
   spreadRenderIsTurn = spreadTurnPending;
   spreadTurnPending = false;
   // dip-q1f.30: the word goes once the reading position moves from where it

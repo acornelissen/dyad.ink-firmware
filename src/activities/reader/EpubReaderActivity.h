@@ -230,6 +230,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void showBuildPopup(GfxRenderer& renderer, int& pagesUntilFullRefresh);
   bool applyDeferredReposition();
   void clearDeferredReposition();
+  bool pageTurnLocked(bool isForward);  // Caller holds RenderLock.
   void rememberCurrentContentOffset();
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
   void jumpToPercent(int percent);
@@ -295,9 +296,16 @@ class EpubReaderActivity final : public ReaderActivity {
   // The pages the next forward turn brings on screen, for the idle glyph
   // prewarm: writes up to two page indices and returns how many.
   int nextTurnPages(int (&pages)[2]) const;
+  // How far a forward turn moves within the section: 1, or 2 for a spread.
+  int pagesPerForwardTurn() const;
 #if FREEINK_DEVICE_DYADINK
   // nextTurnPages() in a spread: the pages its next turn adds to the panels.
   int nextSpreadPages(int (&pages)[2]) const;
+  // Queued turns were dropped unturned (cancelled, or a chapter load timed out):
+  // a render that skipped its grey for them is drawn again.
+  void queuedTurnsDropped();
+  // pagesPerForwardTurn() in a spread: 1 when the panels turn one at a time.
+  int spreadPagesPerTurn() const;
   // Draws panel B's page of the spread (spreadPages.b) with this renderer and
   // copies it to panel B (FW-02); a blank panel B for spread::NONE.
   void renderSpreadRightPage(int orientedMarginTop, int orientedMarginLeft);
@@ -306,7 +314,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // dip-2hi.9: a mirrored spread with no page for panel A: draws and refreshes
   // both panels and returns true; false for any other render.
   bool renderSpreadPanelAWithoutPage(int orientedMarginTop, int orientedMarginLeft);
-  // pageTurn()'s spread part: true when it turned within the chapter.
+  // pageTurnLocked()'s spread part: true when it turned within the chapter.
+  // Caller holds RenderLock.
   bool spreadPageTurn(bool isForwardTurn);
   void prepareSpread(const ReaderRenderSpec& renderSpec, int orientedMarginTop, int orientedMarginLeft);
   // dip-2hi.14: how many embedded fonts stay loaded; set when the book opens and on each render.
@@ -380,6 +389,10 @@ class EpubReaderActivity final : public ReaderActivity {
   SpreadShown spreadShown;
   bool spreadTurnPending = false;   // set by pageTurn(), taken by the next render
   bool spreadRenderIsTurn = false;  // this render follows a turn
+  // This render skipped its grey for a queued turn (set by the render task).
+  std::atomic<bool> spreadGreySkipped{false};
+  // The next render redraws both panels: the turn a grey was skipped for never came.
+  std::atomic<bool> spreadRedrawOwed{false};
   int pagesUntilFullRefreshB = 0;   // panel B's cleanup count; panel A's is pagesUntilFullRefresh
   // dip-q1f.5: panel B shows the companion (chapter map, highlights) and the
   // book is read one page at a time on panel A.
@@ -516,7 +529,7 @@ class EpubReaderActivity final : public ReaderActivity {
   triple_click::Keeper<TurnUndo> turnUndo;
   // Once per loop frame, before the frame's turns: true when it opened the sheet.
   bool contactSheetClick();
-  // At the top of every turn: the copy, if the clicks want one.
+  // At the top of every turn: the copy, if the clicks want one. Caller holds RenderLock.
   void keepTurnUndo();
   void openContactSheet();
 #endif
