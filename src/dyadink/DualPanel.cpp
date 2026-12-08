@@ -73,8 +73,16 @@ bool polarityChanged = false;
 uint32_t polarityChangedAt = 0;
 // The book cards' progress, kept for one screen visit (beginRender()).
 progress_cache::Cache progressCache;
+// dip-gya: showDrawnHoldingHints() drew on panel B in this visit.
+panel_b_visit::HintsHold hintsHold;
+// dip-gya: presentOnPanelB() showed this visit's frame there, and
+// showDrawnOnPanelA() drew Look up's entry in panel A's buffer.
+panel_b_visit::FrameOnPanelB frameOnB;
+panel_b_visit::PanelAEntry entryOnA;
 
 void settle() {
+  // Every draw on panel B starts here: a frame presentOnPanelB() put there is gone.
+  panel_b_visit::panelBDrawn(frameOnB);
   if (!refreshPending) return;
   rendererB.cleanupGrayscaleWithFrameBuffer();
   refreshPending = false;
@@ -1196,10 +1204,9 @@ void showSelection(const std::string& text, const bool fits) {
   refreshPending = true;
 }
 
-void showDrawn(const GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
-               const void* context) {
-  visitState.claimed = true;
-  if (!panelBPresent || !draw) return;
+namespace {
+void drawAndRefresh(const GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
+                    const void* context) {
   settle();
   shownKey = "\x01";
   shownHints = NO_HINTS;
@@ -1211,6 +1218,66 @@ void showDrawn(const GfxRenderer::Orientation orientation, void (*draw)(GfxRende
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
   refreshPending = true;
 }
+}  // namespace
+
+void showDrawn(const GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
+               const void* context) {
+  visitState.claimed = true;
+  if (!panelBPresent || !draw) return;
+  drawAndRefresh(orientation, draw, context);
+}
+
+void showDrawnHoldingHints(const GfxRenderer::Orientation orientation,
+                           void (*draw)(GfxRenderer& r, const void* context), const void* context) {
+  if (!panelBPresent || !draw) return;
+  panel_b_visit::hold(hintsHold, renderVisit);
+  drawAndRefresh(orientation, draw, context);
+  // Drawn after the screen's last render, it still belongs to that screen:
+  // the next one clears panel B unless it draws there itself.
+  panel_b_visit::settled(visitState, displayB.refreshCount());
+}
+
+void holdPanelB() {
+  visitState.claimed = true;
+  panel_b_visit::hold(hintsHold, renderVisit);
+}
+
+bool presentOnPanelB() {
+  visitState.claimed = true;
+  uint8_t* const to = rendererB.getFrameBuffer();
+  const uint8_t* const from = renderer.getFrameBuffer();
+  if (!panelBPresent || !to || !from) return false;
+  settle();
+  shownKey = "\x01";
+  memcpy(to, from, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
+  // MENU's tab was drawn for panel A's key, at panel A's outer corner.
+  if (SETTINGS.buttonHints) rendererB.fillRect(0, 0, dyadink_hints::TAB_W, dyadink_hints::TAB_H, false);
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+  panel_b_visit::frameShown(frameOnB, renderVisit);
+  return true;
+}
+
+bool showDrawnOnPanelA(void (*draw)(GfxRenderer& r, const void* context), const void* context) {
+  // The next render copies the frame back from panel B's buffer: only while
+  // panel B holds this visit's frame.
+  if (!panelBPresent || !draw || !panel_b_visit::holdsFrame(frameOnB, renderVisit)) return false;
+  // A last entry still refreshing reads this buffer: wait it out first.
+  if (entryOnA.inBuffer) renderer.cleanupGrayscaleWithFrameBuffer();
+  renderer.clearScreen();
+  draw(renderer, context);
+  renderer.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  panel_b_visit::entryDrawn(entryOnA);
+  return true;
+}
+
+bool refreshing(const uint8_t panel) {
+  if (panel == PANEL_B) return panelBPresent && displayB.refreshBusy();
+  return display.refreshBusy();
+}
+
+bool refreshBlocks(const uint8_t panel) { return (panel == PANEL_B ? displayB : display).isInverted(); }
 
 void showSleepScreen(const std::string& bookPath) {
   visitState.claimed = true;
@@ -1268,6 +1335,15 @@ void settleSplash() {
 void beginRender(const uint32_t visit) {
   renderVisit = visit;
   progressCache.startVisit(visit);
+  panel_b_visit::startVisit(hintsHold, visit);
+  // dip-gya: panel A shows the entry drawn in its buffer; the screen draws its
+  // next frame in that buffer, so the frame comes back from panel B's.
+  if (panel_b_visit::takeFrameBack(entryOnA)) {
+    renderer.cleanupGrayscaleWithFrameBuffer();  // waits for A, reseeds its baseline
+    uint8_t* const to = renderer.getFrameBuffer();
+    const uint8_t* const from = rendererB.getFrameBuffer();
+    if (to && from) memcpy(to, from, std::min(rendererB.getBufferSize(), renderer.getBufferSize()));
+  }
   // dip-7cg.77: night mode is both panels'. ActivityManager has just set panel
   // A's polarity for this render; panel B follows, and redraws what it shows.
   if (panelBPresent && displayB.isInverted() != display.isInverted()) {
@@ -1319,7 +1395,7 @@ void setHints(const char* select, const char* prev, const char* next) {
 }
 
 void syncHints() {
-  if (!panelBPresent || hintsKey() == shownHints) return;
+  if (!panelBPresent || hintsHold.held || hintsKey() == shownHints) return;
   settle();
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);

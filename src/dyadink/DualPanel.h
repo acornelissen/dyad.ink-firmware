@@ -195,6 +195,38 @@ void showSelection(const std::string& text, bool fits);
 void showDrawn(GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
                const void* context);
 
+// dip-gya: as showDrawn(), for a screen on panel A that sets panel B's hints
+// (Look up's entry beside its word picker). Panel B keeps this drawing with no
+// hint tabs until the screen's visit ends: syncHints() leaves it alone, so the
+// screen's next renders neither paint tabs over it nor wait on its refresh.
+// The next screen clears it unless it draws on panel B itself.
+void showDrawnHoldingHints(GfxRenderer::Orientation orientation, void (*draw)(GfxRenderer& r, const void* context),
+                           const void* context);
+// dip-gya: this render leaves panel B as it is, with no hint tabs, for the
+// rest of the screen's visit (Look up keeps the reader's panel B until its
+// first entry is ready). Call while the screen renders.
+void holdPanelB();
+// dip-gya: Look up on a spread, with the word picked on panel B. The frame the
+// screen drew in panel A's buffer is shown on panel B, with panel B's hint
+// tabs and without MENU's (panel A's key). Refreshed in the background; panel
+// A's buffer keeps the frame for the screen's next partial redraw. False when
+// panel B could not show it (then the screen shows it on panel A as usual).
+bool presentOnPanelB();
+// dip-gya: the entry beside it, drawn by `draw` in panel A's buffer and
+// refreshed in the background. The entry stays in that buffer until the next
+// render starts, which settles panel A and copies the frame back from panel
+// B's; nothing else may borrow panel A's buffer meanwhile. Does nothing and
+// returns false unless panel B holds this visit's frame. Call with the render
+// lock held.
+bool showDrawnOnPanelA(void (*draw)(GfxRenderer& r, const void* context), const void* context);
+// dip-gya: a refresh started in the background on PANEL_A or PANEL_B is still
+// running (HalDisplay::refreshBusy()), so a caller can put off its next draw
+// instead of blocking in its settle.
+bool refreshing(uint8_t panel);
+// dip-gya: a background refresh started now on PANEL_A or PANEL_B would run
+// blocking instead: the driver inverts the output (night mode) only that way.
+bool refreshBlocks(uint8_t panel);
+
 // SSD1677 deep sleep for panel B; panel A's is display.deepSleep(). The panels
 // are never unpowered (DSP-03).
 void deepSleep();
