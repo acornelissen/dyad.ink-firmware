@@ -73,6 +73,9 @@ class HalDisplay {
   void displayBufferAsync(RefreshMode mode = RefreshMode::FAST_REFRESH);
   // Block until a pending deferred refresh completes (no-op when none is).
   void waitRefreshComplete();
+  // True while a deferred refresh started here is still running on the panel.
+  // Does not wait, so a caller can put off its next draw instead of blocking.
+  bool refreshBusy() { return einkDisplay.refreshBusy(); }
   // dyad.ink menus: a fast displayBuffer() returns once the frame is sent and
   // lets the waveform run on (keeping its own copy as the next baseline), so
   // panel B's refresh overlaps it instead of waiting 400 ms behind it.
