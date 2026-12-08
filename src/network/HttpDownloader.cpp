@@ -9,6 +9,7 @@
 #include <string>
 
 #include "WifiPowerSaveGuard.h"
+#include "util/TaskWatchdog.h"
 
 extern "C" void wolfSSL_Arduino_Serial_Print(const char* const msg) { LOG_DBG("WOLFSSL", "%s", msg); }
 
@@ -23,6 +24,14 @@ constexpr int MAX_REDIRECTS = 5;
 // postForm response cap: token responses are small JSON; a misbehaving server
 // must not balloon the heap.
 constexpr size_t MAX_RESPONSE_BYTES = 4096;
+
+// A request's abort check, which also feeds the task watchdog: the SDK polls it
+// in every wait but DNS and the TCP connect (handshake, headers, each body
+// read), so a long or slow download does not outlast a subscribed watchdog.
+bool feedWatchdogAndCheckCancel(const bool* cancelFlag) {
+  resetTaskWatchdogIfSubscribed();
+  return cancelFlag && *cancelFlag;
+}
 
 void applyCommonClientSetup(freeink::SecureHttpClient& http) {
   http.setTimeout(HTTP_TIMEOUT_MS);
@@ -65,7 +74,7 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
         LOG_DBG("HTTP", "wolfSSL GET: %s (heap %u, max block %u)", url.c_str(), (unsigned)ESP.getFreeHeap(),
                 (unsigned)ESP.getMaxAllocHeap());
       },
-      sink, [cancelFlag] { return cancelFlag && *cancelFlag; });
+      sink, [cancelFlag] { return feedWatchdogAndCheckCancel(cancelFlag); });
   if (bytesOut) *bytesOut = result.bytes;
   // FetchResult::status is -1 when no response arrived (bad URL, DNS, connect, TLS).
   g_lastStatus = result.status < 0 ? 0 : result.status;
@@ -135,16 +144,18 @@ bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData
     if (!options.acceptLanguage.empty()) http.addHeader("Accept-Language", options.acceptLanguage);
 
     LOG_DBG("HTTP", "wolfSSL GET: %s", current.c_str());
-    status = http.GET([&](const uint8_t* data, size_t len) {
-      const int st = http.getStatus();
-      const bool wanted = (st >= 200 && st < 300) || (options.captureErrorBody && st == 401);
-      if (!wanted) return true;  // redirect or error body: drain
-      if (!onData(data, len)) {
-        sinkStopped = true;
-        return false;
-      }
-      return true;
-    });
+    status = http.GET(
+        [&](const uint8_t* data, size_t len) {
+          const int st = http.getStatus();
+          const bool wanted = (st >= 200 && st < 300) || (options.captureErrorBody && st == 401);
+          if (!wanted) return true;  // redirect or error body: drain
+          if (!onData(data, len)) {
+            sinkStopped = true;
+            return false;
+          }
+          return true;
+        },
+        [] { return feedWatchdogAndCheckCancel(nullptr); });
     if (options.wwwAuthenticateOut) *options.wwwAuthenticateOut = http.getCombinedHeader("www-authenticate");
     if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
       const std::string location = http.getHeader("location");
@@ -172,13 +183,14 @@ bool HttpDownloader::postForm(const std::string& url, const std::string& formBod
   applyCommonClientSetup(http);
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
   LOG_DBG("HTTP", "wolfSSL POST: %s", url.c_str());
-  const int status = http.sendRequest("POST", reinterpret_cast<const uint8_t*>(formBody.data()), formBody.size(),
-                                      [&outResponse](const uint8_t* data, size_t len) {
-                                        const size_t room =
-                                            MAX_RESPONSE_BYTES - std::min(outResponse.size(), MAX_RESPONSE_BYTES);
-                                        outResponse.append(reinterpret_cast<const char*>(data), std::min(len, room));
-                                        return true;
-                                      });
+  const int status = http.sendRequest(
+      "POST", reinterpret_cast<const uint8_t*>(formBody.data()), formBody.size(),
+      [&outResponse](const uint8_t* data, size_t len) {
+        const size_t room = MAX_RESPONSE_BYTES - std::min(outResponse.size(), MAX_RESPONSE_BYTES);
+        outResponse.append(reinterpret_cast<const char*>(data), std::min(len, room));
+        return true;
+      },
+      [] { return feedWatchdogAndCheckCancel(nullptr); });
   if (statusOut) *statusOut = status > 0 ? status : 0;
   return status >= 200 && status < 300;
 }
@@ -220,7 +232,7 @@ HttpDownloader::DownloadError HttpDownloader::postToFile(const std::string& url,
         if (progress && http.hasContentLength()) progress(downloaded, http.getContentLength());
         return true;
       },
-      [cancelFlag] { return cancelFlag && *cancelFlag; });
+      [cancelFlag] { return feedWatchdogAndCheckCancel(cancelFlag); });
   // Close before any remove() on the same path; DESTRUCTOR_CLOSES_FILE would
   // otherwise close only after the remove.
   if (file.isOpen()) file.close();
