@@ -32,6 +32,7 @@ show_frame = method("void ClipSelectionActivity::showFrame", "void ClipSelection
 incremental = method("bool ClipSelectionActivity::renderIncremental", "void ClipSelectionActivity::drawSelection")
 text_for_range = method("ClipSelectionActivity::RangeText ClipSelectionActivity::textForRange",
                         "void ClipSelectionActivity::confirmSelection")
+watcher_class = "  class SelectionWatcher {" + header.split("  class SelectionWatcher {", 1)[1].split("\n  };\n", 1)[0] + "\n  };\n"
 
 harness = r"""
 #include <algorithm>
@@ -40,6 +41,7 @@ harness = r"""
 #include <climits>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <vector>
 #include "clippings/SelectionHandles.h"
@@ -119,9 +121,11 @@ Page pages[2];
 std::vector<std::string> previews;
 void preview(const std::string& text, bool fits) { previews.push_back(text + (fits ? "" : "!")); }
 
+struct Activity { static constexpr uint32_t NOTHING_TIMED = UINT32_MAX; };
 struct ClipSelectionActivity {
   enum class Mode { Clip, Lookup, DefinitionLookup };
-""" + header_line("enum class RangeText") + header_line("RangeText textForRange(") + r"""
+""" + watcher_class + header_line("enum class RangeText") + header_line("RangeText textForRange(") + r"""
+  std::unique_ptr<SelectionWatcher> selectionWatcher;
   Mode mode = Mode::Clip;
   using SelectionPreview = void (*)(const std::string& text, bool fits);
 """ + handle_keys + header_line("bool usesHandles() const") + r"""
@@ -320,6 +324,30 @@ int main() {
     a.selected = 60;
     a.showFrame();
     assert(previews.size() == 1 && previews[0] == "0-60!");
+  }
+  {  // A watcher is handed every frame with its page, and may show it itself.
+    struct Frames : ClipSelectionActivity::SelectionWatcher {
+      std::vector<int>* pages;
+      bool showsIt = false;
+      explicit Frames(std::vector<int>* pages) : pages(pages) {}
+      void shown(const std::string&, bool) override {}
+      void resting(const std::string&) override {}
+      bool presentFrame(uint8_t pageOffset) override {
+        pages->push_back(pageOffset);
+        return showsIt;
+      }
+    };
+    std::vector<int> pages;
+    auto a = make();
+    auto watcher = std::make_unique<Frames>(&pages);
+    Frames* frames = watcher.get();
+    a.selectionWatcher = std::move(watcher);
+    a.showFrame();
+    assert(pages == (std::vector<int>{0}) && a.renderer.displays == 1);  // not shown by it: the renderer's
+    a.currentPageOffset = 1;
+    frames->showsIt = true;
+    a.showFrame();
+    assert(pages == (std::vector<int>{0, 1}) && a.renderer.displays == 1);  // shown by the watcher alone
   }
   {  // Low memory skips the preview until there is room again.
     previews.clear();

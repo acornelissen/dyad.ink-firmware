@@ -492,7 +492,8 @@ bool ClipSelectionActivity::handleHomeGesture() {
 
 void ClipSelectionActivity::watchSelection() {
   if (!selectionWatcher || wordCount == 0 || actionPopup.isActive()) return;
-  // render() records these only after the frame's refresh, so the watcher never sees a step not yet drawn.
+  // render() records these after showFrame(), so the watcher never sees a step not yet drawn. The frame's
+  // refresh has ended by then, unless the watcher's presentFrame() started it.
   if (selected != lastRenderedSelected || rangeStart != lastRenderedRangeStart) return;
   const int first = rangeStart < 0 ? selected : std::min(rangeStart, selected);
   const int last = rangeStart < 0 ? selected : std::max(rangeStart, selected);
@@ -894,7 +895,9 @@ void ClipSelectionActivity::showFrame() {
       }
     }
   }
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  if (!selectionWatcher || !selectionWatcher->presentFrame(currentPageOffset)) {
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  }
 }
 
 void ClipSelectionActivity::ditherGapBetween(const WordBox& a, const WordBox& b, const int offsetX,

@@ -19,6 +19,7 @@ build_text = "bool ClipSelectionActivity::buildSelectedText" + source.split(
 )[1].split("void ClipSelectionActivity::confirmSelection", 1)[0]
 range_text = "\n".join(line for line in header.splitlines()
                        if "enum class RangeText" in line or "RangeText textForRange(" in line)
+watcher_class = "  class SelectionWatcher {" + header.split("  class SelectionWatcher {", 1)[1].split("\n  };\n", 1)[0] + "\n  };\n"
 
 def method(name, next_name, text=source):
     signature = text.index(name)
@@ -292,9 +293,11 @@ struct HalMemory {
   static inline HeapStats stats{};
   static HeapStats getDefaultHeap() { return stats; }
 };
+struct Activity { static constexpr uint32_t NOTHING_TIMED = UINT32_MAX; };
 """ + clean_word + r"""
 struct ClipSelectionActivity {
-""" + word_box + action_helpers + range_text + r"""
+""" + word_box + action_helpers + watcher_class + range_text + r"""
+  std::unique_ptr<SelectionWatcher> selectionWatcher;
   std::unique_ptr<WordBox[]> words = makeUniqueNoThrow<WordBox[]>(240);
   static constexpr size_t MAX_SELECTABLE_WORDS = 240;
   enum class Mode { Clip, Lookup, DefinitionLookup };
@@ -333,7 +336,7 @@ struct ClipSelectionActivity {
   Rect actionRect() const { return {}; }
 };
 """ + build_text + extract_words + show_frame + gap_draw + incremental_draw + selection_draw + r"""
-// Confirm and the preview share one memory guard (textForRange()).
+// Confirm, the preview and the watcher share one memory guard (textForRange()).
 bool selectionLowMemory(const int first, const int last) {
   ClipSelectionActivity activity;
   std::string text;

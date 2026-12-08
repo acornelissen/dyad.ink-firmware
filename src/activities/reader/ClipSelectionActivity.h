@@ -68,11 +68,18 @@ class ClipSelectionActivity final : public Activity {
     // shown() and resting() come from loop() with the render lock held, once
     // the frame showing the current selection has been drawn and no key
     // waits, so work done in them never holds up a step still being drawn.
+    // The frame's refresh has ended by then, unless presentFrame() took it:
+    // that refresh is the watcher's, and they may come before it ends.
     // A new selection is on screen: the text Confirm would act on, and
     // whether it fits the clipping limit (cut at the limit when it does not).
     virtual void shown(const std::string& text, bool fits) = 0;
     // Each later pass while that selection stays, with its text again.
     virtual void resting(const std::string& text) = 0;
+    // Each frame, from the render task, once it is drawn in the renderer and
+    // before it is shown, with the page (offset from the first) it shows. True
+    // when the watcher has shown it itself, on another display; the refresh
+    // it started is then its own to track.
+    virtual bool presentFrame(uint8_t /*pageOffset*/) { return false; }
     // How soon resting() has work to do, as Activity::msUntilTimedChange().
     virtual uint32_t msUntilTimedChange() const { return Activity::NOTHING_TIMED; }
   };
