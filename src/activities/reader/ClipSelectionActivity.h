@@ -117,6 +117,9 @@ class ClipSelectionActivity final : public Activity {
   int textXOffset() const;
   void cancel();
   bool buildSelectedText(int first, int last, std::string& text, size_t maxBytes) const;
+  // The text Confirm acts on for words first..last, into `text` (its buffer reused).
+  enum class RangeText : uint8_t { Fits, TooLong, NoRoom };
+  RangeText textForRange(int first, int last, std::string& text) const;
   void drawSelection() const;
   bool renderIncremental();
   void ditherGapBetween(const WordBox& a, const WordBox& b, int offsetX, int offset) const;

@@ -17,10 +17,8 @@ clean_word = "const char* cleanWordStart" + source.split("const char* cleanWordS
 build_text = "bool ClipSelectionActivity::buildSelectedText" + source.split(
     "bool ClipSelectionActivity::buildSelectedText", 1
 )[1].split("void ClipSelectionActivity::confirmSelection", 1)[0]
-confirm_source = source.split("void ClipSelectionActivity::confirmSelection", 1)[1]
-memory_guard = "  const auto heap = HalMemory::getDefaultHeap();" + confirm_source.split(
-    "  const auto heap = HalMemory::getDefaultHeap();", 1
-)[1].split("  if (lowMemory ||", 1)[0]
+range_text = "\n".join(line for line in header.splitlines()
+                       if "enum class RangeText" in line or "RangeText textForRange(" in line)
 
 def method(name, next_name, text=source):
     signature = text.index(name)
@@ -294,13 +292,9 @@ struct HalMemory {
   static inline HeapStats stats{};
   static HeapStats getDefaultHeap() { return stats; }
 };
-bool selectionLowMemory(const int first, const int last) {
-""" + memory_guard + r"""
-  return lowMemory;
-}
 """ + clean_word + r"""
 struct ClipSelectionActivity {
-""" + word_box + action_helpers + r"""
+""" + word_box + action_helpers + range_text + r"""
   std::unique_ptr<WordBox[]> words = makeUniqueNoThrow<WordBox[]>(240);
   static constexpr size_t MAX_SELECTABLE_WORDS = 240;
   enum class Mode { Clip, Lookup, DefinitionLookup };
@@ -339,6 +333,12 @@ struct ClipSelectionActivity {
   Rect actionRect() const { return {}; }
 };
 """ + build_text + extract_words + show_frame + gap_draw + incremental_draw + selection_draw + r"""
+// Confirm and the preview share one memory guard (textForRange()).
+bool selectionLowMemory(const int first, const int last) {
+  ClipSelectionActivity activity;
+  std::string text;
+  return activity.textForRange(first, last, text) == ClipSelectionActivity::RangeText::NoRoom;
+}
 struct EpubReaderActivity {
   Renderer& renderer;
   explicit EpubReaderActivity(Renderer& renderer) : renderer(renderer) {}

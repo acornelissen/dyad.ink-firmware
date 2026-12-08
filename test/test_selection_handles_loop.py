@@ -30,6 +30,8 @@ closest = method("int ClipSelectionActivity::closestInRow", "int ClipSelectionAc
 loop_handles = method("void ClipSelectionActivity::loopHandles", "Rect ClipSelectionActivity::handleRect")
 show_frame = method("void ClipSelectionActivity::showFrame", "void ClipSelectionActivity::ditherGapBetween")
 incremental = method("bool ClipSelectionActivity::renderIncremental", "void ClipSelectionActivity::drawSelection")
+text_for_range = method("ClipSelectionActivity::RangeText ClipSelectionActivity::textForRange",
+                        "void ClipSelectionActivity::confirmSelection")
 
 harness = r"""
 #include <algorithm>
@@ -119,6 +121,7 @@ void preview(const std::string& text, bool fits) { previews.push_back(text + (fi
 
 struct ClipSelectionActivity {
   enum class Mode { Clip, Lookup, DefinitionLookup };
+""" + header_line("enum class RangeText") + header_line("RangeText textForRange(") + r"""
   Mode mode = Mode::Clip;
   using SelectionPreview = void (*)(const std::string& text, bool fits);
 """ + handle_keys + header_line("bool usesHandles() const") + r"""
@@ -168,7 +171,7 @@ struct ClipSelectionActivity {
   void showFrame();
   bool renderIncremental();
 };
-""" + closest + loop_handles + show_frame + incremental + r"""
+""" + closest + loop_handles + text_for_range + show_frame + incremental + r"""
 using B = MappedInputManager::Button;
 unsigned bit(B b) { return MappedInputManager::bit(b); }
 

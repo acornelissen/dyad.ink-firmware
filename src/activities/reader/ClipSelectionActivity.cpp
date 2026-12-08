@@ -409,6 +409,20 @@ bool ClipSelectionActivity::buildSelectedText(const int first, const int last, s
   return true;
 }
 
+ClipSelectionActivity::RangeText ClipSelectionActivity::textForRange(const int first, const int last,
+                                                                     std::string& text) const {
+  // buildSelectedText() reserves the clipping limit once (reserve() aborts on OOM) and sorts the range.
+  const auto heap = HalMemory::getDefaultHeap();
+  const size_t orderBytes = (last - first + 1) * sizeof(uint16_t) + 1024;
+  const bool room = text.capacity() >= CLIPPING_TEXT_MAX ? heap.freeBytes >= orderBytes
+                                                         : heap.largestBlockBytes >= CLIPPING_TEXT_MAX + 1 &&
+                                                               heap.freeBytes >= CLIPPING_TEXT_MAX + 1 + orderBytes;
+  if (!room) return RangeText::NoRoom;
+  if (buildSelectedText(first, last, text, CLIPPING_TEXT_MAX)) return RangeText::Fits;
+  // An empty text here means the sort order could not be allocated.
+  return text.empty() ? RangeText::NoRoom : RangeText::TooLong;
+}
+
 void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action) {
   if (rangeStart < 0) {
     rangeStart = selected;
@@ -420,13 +434,11 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   const int last = std::max(rangeStart, selected);
   ClippingResult result;
   result.action = action;
-  const auto heap = HalMemory::getDefaultHeap();
-  // reserve() aborts on OOM; leave room for the sort order and error popup too.
-  const size_t requiredHeap = CLIPPING_TEXT_MAX + 1 + (last - first + 1) * sizeof(uint16_t) + 1024;
-  const bool lowMemory = heap.largestBlockBytes < CLIPPING_TEXT_MAX + 1 || heap.freeBytes < requiredHeap;
-  if (lowMemory || !buildSelectedText(first, last, result.text, CLIPPING_TEXT_MAX)) {
+  const RangeText text = textForRange(first, last, result.text);
+  if (text != RangeText::Fits) {
     static constexpr StrId OPTIONS[] = {StrId::STR_BACK};
-    actionPopup.show(lowMemory ? StrId::STR_MEMORY_ERROR : StrId::STR_CLIPPING_TOO_LONG, OPTIONS, 1, 0, [](int) {});
+    actionPopup.show(text == RangeText::NoRoom ? StrId::STR_MEMORY_ERROR : StrId::STR_CLIPPING_TOO_LONG, OPTIONS, 1, 0,
+                     [](int) {});
     requestUpdate();
     return;
   }
@@ -843,18 +855,10 @@ void ClipSelectionActivity::showFrame() {
   if (selectionPreview && wordCount != 0) {
     const int first = rangeStart < 0 ? selected : std::min(rangeStart, selected);
     const int last = rangeStart < 0 ? selected : std::max(rangeStart, selected);
-    // buildSelectedText() reserves the clipping limit once (reserve() aborts on OOM) and sorts the range.
-    const auto heap = HalMemory::getDefaultHeap();
-    const size_t orderBytes = (last - first + 1) * sizeof(uint16_t) + 1024;
-    const bool room =
-        previewText.capacity() >= CLIPPING_TEXT_MAX
-            ? heap.freeBytes >= orderBytes
-            : heap.largestBlockBytes >= CLIPPING_TEXT_MAX + 1 && heap.freeBytes >= CLIPPING_TEXT_MAX + 1 + orderBytes;
-    if ((first != previewFirst || last != previewLast) && room) {
-      const bool fits = buildSelectedText(first, last, previewText, CLIPPING_TEXT_MAX);
-      // An empty text here means the sort order could not be allocated.
-      if (fits || !previewText.empty()) {
-        selectionPreview(previewText, fits);
+    if (first != previewFirst || last != previewLast) {
+      const RangeText text = textForRange(first, last, previewText);
+      if (text != RangeText::NoRoom) {
+        selectionPreview(previewText, text == RangeText::Fits);
         previewFirst = first;
         previewLast = last;
       }
