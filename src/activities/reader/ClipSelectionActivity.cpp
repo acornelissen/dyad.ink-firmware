@@ -490,6 +490,34 @@ bool ClipSelectionActivity::handleHomeGesture() {
   return true;
 }
 
+void ClipSelectionActivity::watchSelection() {
+  if (!selectionWatcher || wordCount == 0 || actionPopup.isActive()) return;
+  // render() records these only after the frame's refresh, so the watcher never sees a step not yet drawn.
+  if (selected != lastRenderedSelected || rangeStart != lastRenderedRangeStart) return;
+  const int first = rangeStart < 0 ? selected : std::min(rangeStart, selected);
+  const int last = rangeStart < 0 ? selected : std::max(rangeStart, selected);
+  if (first == watchedFirst && last == watchedLast) {
+    selectionWatcher->resting(watchedText);
+    return;
+  }
+  const RangeText text = textForRange(first, last, watchedText);
+  if (text == RangeText::NoRoom) return;
+  watchedFirst = first;
+  watchedLast = last;
+  selectionWatcher->shown(watchedText, text == RangeText::Fits);
+}
+
+uint32_t ClipSelectionActivity::msUntilTimedChange() const {
+  // The watcher's timed work is for the selection it was last told of; while a
+  // popup is up or another selection is shown (one with no room for its text),
+  // that work is not done, so it must not hold off light sleep.
+  if (!selectionWatcher || actionPopup.isActive() || wordCount == 0) return NOTHING_TIMED;
+  const int first = rangeStart < 0 ? selected : std::min(rangeStart, selected);
+  const int last = rangeStart < 0 ? selected : std::max(rangeStart, selected);
+  if (first != watchedFirst || last != watchedLast) return NOTHING_TIMED;
+  return selectionWatcher->msUntilTimedChange();
+}
+
 void ClipSelectionActivity::loopButtons() {
   const uint8_t buttons = selectionInput.pollButtons(mappedInput, millis());
   if (buttons) {
@@ -508,6 +536,8 @@ void ClipSelectionActivity::loopButtons() {
   }
   std::move(pendingButtons.begin() + processed, pendingButtons.begin() + pendingButtonCount, pendingButtons.begin());
   pendingButtonCount -= processed;
+  // Not on a pass that handled a key: it may have moved the selection, or ended this screen.
+  if (processed == 0 && pendingButtonCount == 0) watchSelection();
 }
 
 void ClipSelectionActivity::loop() {

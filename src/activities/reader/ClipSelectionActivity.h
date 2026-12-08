@@ -60,11 +60,30 @@ class ClipSelectionActivity final : public Activity {
   using SelectionPreview = void (*)(const std::string& text, bool fits);
   void setSelectionPreview(const SelectionPreview preview) { selectionPreview = preview; }
 
+  // Follows a one-cursor selection made with buttons (not the two-handle or
+  // touch selection) while this screen is open; the screen owns it.
+  class SelectionWatcher {
+   public:
+    virtual ~SelectionWatcher() = default;
+    // shown() and resting() come from loop() with the render lock held, once
+    // the frame showing the current selection has been drawn and no key
+    // waits, so work done in them never holds up a step still being drawn.
+    // A new selection is on screen: the text Confirm would act on, and
+    // whether it fits the clipping limit (cut at the limit when it does not).
+    virtual void shown(const std::string& text, bool fits) = 0;
+    // Each later pass while that selection stays, with its text again.
+    virtual void resting(const std::string& text) = 0;
+    // How soon resting() has work to do, as Activity::msUntilTimedChange().
+    virtual uint32_t msUntilTimedChange() const { return Activity::NOTHING_TIMED; }
+  };
+  void setSelectionWatcher(std::unique_ptr<SelectionWatcher> watcher) { selectionWatcher = std::move(watcher); }
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
   bool isReaderActivity() const override { return true; }
   bool handleHomeGesture() override;
+  uint32_t msUntilTimedChange() const override;
 
  private:
   struct WordBox {
@@ -102,6 +121,7 @@ class ClipSelectionActivity final : public Activity {
   void selectIndex(int index);
   void moveToPage(int pageOffset);
   void confirmSelection(ClippingResult::Action action = ClippingResult::Action::Clip);
+  void watchSelection();
   void loopButtons();
   bool handleButtons(uint8_t buttons);
   bool usesHandles() const { return handlesBound && mode == Mode::Clip && !mappedInput.hasTouch(); }
@@ -176,4 +196,10 @@ class ClipSelectionActivity final : public Activity {
   int previewFirst = -1;
   int previewLast = -1;
   std::string previewText;
+  std::unique_ptr<SelectionWatcher> selectionWatcher;
+  // The selection last passed to the watcher, and its text, kept for the
+  // activity's life so each new selection reuses the buffer.
+  int watchedFirst = -1;
+  int watchedLast = -1;
+  std::string watchedText;
 };

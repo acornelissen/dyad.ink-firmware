@@ -43,6 +43,8 @@ struct MappedInputManager {
 struct ClipSelectionActivity {
   MappedInputManager mappedInput;
   int selected = 5, confirmed = -1;
+  int watched = 0;  // idle passes handed to the selection watcher
+  void watchSelection() { ++watched; }
   bool handleButtons(uint8_t buttons) {
     if (buttons & Input::INPUT_CONFIRM) { confirmed = selected; return true; }
     selected += bool(buttons & Input::INPUT_RIGHT) - bool(buttons & Input::INPUT_LEFT);
@@ -66,12 +68,16 @@ int main() {
   poll(220, Input::INPUT_LEFT, Input::INPUT_LEFT);
   poll(250, 0, 0);
   assert(activity.selected == 5 && activity.pendingButtonCount == 4);
+  assert(activity.watched == 0);  // not while a frame refreshes
   RenderLock::busy = false;
   poll(700, 0, 0);
   assert(activity.selected == 7 && activity.confirmed == 7);
   assert(activity.pendingButtonCount == 1);
   poll(710, 0, 0);
   assert(activity.selected == 6 && activity.pendingButtonCount == 0);
+  assert(activity.watched == 0);  // not on a pass that handled a key
+  poll(720, 0, 0);
+  assert(activity.watched == 1);
   // Hold repeats are captured during refresh, then stop upon release.
   RenderLock::busy = true;
   poll(1000, Input::INPUT_RIGHT, Input::INPUT_RIGHT);
