@@ -393,6 +393,9 @@ class EpubReaderActivity final : public ReaderActivity {
   // Panel B held by the companion, a pinned page or Word notes, one at a time:
   // panel A reads one page at a time and carries the whole status bar.
   bool panelBHeld() const;
+  // dip-gya: panel A still shows the reader's spread page: nothing has refreshed
+  // it since (not the reader menu, nor the definition screen Look up returns from).
+  bool panelAShowsSpread() const;
   // Running heads and a status bar on each panel: a spread with a page on each,
   // or the page a pin is taking from one.
   bool spreadBarsShown() const;

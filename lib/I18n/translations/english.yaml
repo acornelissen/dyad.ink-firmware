@@ -607,6 +607,7 @@ STR_WORD_NOTES_NO_DICTIONARY: "Word notes need a dictionary. Choose one in Setti
 STR_WORD_NOTES_DICTIONARY_FAILED: "The dictionary would not open. Choose another in Settings > Reader > Dictionary."
 STR_WORD_NOTES_INDEXING: "Indexing the dictionary. This happens once and takes a few seconds."
 STR_WORD_NOTES_LOW_MEMORY: "Not enough memory for Word notes. Close the book and open it again."
+STR_LOOKUP_PANEL_NEEDS_INDEX: "Press SELECT twice to look this up. The first time, the dictionary is indexed; this takes a few seconds."
 STR_TALL_MODE: "Tall mode"
 STR_HELP_TALL_MODE: "In a landscape orientation, show a page on each panel, one above the other, for longer lines. The top panel shows the first page whichever way you turn the reader. Pages turn two at a time."
 STR_COMIC_PAGE_ORDER: "Comic page order"

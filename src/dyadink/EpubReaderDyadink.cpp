@@ -529,6 +529,10 @@ int EpubReaderActivity::nextSpreadPages(int (&pages)[2]) const {
   return n;
 }
 
+bool EpubReaderActivity::panelAShowsSpread() const {
+  return spreadARendered && dual_panel::refreshCount(dual_panel::PANEL_A) == spreadARefreshesAtRender;
+}
+
 bool EpubReaderActivity::spreadOnePage() const {
   return spread::onePageAtATime(spread::isPortrait(dual_panel::orientationOf(renderer)),
                                 SETTINGS.spreadTurns == CrossPointSettings::SPREAD_TURNS_STAGGERED, panelBHeld());

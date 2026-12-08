@@ -25,6 +25,9 @@ and open source, and private until they are ready for public use.
 - Running heads: the book title over the left page, the chapter over the
   right, with the status bar split across the spread.
 - Footnotes open on the facing panel while the page stays put.
+- Look up: while you pick a word on one panel, the other shows its dictionary
+  entry once the highlight rests. On a spread each page stays on its own
+  panel as the highlight moves across.
 - The companion panel: a chapter map and the chapter's highlights on panel B
   while you read one page at a time on panel A.
 - Comics and manga (XTC) paired across both panels, so two-page art meets at

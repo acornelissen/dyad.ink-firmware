@@ -85,6 +85,7 @@
 void toggleFrontlight();  // main.cpp
 #include "dyadink/Breadcrumbs.h"
 #include "dyadink/HomePlace.h"
+#include "dyadink/LookupPeekPanel.h"
 #include "dyadink/ReadingLogKept.h"
 #include "dyadink/TwoHandHighlight.h"
 #endif
@@ -846,6 +847,8 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 #if FREEINK_DEVICE_DYADINK
   if (activity && mode == ClipSelectionActivity::Mode::Clip) {  // dip-q1f.28
     two_hand_highlight::attach(*activity, renderer.getOrientation() == GfxRenderer::PortraitInverted);
+  } else if (activity && mode == ClipSelectionActivity::Mode::Lookup) {  // dip-gya
+    lookup_peek::attach(*activity, renderer, pageNumber, panelBHeld(), panelAShowsSpread());
   }
 #endif
   if (!activity) {
