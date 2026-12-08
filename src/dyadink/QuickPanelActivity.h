@@ -10,7 +10,7 @@
 #include "activities/UiListActivity.h"
 #include "activities/settings/SettingsActivity.h"
 
-// dip-7cg.52: the quick panel (MENU + SELECT held 3 s, or Settings > Display >
+// dip-7cg.52: the quick panel (MENU + SELECT held, or Settings > Display >
 // Frontlight) as an ordinary list on panel A, with the focused value large on
 // panel B. It replaces upstream's touch control centre on dyad.ink. The side
 // keys move, the front keys change the focused value, SELECT toggles, cycles

@@ -1,4 +1,4 @@
-// dyad.ink button chord (spec 6.3): hold MENU + SELECT for 3 s for the quick
+// dyad.ink button chord (spec 6.3): hold MENU + SELECT for the quick
 // panel. From the moment both are down until both are up again, the screens
 // get no input, so neither key's own hold or release acts on the way.
 #include <gtest/gtest.h>

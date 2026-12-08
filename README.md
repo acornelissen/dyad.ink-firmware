@@ -69,7 +69,7 @@ and open source, and private until they are ready for public use.
 
 - The Dyadell theme, set in Archivo, with on-screen hints beside the buttons
   they label.
-- The quick panel: hold MENU and SELECT for 3 seconds.
+- The quick panel: hold MENU and SELECT for 1.5 seconds.
 - Reading pace, time left in the chapter, a daily reading goal and streak.
 - A way back after any jump: contents, links, bookmarks, search.
 

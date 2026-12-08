@@ -174,9 +174,9 @@ void ActivityManager::loop() {
   if (dual_panel::previewDue()) requestUpdate();
   // Not while a deferred screen change waits: the activity has let go of its resources.
   if (pendingAction == PendingAction::None) {
-    // Spec 6.3: MENU + SELECT held 3 s opens the quick panel. While the chord
+    // Spec 6.3: MENU + SELECT held 1.5 s opens the quick panel. While the chord
     // is down the screens get no input, so neither key's own hold acts.
-    static ChordDetector quickPanelChord(3000);
+    static ChordDetector quickPanelChord(1500);
     const auto chord = quickPanelChord.update(mappedInput.isPressed(MappedInputManager::Button::Back),
                                               mappedInput.isPressed(MappedInputManager::Button::Confirm), millis());
     if (chord.fire && currentActivity && currentActivity->name != "FrontlightPanel") {
