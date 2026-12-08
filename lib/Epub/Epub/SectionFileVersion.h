@@ -3,7 +3,7 @@
 
 // The version byte at the start of a section cache file (sections/*.bin). The history
 // of each bump is in Section.cpp; the layout is in docs/file-formats.md.
-constexpr uint8_t SECTION_FILE_VERSION = 79;
+constexpr uint8_t SECTION_FILE_VERSION = 80;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
