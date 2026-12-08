@@ -16,6 +16,7 @@
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
 #include <I18n.h>
+#include <LidClose.h>
 #include <Logging.h>
 #include <SPI.h>
 #include <TrustedTime.h>
@@ -109,6 +110,7 @@ FontDecompressor fontDecompressor;
 SdCardFontSystem sdFontSystem;
 FontCacheManager fontCacheManager(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
 static unsigned long allowSleepAt = 0;
+static lid_close::Delay lidClose;
 
 // Fonts
 EpdFont notosans14RegularFont(&notosans_14_regular);
@@ -1481,15 +1483,36 @@ void loop() {
   }
 #endif
 
-  // Closing the lid sleeps (FW-08), unless the activity is holding the device
-  // awake (USB drive, an update, a transfer still running); then it sleeps
-  // once that ends, or once a screen that only waits has heard nothing for a
-  // while (dip-7cg.75.2).
-  if (halLid.isClosed() && millis() >= allowSleepAt && !hold.lidHeld) {
+  // Closing the lid sleeps (FW-08) once it has stayed shut for
+  // lid_close::SLEEP_AFTER_MS, unless the activity is holding the device awake
+  // (USB drive, an update, a transfer still running); then it sleeps once that
+  // ends, or once a screen that only waits has heard nothing for a while
+  // (dip-7cg.75.2). The light goes off as the lid closes, and comes back if it
+  // opens before the sleep.
+  static bool lightBeforeClose = false;
+  switch (lidClose.update(halLid.isClosed(), millis())) {
+    case lid_close::Change::Closed:
+      lightBeforeClose = Frontlight.isOn();
+      Frontlight.setOn(false);
+      break;
+    case lid_close::Change::Opened:
+      if (lightBeforeClose) Frontlight.setOn(true);
+      break;
+    case lid_close::Change::None:
+      break;
+  }
+  if (lidClose.msUntilSleep(millis()) == 0 && millis() >= allowSleepAt && !hold.lidHeld) {
     LOG_DBG("SLP", "Lid closed, sleeping");
     bench::noteSleep("lid closed");
     enterDeepSleep();
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
+    return;
+  }
+  // On the way to that sleep the screens do not run, so a thumb on a key as the
+  // lid shuts turns no page and toggles no light. Not while booting: the first
+  // screen (the book) is still to open, and the sleep must find it open.
+  if (lidClose.msUntilSleep(millis()) != UINT32_MAX && !hold.lidHeld && millis() >= allowSleepAt) {
+    delay(10);
     return;
   }
 
