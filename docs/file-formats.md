@@ -90,6 +90,10 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 81
+
+Binary layout unchanged from Version 80. Small caps measure with a smaller font size when one exists, so cached line breaks change.
+
 ### Version 80
 
 Binary layout unchanged from Version 79. Invalidates cached line breaks where closing punctuation followed an explicit hyphen or em dash so those sections re-paginate with the punctuation kept attached.
