@@ -157,10 +157,12 @@ void SettingsActivity::rebuildSettings() {
   // dyad.ink: each key keeps its place's role (dip-q1f.17).
   const bool remapFront = !BoardConfig::hasTouch() && !BoardConfig::isDyadink();
   if (section == SettingsSection::Controls) {
+    // Remapping assigns four roles to four distinct physical front keys.
+    const bool canRemapFront = remapFront && BoardConfig::hasHorizontalKeys();
     if (controlsGroup == ControlsGroup::Root && !setting_groups::groupsControls()) {
       // One list: these rows lead it, as before the groups.
       if (BoardConfig::hasHomeKey()) addAction(section, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
-      if (remapFront) addAction(section, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
+      if (canRemapFront) addAction(section, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
     } else if (controlsGroup == ControlsGroup::Root) {
       if (BoardConfig::hasHomeKey()) {
         addAction(section, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
@@ -171,7 +173,7 @@ void SettingsActivity::rebuildSettings() {
                           return sectionFor(setting) == section && showOnDevice(setting) &&
                                  belongsToControlsGroup(setting, group);
                         }) ||
-            (group == ControlsGroup::Front && remapFront)) {
+            (group == ControlsGroup::Front && canRemapFront)) {
           addAction(section, title, action);
         }
       };
@@ -181,7 +183,7 @@ void SettingsActivity::rebuildSettings() {
       }
       addGroup(ControlsGroup::Side, StrId::STR_SIDE_BUTTONS, SettingAction::ControlsSide);
       addGroup(ControlsGroup::Touch, StrId::STR_TAPS_AND_GESTURES, SettingAction::ControlsTouch);
-    } else if (controlsGroup == ControlsGroup::Front && remapFront) {
+    } else if (controlsGroup == ControlsGroup::Front && canRemapFront) {
       addAction(section, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
     }
   }
