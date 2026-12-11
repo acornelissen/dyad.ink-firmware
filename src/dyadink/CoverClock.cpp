@@ -60,7 +60,7 @@ uint32_t ulpIdentity() {
 }
 // dip-q1f.13: the battery drain measure, kept through deep sleep; a power-on
 // loses it and it is learnt again.
-constexpr uint32_t DRAIN_MAGIC = 0x4452414e;  // "DRAN"
+constexpr uint32_t DRAIN_MAGIC = 0x44524e32;  // "DRN2": State gained the sums
 RTC_NOINIT_ATTR uint32_t drainMagic;
 RTC_NOINIT_ATTR battery_days::State drain;
 
@@ -147,7 +147,7 @@ void forgetDrainAfterPowerOn() {
 // dip-q1f.13: the drain is watched while the band shows it.
 bool drainWatched() { return SETTINGS.coverBatteryDays && SETTINGS.coverShowBattery && drawsAnything(); }
 
-// Not watched (or on the cable): the next stretch starts afresh, keeping the rate.
+// Not watched: the next stretch starts afresh, keeping the rate.
 void pauseDrain() {
   forgetDrainAfterPowerOn();
   if (drainMagic == DRAIN_MAGIC && battery_days::valid(drain)) battery_days::pause(drain);
@@ -568,7 +568,9 @@ void noteChargerWake() {
   // must not span time on the cable, whether or not the band was composed.
   const auto status = HalPowerManager::readBatteryStatus();
   if (battery_days::onCable(status.externalPowerKnown, status.externalPower, status.chargingKnown, status.charging)) {
-    pauseDrain();
+    // The sums before the cable stay: a top-up must not hide the drain.
+    forgetDrainAfterPowerOn();
+    if (drainMagic == DRAIN_MAGIC && battery_days::valid(drain)) battery_days::breakStretch(drain);
   }
 }
 

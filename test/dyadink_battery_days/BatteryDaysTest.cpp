@@ -163,10 +163,86 @@ TEST(BatteryDays, TheCableWithAnUnknownChargeStillBreaksTheStretch) {
   EXPECT_EQ(battery_days::daysLeft(s, 70), 7);          // still 10 %/day, not 10 % over a day plus charging
 }
 
+TEST(BatteryDays, DrainBeforeATopUpStillCounts) {
+  // Each day: an evening's reading takes 6 %, then a short top-up of 6 %
+  // on the cable; the night and day asleep take 2 %. Real use: 8 % over the
+  // 23 hours off the cable, 8.3 %/day.
+  State s;
+  int level = 80;
+  int64_t t = T0;
+  battery_days::observe(s, t, level, false);
+  for (int day = 0; day < 10; ++day) {
+    for (int h = 0; h < 2; ++h) {  // reading, awake
+      t += HOUR;
+      level -= 3;
+      battery_days::observe(s, t, level, false);
+    }
+    t += HOUR;  // the top-up
+    level += 6;
+    battery_days::observe(s, t, level, true);
+    for (int h = 0; h < 21; ++h) {  // asleep, seen at each hourly wake
+      t += HOUR;
+      if (h % 10 == 9) --level;
+      battery_days::observe(s, t, level, false);
+    }
+  }
+  EXPECT_EQ(battery_days::daysLeft(s, 80), 9);  // 80 % at 8.3 %/day
+}
+
 TEST(BatteryDays, AShortRateWeighsLess) {
   State s;
   battery_days::observe(s, T0, 90, false);
   battery_days::observe(s, T0 + DAY, 80, false);             // 10 %/day over a day
   battery_days::observe(s, T0 + DAY + 6 * HOUR, 70, false);  // 40 %/day over six hours
   EXPECT_NEAR(s.percentPerDay, 10 + 0.3f / 4 * (40 - 10), 1e-3);
+}
+
+TEST(BatteryDays, AnUnseenTopUpKeepsTheFallBeforeIt) {
+  // Asleep, a top-up between two hourly wakes is never seen on the cable: the
+  // rise is not counted, the fall before it is.
+  State s;
+  battery_days::observe(s, T0, 80, false);
+  battery_days::observe(s, T0 + 3 * HOUR, 79, false);
+  battery_days::observe(s, T0 + 4 * HOUR, 85, false);  // topped up unseen
+  battery_days::observe(s, T0 + 7 * HOUR, 84, false);
+  EXPECT_EQ(s.samples, 1);  // 2 % over the 6 hours counted
+  EXPECT_NEAR(s.percentPerDay, 8.0f, 1e-3);
+}
+
+TEST(BatteryDays, AChargerWakeKeepsTheFallBeforeIt) {
+  // Plugged in while asleep: the charger wake breaks the stretch only.
+  State s;
+  battery_days::observe(s, T0, 80, false);
+  battery_days::observe(s, T0 + 3 * HOUR, 79, false);
+  battery_days::breakStretch(s);                       // the charger wake
+  battery_days::observe(s, T0 + 4 * HOUR, 90, false);  // unplugged
+  battery_days::observe(s, T0 + 7 * HOUR, 89, false);
+  EXPECT_EQ(s.samples, 1);  // 2 % over the 6 hours counted
+  EXPECT_NEAR(s.percentPerDay, 8.0f, 1e-3);
+}
+
+TEST(BatteryDays, AFlickerOfOneIsNotDrain) {
+  // The gauge rounds: a level near 79.5 reads 80, 79, 80, 79 ...
+  State s;
+  battery_days::observe(s, T0, 80, false);
+  for (int m = 1; m <= 6 * 60; ++m) battery_days::observe(s, T0 + m * 60, m % 2 ? 79 : 80, false);
+  EXPECT_EQ(s.fallSum, 1);
+  EXPECT_EQ(s.samples, 0);
+}
+
+TEST(BatteryDays, AHugeSavedSumIsInvalid) {
+  State s;
+  s.spanSum = INT64_MAX;
+  EXPECT_FALSE(battery_days::valid(s));
+}
+
+TEST(BatteryDays, AFlickerToFullIsNotTimed) {
+  // From 99 a reading of 100 starts afresh: time at full is never counted.
+  State s;
+  battery_days::observe(s, T0, 99, false);
+  battery_days::observe(s, T0 + HOUR, 100, false);
+  battery_days::observe(s, T0 + 3 * DAY, 100, false);
+  battery_days::observe(s, T0 + 3 * DAY + HOUR, 99, false);
+  EXPECT_EQ(s.spanSum, 0);
+  EXPECT_EQ(s.samples, 0);
 }
