@@ -110,6 +110,9 @@ class HalGPIO {
   // A change the debounce has sampled but not committed yet: its next poll
   // decides it.
   bool isDebouncePending() const;
+  // True once since the last call if the touch controller signalled a report
+  // (GT911 INT edge). Lets an idle wait end on a touch as it does on a button.
+  bool consumeTouchEdge();
   bool hasTouch() const;
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap
   // event fires on release and excludes a long hold.

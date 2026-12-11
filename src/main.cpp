@@ -1779,13 +1779,14 @@ void loop() {
         if (lock.ownsLock() && idle_sleep::sleep(activityManager.msUntilTimedChange())) return;
       }
 #endif
-      // Sleep in short slices and wake the poll as soon as a button contact closes.
+      // Sleep in short slices and wake the poll as soon as a button contact closes
+      // or the touch controller reports a contact.
       // InputManager commits a press only when two consecutive polls agree, so a
       // press shorter than one 50 ms sleep could land in a single sample and be lost.
       const unsigned long idleStart = millis();
       while (millis() - idleStart < 50) {
         delay(10);
-        if (gpio.rawInputActive()) break;
+        if (gpio.rawInputActive() || gpio.consumeTouchEdge()) break;
       }
     } else {
       // Short delay to prevent tight loop while still being responsive
