@@ -21,16 +21,20 @@ builds it and embeds it in the app. These notes are the traps found so far
   `CONFIG_ULP_COPROC_RESERVE_MEM=8160`; the setting's own limit, 8176,
   overflows `rtc_slow_seg` by 16 bytes. The image (code, the glyph atlas and
   the shared variables, with the cover pet's page strip and poses,
-  dip-q1f.23) ends at 7860 bytes, 20 more than the 280 that
-  `scripts/dyadink_ulp.py` keeps for the stack. Each pet costs the image a
-  21-byte row of `ulp/pet.c`'s traits. The build prints the figure ("ULP
-  image N of 8160 bytes"). The app's own RTC variables go to RTC fast memory
-  (`CONFIG_ESP32S3_RTCDATA_IN_FAST_MEM=y`).
+  dip-q1f.23) ends at 7348 bytes, leaving 812 for the stack. The build
+  prints the figure ("ULP image N of 8160 bytes"). Three things keep it
+  small: the glyph atlas stores each distinct row once and each glyph as
+  two-bit row codes (`scripts/gen_clock_atlas.py`); the ULP holds only the
+  chosen pet's traits row, which the main core copies in with its poses, so
+  a new pet costs it nothing; and `ulp/clock_band.c` stops GCC calling
+  newlib's `memset`, 168 bytes, for its line fills (`scripts/dyadink_ulp.py`
+  refuses an image that links `memset`, `memcpy` or `memmove`). The app's own
+  RTC variables go to RTC fast memory (`CONFIG_ESP32S3_RTCDATA_IN_FAST_MEM=y`).
 - **Stack.** The ULP's stack grows down from the top of the reserve into what
   the image leaves, and nothing checks it at run time: an overflow would
   corrupt the clock's variables first. `scripts/dyadink_ulp.py` refuses an
   image that leaves less than `STACK_BYTES` (280). The deepest call is 260
-  bytes: `__start` 20, `main` 112, `pet_pose_at` 96, `walk_end` 32, with no
+  bytes: `__start` 20, `main` 128, `pet_pose_with` 80, `walk_end` 32, with no
   recursion, indirect calls or interrupts. Re-measure after changing `ulp/` by
   reading the `addi sp,sp,-N` at the top of each function in
   `riscv32-esp-elf-objdump -d .pio/build/dyadink/ulp_main/ulp_main.elf`,

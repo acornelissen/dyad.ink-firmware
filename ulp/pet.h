@@ -60,12 +60,35 @@ typedef struct {
   int16_t x;      // display column of the sprite's left edge
 } pet_pose;
 
+// A character's day. Packed small: every byte the ULP keeps is a byte less
+// for its stack (docs/dyadink-ulp-build.md), and it keeps only the chosen
+// pet's row (pet_traits_of), never the table.
+typedef struct {
+  uint8_t wake;        // quarter hour of the day it gets up
+  uint8_t bed;         // and goes to bed
+  uint8_t speed;       // display columns a minute, walking
+  uint8_t walk;        // percent of its waking quarter hours spent walking
+  uint8_t hourly;      // does its trick on the hour
+  uint8_t odds[4][4];  // the other quarter hours, by mood: percent idle, reading, napping, doing its trick;
+                       // at most 100 a row, and what is left over it sulks
+} pet_traits;
+#define PET_TRAITS_WORDS ((sizeof(pet_traits) + 3) / 4)
+
+// `character`'s row; Howard's for anything that is not a pet.
+const pet_traits* pet_traits_of(int character);
+
 // Where `character` is and what it does at `minuteOfDay` (0..1439) on `day`.
 // It keeps its own hours, wanders the floor between display columns `left` and
 // `right` (the range of its centre), and does more of what it likes the
 // happier it is. The same inputs always give the same pose, so the ULP and the
 // main core draw the same pet.
 void pet_pose_at(int character, int minuteOfDay, int32_t day, int mood, int left, int right, pet_pose* out);
+
+// The same, from `character`'s row `traits`; `character` (1..PET_CHARACTERS)
+// only salts its choices. What the ULP calls, so that the linker leaves the
+// table out of it.
+void pet_pose_with(const pet_traits* traits, int character, int minuteOfDay, int32_t day, int mood, int left, int right,
+                   pet_pose* out);
 
 // A pose as one word, to tell whether the pet needs redrawing.
 uint32_t pet_pose_key(const pet_pose* pose);

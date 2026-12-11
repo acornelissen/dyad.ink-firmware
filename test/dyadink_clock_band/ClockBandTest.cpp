@@ -5,11 +5,30 @@
 
 #include "../../ulp/clock_atlas.h"
 #include "../../ulp/clock_band.h"
+#include "ClockAtlasReference.h"
 #include "dyadink/SharpLcd.h"
 
 namespace {
 bool white(const uint8_t* line, int x) { return (line[x / 8] >> (7 - x % 8)) & 1; }
 }  // namespace
+
+// The packed atlas reads back as the glyphs it was made from: every row of
+// the digits, the dash and the colon.
+TEST(ClockBand, AtlasReadsBackEveryGlyph) {
+  const int glyphs[CLOCK_ATLAS_ENTRIES] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, CLOCK_GLYPH_DASH, CLOCK_GLYPH_COLON};
+  for (int e = 0; e < CLOCK_ATLAS_ENTRIES; ++e) {
+    const int bytes = glyphs[e] == CLOCK_GLYPH_COLON ? CLOCK_COLON_BYTES : CLOCK_DIGIT_BYTES;
+    for (int r = 0; r < CLOCK_GLYPH_ROWS; ++r) {
+      const uint8_t* row = clock_glyph_row(glyphs[e], r);
+      ASSERT_NE(row, nullptr) << e << " " << r;
+      for (int b = 0; b < bytes; ++b) {
+        EXPECT_EQ(row[b], clock_atlas_reference[e][r * CLOCK_DIGIT_BYTES + b]) << e << " row " << r << " byte " << b;
+      }
+    }
+  }
+  EXPECT_EQ(clock_glyph_row(CLOCK_GLYPH_BLANK, 0), nullptr);
+  EXPECT_EQ(clock_glyph_row(0, CLOCK_GLYPH_ROWS), nullptr);
+}
 
 TEST(ClockBand, TwentyFourHourDigits) {
   int8_t g[5];

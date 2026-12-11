@@ -161,6 +161,22 @@ TEST(PetDay, HowardChecksHisWatchOnTheHour) {
   }
 }
 
+// The ULP is given the chosen pet's row and draws from that alone.
+TEST(PetDay, TheRowAloneGivesTheSamePose) {
+  for (const int c : CHARACTERS) {
+    pet_traits row;
+    memcpy(&row, pet_traits_of(c), sizeof(row));
+    for (int m = 0; m < 24 * 60; m += 11) {
+      pet_pose fromRow{};
+      pet_pose_with(&row, c, m, DAY + 2, PET_MOOD_CONTENT, LEFT, RIGHT, &fromRow);
+      const pet_pose expected = at(c, m, DAY + 2);
+      EXPECT_EQ(pet_pose_key(&fromRow), pet_pose_key(&expected)) << c << " " << m;
+    }
+  }
+  EXPECT_EQ(pet_traits_of(PET_NONE), pet_traits_of(PET_HOWARD));
+  EXPECT_EQ(pet_traits_of(PET_CHARACTERS + 1), pet_traits_of(PET_HOWARD));
+}
+
 TEST(PetDay, SameInputsSamePose) {
   for (int m = 0; m < 24 * 60; m += 13) {
     const pet_pose a = at(PET_BERNARD, m, DAY + 3, PET_MOOD_PECKISH);

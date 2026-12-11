@@ -1,3 +1,9 @@
+// Keep newlib's memset out of the ULP image: GCC would turn the line fills
+// below into calls to it, 168 bytes of RTC memory (docs/dyadink-ulp-build.md).
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("no-tree-loop-distribute-patterns")
+#endif
+
 #include "clock_band.h"
 
 #include "clock_atlas.h"
@@ -11,11 +17,28 @@
 typedef char clock_large_rows_match[CLOCK_LARGE_DIGIT_ROWS == CLOCK_LARGE_SCALE * CLOCK_GLYPH_ROWS ? 1 : -1];
 typedef char clock_large_bytes_match[CLOCK_LARGE_DIGIT_BYTES == CLOCK_LARGE_SCALE * CLOCK_DIGIT_BYTES ? 1 : -1];
 
+// Row `row` of atlas entry `entry`: its rows decoded from the first one down.
+static const uint8_t* atlas_row(int entry, int row) {
+  int next = clock_atlas_first_next[entry];
+  int listed = clock_atlas_first_listed[entry];
+  int at = 0;
+  for (int r = 0; r <= row; ++r) {
+    const int code = (clock_atlas_codes[entry][r / 4] >> (2 * (r % 4))) & 3;
+    if (code == CLOCK_ROW_NEXT) {
+      at = next++;
+    } else if (code == CLOCK_ROW_LISTED) {
+      at = clock_atlas_listed[listed++];
+    }
+  }
+  return &clock_atlas_rows[at * CLOCK_DIGIT_BYTES];
+}
+
 const uint8_t* clock_glyph_row(int glyph, int row) {
   if (row < 0 || row >= CLOCK_GLYPH_ROWS) return 0;
+  if (glyph == CLOCK_GLYPH_COLON) return atlas_row(CLOCK_ATLAS_COLON, row);
   if (glyph == CLOCK_GLYPH_DASH) glyph = 10;  // the atlas keeps the dash after the digits
   if (glyph < 0 || glyph > 10) return 0;
-  return &clock_atlas_rows[clock_atlas_index[glyph][row] * CLOCK_DIGIT_BYTES];
+  return atlas_row(glyph, row);
 }
 
 void clock_band_glyphs(uint16_t minuteOfDay, int twelveHour, int8_t out[5]) {
@@ -55,8 +78,7 @@ void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t*
     const int bytes = cell == 2 ? CLOCK_COLON_BYTES : CLOCK_DIGIT_BYTES;
     const int8_t glyph = glyphs[cell];
     if (glyph != CLOCK_GLYPH_BLANK) {
-      const uint8_t* src = glyph == CLOCK_GLYPH_COLON ? &clock_colon_glyph[glyphRow * CLOCK_COLON_BYTES]
-                                                      : clock_glyph_row(glyph, glyphRow);
+      const uint8_t* src = clock_glyph_row(glyph, glyphRow);
       for (int b = 0; src && b < bytes; ++b) out[at + b] = src[b];  // ink is white on the black band
     }
     at += bytes;

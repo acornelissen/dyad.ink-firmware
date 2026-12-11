@@ -131,6 +131,14 @@ if reserve - image_end < STACK_BYTES:
         "dyadink: the ULP image ends at %d of %d bytes, leaving %d for its stack; it needs %d"
         % (image_end, reserve, reserve - image_end, STACK_BYTES)
     )
+# GCC turns plain fill and copy loops into calls to newlib's mem* functions,
+# which cost the ULP up to 168 bytes each; ulp/clock_band.c shows how to stop it.
+symbols = subprocess.run(
+    ["riscv32-esp-elf-nm", str(build / "ulp_main.elf")], env=env["ENV"], capture_output=True, text=True, check=True  # noqa: F821
+).stdout
+pulled = sorted({f[-1] for f in (l.split() for l in symbols.splitlines()) if f and f[-1] in ("memset", "memcpy", "memmove")})
+if pulled:
+    raise SystemExit("dyadink: the ULP image links newlib's %s; keep loops from becoming calls" % ", ".join(pulled))
 print("dyadink: ULP image %d of %d bytes, %d left for its stack" % (image_end, reserve, reserve - image_end))
 embedded = build / "ulp_main.bin.S"
 run([

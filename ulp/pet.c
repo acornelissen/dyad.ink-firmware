@@ -12,17 +12,8 @@
 #define DO_SULK 4
 #define DO_COUNT 5
 
-// Each character's day. Packed small: every byte here is a byte less for the
-// ULP's stack (docs/dyadink-ulp-build.md).
-// A row of odds sums to 100 at most; what is left over is DO_SULK.
-typedef struct {
-  uint8_t wake;                   // quarter hour of the day it gets up
-  uint8_t bed;                    // and goes to bed
-  uint8_t speed;                  // display columns a minute, walking
-  uint8_t walk;                   // percent of its waking quarter hours spent walking
-  uint8_t hourly;                 // does its trick on the hour
-  uint8_t odds[4][DO_COUNT - 1];  // the other quarter hours, by mood: percent of each DO_*
-} traits;
+typedef pet_traits traits;
+typedef char odds_match[sizeof(((pet_traits*)0)->odds[0]) == DO_COUNT - 1 ? 1 : -1];  // DO_SULK is the rest
 
 #define AT(h, m) (((h) * 60 + (m)) / QUARTER)
 
@@ -85,12 +76,21 @@ static int walk_end(const traits* t, int from, int32_t day, int quarter, uint32_
   return clampi(to, left, right);
 }
 
+const pet_traits* pet_traits_of(int character) {
+  if (character < 1 || character > PET_CHARACTERS) character = PET_HOWARD;
+  return &TRAITS[character - 1];
+}
+
 void pet_pose_at(int character, int minuteOfDay, int32_t day, int mood, int left, int right, pet_pose* out) {
   if (character < 1 || character > PET_CHARACTERS) character = PET_HOWARD;
+  pet_pose_with(pet_traits_of(character), character, minuteOfDay, day, mood, left, right, out);
+}
+
+void pet_pose_with(const pet_traits* t, int character, int minuteOfDay, int32_t day, int mood, int left, int right,
+                   pet_pose* out) {
   mood = clampi(mood, PET_MOOD_MOPEY, PET_MOOD_DELIGHTED);
   if (minuteOfDay < 0 || minuteOfDay >= 24 * 60) minuteOfDay = 0;
   if (right < left) right = left;
-  const traits* t = &TRAITS[character - 1];
   const uint32_t salt = (uint32_t)character << 4;
   int frame = PET_FRAME_STAND;
   int flip = 0;

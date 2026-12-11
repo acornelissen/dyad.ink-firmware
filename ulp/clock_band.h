@@ -67,7 +67,8 @@ void clock_band_line(const int8_t glyphs[5], const uint8_t* left, const uint8_t*
                      uint8_t out[CLOCK_LCD_ROW_BYTES]);
 
 // Row `row` (0..CLOCK_GLYPH_ROWS-1) of digit `glyph` (0-9) or CLOCK_GLYPH_DASH,
-// CLOCK_DIGIT_BYTES of 1 = ink; null for any other glyph.
+// CLOCK_DIGIT_BYTES of 1 = ink, or of CLOCK_GLYPH_COLON, its first
+// CLOCK_COLON_BYTES; null for any other glyph.
 const uint8_t* clock_glyph_row(int glyph, int row);
 
 // Line `row` (0..CLOCK_LARGE_DIGIT_ROWS-1) of a digit pair (cells 0 and 1 of

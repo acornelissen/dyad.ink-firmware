@@ -150,7 +150,8 @@ inline void timeRow(const int minutes, const int r, uint8_t* out) {
   for (int i = 0; i < n; ++i, x += DIGIT_WIDTH) {
     blitDigit(hours[i], r, 1, x, out);
   }
-  blit(clock_colon_glyph, CLOCK_COLON_BYTES, COLON_WIDTH, r, 1, x, out);
+  if (const uint8_t* colon = clock_glyph_row(CLOCK_GLYPH_COLON, r))
+    blit(colon, CLOCK_COLON_BYTES, COLON_WIDTH, 0, 1, x, out);
   x += COLON_WIDTH;
   for (const int d : mins) {
     blitDigit(d, r, 1, x, out);

@@ -97,8 +97,12 @@ void readMood(const bool adopt) {
   word(ulp_pet_last_goal) = static_cast<uint32_t>(log.lastGoalDay);
 }
 
+// `c`'s poses and its day, for the ULP to draw it from.
 void copyFrames(const int c) {
   toWords(words(ulp_pet_frames), &pet_sprites::SPRITES[c - 1][0][0], PET_FRAMES * PET_FRAME_BYTES);
+  uint8_t row[PET_TRAITS_WORDS * 4] = {};
+  memcpy(row, pet_traits_of(c), sizeof(pet_traits));
+  toWords(words(ulp_pet_traits_row), row, sizeof(row));
 }
 
 // The poses `c` is drawn from in `pose`: its sprites, but asleep facing left

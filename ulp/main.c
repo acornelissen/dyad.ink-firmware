@@ -44,6 +44,7 @@ volatile uint32_t pet_shown = 0;  // pet_pose_key of what is on the display
 #define PET_FRAME_WORDS (PET_FRAMES * PET_FRAME_BYTES / 4)
 volatile uint32_t pet_page[PET_PAGE_WORDS];
 volatile uint32_t pet_frames[PET_FRAME_WORDS];
+volatile uint32_t pet_traits_row[PET_TRAITS_WORDS];  // the chosen pet's pet_traits, written before pet_character
 
 static void take_pin(gpio_num_t pin) {
   ulp_riscv_gpio_init(pin);
@@ -132,8 +133,8 @@ static void update_pet(void) {
   if (pet_character == PET_NONE || pet_floor < PET_HEIGHT || pet_floor > CLOCK_LCD_HEIGHT) return;
   const int32_t day = (int32_t)pet_day;
   pet_pose pose;
-  pet_pose_at((int)pet_character, (int)minute_of_day, day,
-              pet_mood(day, (int32_t)pet_last_read, (int32_t)pet_last_goal), (int)pet_left, (int)pet_right, &pose);
+  pet_pose_with((const pet_traits*)pet_traits_row, (int)pet_character, (int)minute_of_day, day,
+                pet_mood(day, (int32_t)pet_last_read, (int32_t)pet_last_goal), (int)pet_left, (int)pet_right, &pose);
   const uint32_t key = pet_pose_key(&pose);
   if (key == pet_shown) return;
   draw_pet(&pose);
