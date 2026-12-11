@@ -215,6 +215,9 @@ with it. Press a key to wake it before flashing.
   the buttons and the two panels differ.
 - [docs/crosspoint-readme.md](docs/crosspoint-readme.md): CrossPoint's own
   README, kept for its internals notes (the SD card cache, the RAM budget).
+  One difference: where it says a book's old `epub_<hash>` cache loses its
+  reading position, dyad.ink renames those caches to the new names once, at
+  the first boot after the update (`src/dyadink/CacheMigration.h`).
 - [docs/](docs/): CrossPoint's guides to the web server, dictionaries, fonts,
   plugins and translations.
 

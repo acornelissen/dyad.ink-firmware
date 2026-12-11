@@ -1,0 +1,4 @@
+add_executable(DyadinkCacheMigrationTest CacheMigrationTest.cpp)
+target_include_directories(DyadinkCacheMigrationTest PRIVATE ../../src/dyadink)
+target_link_libraries(DyadinkCacheMigrationTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkCacheMigrationTest)
