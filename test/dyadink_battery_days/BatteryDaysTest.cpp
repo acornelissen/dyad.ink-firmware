@@ -125,7 +125,7 @@ TEST(BatteryDays, ThresholdsAreTheStatedOnes) {
   EXPECT_EQ(t.samples, 1);
 }
 
-TEST(BatteryDays, EachNewRateWeighsThreeTenths) {
+TEST(BatteryDays, EachDaysRateWeighsThreeTenths) {
   State s;
   battery_days::observe(s, T0, 90, false);
   battery_days::observe(s, T0 + DAY, 80, false);      // 10 %/day
@@ -161,4 +161,12 @@ TEST(BatteryDays, TheCableWithAnUnknownChargeStillBreaksTheStretch) {
   battery_days::observe(s, T0 + DAY + HOUR, -1, true);  // the gauge did not answer
   battery_days::observe(s, T0 + 2 * DAY, 70, false);    // after a charge it never read
   EXPECT_EQ(battery_days::daysLeft(s, 70), 7);          // still 10 %/day, not 10 % over a day plus charging
+}
+
+TEST(BatteryDays, AShortRateWeighsLess) {
+  State s;
+  battery_days::observe(s, T0, 90, false);
+  battery_days::observe(s, T0 + DAY, 80, false);             // 10 %/day over a day
+  battery_days::observe(s, T0 + DAY + 6 * HOUR, 70, false);  // 40 %/day over six hours
+  EXPECT_NEAR(s.percentPerDay, 10 + 0.3f / 4 * (40 - 10), 1e-3);
 }

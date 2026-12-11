@@ -11,13 +11,14 @@
 // taken only over a fair stretch: a fall of MIN_DROP over at least MIN_SPAN,
 // or any fall (even none) over LONG_SPAN. Time on the cable (charging,
 // finished or held off) and time at a full charge, where the gauge's reading
-// stops at 100, are not counted; a moving average follows a change of use.
+// stops at 100, are not counted; a moving average, each rate weighed by the
+// time it covers, follows a change of use.
 namespace battery_days {
 
 constexpr int64_t MIN_SPAN = 6 * 3600;        // seconds
 constexpr int64_t LONG_SPAN = 3 * 24 * 3600;  // seconds
 constexpr int MIN_DROP = 2;                   // percent
-constexpr float WEIGHT = 0.3f;                // of each new rate in the average
+constexpr float WEIGHT = 0.3f;                // of a day's rate in the average
 constexpr int MAX_DAYS = 99;                  // shown at most
 
 struct State {
@@ -63,7 +64,10 @@ inline void observe(State& s, const int64_t now, const int percent, const bool c
   const int drop = s.anchorPercent - percent;
   if (span < MIN_SPAN || (drop < MIN_DROP && span < LONG_SPAN)) return;
   const float rate = static_cast<float>(drop) * 86400.0f / static_cast<float>(span);
-  s.percentPerDay = s.samples == 0 ? rate : s.percentPerDay + WEIGHT * (rate - s.percentPerDay);
+  // Weighed by the time it covers: six hours of reading must not count as
+  // much as a day asleep.
+  const float weight = std::min(1.0f, WEIGHT * static_cast<float>(span) / 86400.0f);
+  s.percentPerDay = s.samples == 0 ? rate : s.percentPerDay + weight * (rate - s.percentPerDay);
   if (s.samples < 255) ++s.samples;
   restart();
 }
