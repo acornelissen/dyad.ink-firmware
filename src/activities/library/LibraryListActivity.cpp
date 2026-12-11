@@ -1128,7 +1128,7 @@ void LibraryListActivity::showSelectionOnPanelB() {
     if (ordinal != 0xFFFF && index.readRecord(ordinal, record) && index.readPath(record, book.path) &&
         FsHelpers::hasEpubExtension(book.path)) {
       // The thumbnail exists once the book has been opened; until then the
-      // placeholder shows. Constructing an Epub only hashes the path.
+      // placeholder shows. Constructing an Epub reads only the file's size and date.
       if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint")) {
         book.coverBmpPath = epub->getThumbBmpPath();
       }

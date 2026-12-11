@@ -91,6 +91,7 @@ namespace {
 //      data), and TextBlocks store each complex-script word's drawn form so page turns
 //      never shape.
 // v77: Book-embedded @font-face fonts (publisherFonts joins the header).
+// This fork runs one above upstream from v78 on (its own ruby change, below).
 // v78: Ruby text is stored only for the words that carry it (TextBlock flag bit 2), not as
 //      one length per word. SECTION_FILE_VERSION itself lives in SectionFileVersion.h.
 // v79: text-transform changes the stored text.

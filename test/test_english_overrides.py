@@ -35,7 +35,8 @@ class EnglishOverridesTest(unittest.TestCase):
 
     # dyad.ink's copy fixes beyond case: UK spelling, an ellipsis, a plainer
     # legend, a low battery warning that says what to do, About's credits,
-    # "Card" for the card in Browse files.
+    # "Card" for the card in Browse files, Clear Reading Cache naming what goes
+    # with the layout (positions and dyad.ink's reading records).
     COPY_FIXES = {
         "STR_LONG_PRESS_BEHAVIOR",
         "STR_SYNC_BEHAVIOR",
@@ -44,6 +45,7 @@ class EnglishOverridesTest(unittest.TestCase):
         "STR_BATTERY_LOW",
         "STR_HELP_ABOUT",
         "STR_SD_CARD",
+        "STR_HELP_CLEAR_READING_CACHE",
     }
 
     def test_dyadink_overrides_only_change_case(self):
