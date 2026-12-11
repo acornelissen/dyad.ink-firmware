@@ -820,6 +820,11 @@ void setupDisplayAndFonts(bool seamless = false) {
 #endif
 
   display.begin(seamless);
+  {
+    uint8_t levels[4];
+    display.imageGrayLevels(levels);
+    setPanelGrayLevels(levels);
+  }
   renderer.begin();
 #if FREEINK_DEVICE_DYADINK
   // dip-7cg.57: both panels' refresh waits at a low clock.
