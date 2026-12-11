@@ -456,7 +456,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // dip-q1f.23: persisted and on the web; on the device it is chosen on its
   // own screen (PetPickerActivity), with each pet's card on panel B.
   emit(SettingInfo::Enum(StrId::STR_COVER_PET, &CrossPointSettings::coverPet,
-                         {StrId::STR_PET_NONE, StrId::STR_PET_HOWARD, StrId::STR_PET_BERNARD, StrId::STR_PET_MAUDE},
+                         {StrId::STR_PET_NONE, StrId::STR_PET_HOWARD, StrId::STR_PET_BERNARD, StrId::STR_PET_BENNY},
                          "coverPet")
            .withWebCategory(StrId::STR_CAT_DISPLAY));
 #endif

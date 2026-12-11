@@ -53,7 +53,7 @@ and open source, and private until they are ready for public use.
   (`src/dyadink/CoverFlourish.h`).
 - Optional dust and cobwebs that gather on the cover after days without reading
   (`src/dyadink/CoverDust.cpp`).
-- An optional cover pet (Howard the duck, Bernard the cat or Maude the donkey)
+- An optional cover pet (Howard the duck, Bernard the cat or Benny the bookworm)
   that stands on the clock band over the cover, keeps its own hours and is fed
   by reading. Chosen in Settings > Display, with its card on panel B; while
   one is chosen it also turns up somewhere on the home screen, and the home's

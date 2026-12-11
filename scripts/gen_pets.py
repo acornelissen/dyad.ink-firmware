@@ -1,7 +1,7 @@
 """Generate src/dyadink/PetSprites.h: the cover pets' sprites (dip-q1f.23).
 
 Reads scripts/pets/<name>.txt, one per character in PET_* order (Howard,
-Bernard, Maude). Each holds the eight poses of ulp/pet.h, in order, each under
+Bernard, Benny). Each holds the eight poses of ulp/pet.h, in order, each under
 a "== <pose>" line: 24 x 18 cells, facing right, '.' clear, '#' black, 'o'
 white and ':' grey (one black cell in four, the rest white). A white halo one
 cell wide is added round each sprite, above its bottom row, so the pet stands
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "scripts/pets"
 OUT = ROOT / "src/dyadink/PetSprites.h"
 PREVIEW = ROOT / ".pio/pets-preview.png"
-NAMES = ["howard", "bernard", "maude"]
+NAMES = ["howard", "bernard", "benny"]
 POSES = ["stand", "look", "walk_a", "walk_b", "sleep", "read", "trick", "sulk"]
 COLS, ROWS = 24, 18
 CLEAR, BLACK, WHITE, GREY, LETTER = ".", "#", "o", ":", "z"

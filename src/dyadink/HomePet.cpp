@@ -34,7 +34,7 @@ const char* name(const int character) {
     case PET_BERNARD:
       return tr(STR_PET_BERNARD);
     default:
-      return tr(STR_PET_MAUDE);
+      return tr(STR_PET_BENNY);
   }
 }
 

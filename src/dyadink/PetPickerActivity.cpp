@@ -17,7 +17,7 @@ namespace fui = freeink::ui;
 
 namespace {
 constexpr StrId ROW_NAMES[] = {StrId::STR_PET_NONE, StrId::STR_PET_HOWARD, StrId::STR_PET_BERNARD,
-                               StrId::STR_PET_MAUDE};
+                               StrId::STR_PET_BENNY};
 static_assert(sizeof(ROW_NAMES) / sizeof(ROW_NAMES[0]) == PET_CHARACTERS + 1, "a row for each pet");
 }  // namespace
 

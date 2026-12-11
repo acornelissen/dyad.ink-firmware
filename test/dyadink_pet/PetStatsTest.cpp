@@ -12,15 +12,15 @@ constexpr int32_t DAY = 20399;
 
 TEST(PetStats, ReadingCountsForTheReaderAndThePet) {
   pet_stats::Stats s;
-  pet_stats::add(s, PET_MAUDE, DAY, 21, 60000, 2, 0);
-  pet_stats::add(s, PET_MAUDE, DAY, 21, 30000, 1, 0);
+  pet_stats::add(s, PET_BENNY, DAY, 21, 60000, 2, 0);
+  pet_stats::add(s, PET_BENNY, DAY, 21, 30000, 1, 0);
   pet_stats::add(s, PET_NONE, DAY + 1, 8, 60000, 2, 0);
   EXPECT_EQ(s.seconds, 150u);
   EXPECT_EQ(s.pages, 5u);
   EXPECT_EQ(s.daysRead, 2);
   EXPECT_EQ(s.lastReadDay, DAY + 1);
-  EXPECT_EQ(s.pets[PET_MAUDE - 1].seconds, 90u);
-  EXPECT_EQ(s.pets[PET_MAUDE - 1].pages, 3u);
+  EXPECT_EQ(s.pets[PET_BENNY - 1].seconds, 90u);
+  EXPECT_EQ(s.pets[PET_BENNY - 1].pages, 3u);
   EXPECT_EQ(s.pets[PET_HOWARD - 1].seconds, 0u);
 }
 
@@ -85,8 +85,8 @@ TEST(PetStats, ARecordThatDoesNotCheckOut) {
 
 TEST(PetStats, AdoptSaysWhetherItChangedAnything) {
   pet_stats::Stats s;
-  EXPECT_TRUE(pet_stats::adopt(s, PET_MAUDE, DAY));
-  EXPECT_FALSE(pet_stats::adopt(s, PET_MAUDE, DAY + 3));
+  EXPECT_TRUE(pet_stats::adopt(s, PET_BENNY, DAY));
+  EXPECT_FALSE(pet_stats::adopt(s, PET_BENNY, DAY + 3));
   EXPECT_FALSE(pet_stats::adopt(s, PET_NONE, DAY));
   EXPECT_FALSE(pet_stats::adopt(s, PET_HOWARD, pet_stats::NO_DAY));
 }

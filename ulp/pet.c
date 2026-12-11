@@ -12,33 +12,29 @@
 #define DO_SULK 4
 #define DO_COUNT 5
 
+// Each character's day. Packed small: every byte here is a byte less for the
+// ULP's stack (docs/dyadink-ulp-build.md).
+// A row of odds sums to 100 at most; what is left over is DO_SULK.
 typedef struct {
-  uint16_t wake;              // minute of the day it gets up, on a quarter hour
-  uint16_t bed;               // and goes to bed, on a quarter hour
-  uint8_t speed;              // display columns a minute, walking
-  uint8_t walk;               // percent of its waking quarter hours spent walking
-  uint8_t hourly;             // does its trick on the hour
-  uint8_t odds[4][DO_COUNT];  // the other quarter hours, by mood: percent of each DO_*
+  uint8_t wake;                   // quarter hour of the day it gets up
+  uint8_t bed;                    // and goes to bed
+  uint8_t speed;                  // display columns a minute, walking
+  uint8_t walk;                   // percent of its waking quarter hours spent walking
+  uint8_t hourly;                 // does its trick on the hour
+  uint8_t odds[4][DO_COUNT - 1];  // the other quarter hours, by mood: percent of each DO_*
 } traits;
+
+#define AT(h, m) (((h) * 60 + (m)) / QUARTER)
 
 static const traits TRAITS[PET_CHARACTERS] = {
     // Howard: punctual and brisk. Up at six, in bed by half past nine, and
     // checks his watch on the hour.
-    {6 * 60, 21 * 60 + 30, 14, 45, 1, {{35, 0, 10, 5, 50}, {45, 0, 5, 15, 35}, {45, 20, 5, 30, 0}, {25, 40, 0, 35, 0}}},
+    {AT(6, 0), AT(21, 30), 14, 45, 1, {{35, 0, 10, 5}, {45, 0, 5, 15}, {45, 20, 5, 30}, {25, 40, 0, 35}}},
     // Bernard: aloof. Keeps late hours and naps whenever he can.
-    {9 * 60,
-     23 * 60 + 30,
-     10,
-     20,
-     0,
-     {{20, 0, 40, 0, 40}, {30, 0, 45, 5, 20}, {30, 15, 40, 15, 0}, {20, 35, 20, 25, 0}}},
-    // Maude: slow, steady and stubborn. Up before dawn, and plods.
-    {5 * 60 + 30,
-     21 * 60,
-     6,
-     25,
-     0,
-     {{30, 0, 15, 0, 55}, {50, 0, 20, 10, 20}, {45, 30, 10, 15, 0}, {30, 45, 5, 20, 0}}},
+    {AT(9, 0), AT(23, 30), 10, 20, 0, {{20, 0, 40, 0}, {30, 0, 45, 5}, {30, 15, 40, 15}, {20, 35, 20, 25}}},
+    // Benny: a greedy night owl. Last up and last to bed, inches along, and
+    // reads more than any of them once he is fed.
+    {AT(10, 0), AT(23, 45), 4, 20, 0, {{30, 0, 20, 0}, {40, 10, 15, 5}, {30, 45, 5, 20}, {15, 60, 0, 25}}},
 };
 
 // Salts, so each choice draws its own number.
@@ -100,14 +96,16 @@ void pet_pose_at(int character, int minuteOfDay, int32_t day, int mood, int left
   int flip = 0;
   int centre;
 
-  if (minuteOfDay < t->wake || minuteOfDay >= t->bed) {
-    const int32_t night = minuteOfDay < t->wake ? day - 1 : day;
+  const int wake = t->wake * QUARTER;
+  const int bed = t->bed * QUARTER;
+  if (minuteOfDay < wake || minuteOfDay >= bed) {
+    const int32_t night = minuteOfDay < wake ? day - 1 : day;
     centre = home(night, salt, left, right);
     frame = PET_FRAME_SLEEP;
     flip = (int)(hash((uint32_t)night, SALT_HOME, salt | SALT_LOOK) & 1);
   } else {
-    const int first = t->wake / QUARTER;
-    const int last = t->bed / QUARTER - 1;  // its walk home to bed
+    const int first = t->wake;
+    const int last = t->bed - 1;  // its walk home to bed
     const int quarter = minuteOfDay / QUARTER;
     const int into = minuteOfDay % QUARTER;
     // Up where it slept, then each walk of the day so far.

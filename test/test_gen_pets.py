@@ -41,7 +41,7 @@ class LettersTest(unittest.TestCase):
             for pose, rows in poses.items():
                 if pose != gen_pets.SLEEP:
                     self.assertEqual(gen_pets.letters(rows), [], f"{name} {pose}")
-        self.assertEqual(counts, {"howard": 1, "bernard": 2, "maude": 2})
+        self.assertEqual(counts, {"howard": 1, "bernard": 2, "benny": 2})
 
     def test_every_letter_is_a_z_reading_the_right_way_facing_right(self):
         for name in gen_pets.NAMES:

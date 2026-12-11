@@ -12,8 +12,8 @@
 
 class MappedInputManager;
 
-// dip-q1f.23: choosing the cover pet. Panel A lists no pet, Howard, Bernard and
-// Maude; panel B shows the focused one's card, with the reading done together
+// dip-q1f.23: choosing the cover pet. Panel A lists no pet, Howard, Bernard
+// and Benny; panel B shows the focused one's card, with the reading done together
 // once it has been chosen. Choosing one stays on this screen, so its card
 // shows it is yours.
 class PetPickerActivity final : public UiListActivity {

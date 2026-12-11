@@ -195,8 +195,8 @@ int main(const int argc, char** argv) {
       {PET_HOWARD, PET_FRAME_STAND, 0, 0.0f}, {PET_HOWARD, PET_FRAME_WALK_A, 1, 0.5f},
       {PET_HOWARD, PET_FRAME_READ, 0, 1.0f},  {PET_BERNARD, PET_FRAME_SLEEP, 0, 0.2f},
       {PET_BERNARD, PET_FRAME_LOOK, 1, 0.7f}, {PET_BERNARD, PET_FRAME_TRICK, 0, 0.95f},
-      {PET_MAUDE, PET_FRAME_WALK_B, 0, 0.1f}, {PET_MAUDE, PET_FRAME_SULK, 1, 0.45f},
-      {PET_MAUDE, PET_FRAME_STAND, 1, 0.85f},
+      {PET_BENNY, PET_FRAME_WALK_B, 0, 0.1f}, {PET_BENNY, PET_FRAME_SULK, 1, 0.45f},
+      {PET_BENNY, PET_FRAME_STAND, 1, 0.85f},
   };
   constexpr int COLUMNS = static_cast<int>(sizeof(columns) / sizeof(columns[0])), GUTTER = 16;
   struct SeasonAt {

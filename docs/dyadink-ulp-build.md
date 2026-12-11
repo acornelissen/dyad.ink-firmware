@@ -21,8 +21,10 @@ builds it and embeds it in the app. These notes are the traps found so far
   `CONFIG_ULP_COPROC_RESERVE_MEM=8160`; the setting's own limit, 8176,
   overflows `rtc_slow_seg` by 16 bytes. The image (code, the glyph atlas and
   the shared variables, with the cover pet's page strip and poses,
-  dip-q1f.23) ends at 7876 bytes; the build prints the figure ("ULP image N
-  of 8160 bytes"). The app's own RTC variables go to RTC fast memory
+  dip-q1f.23) ends at 7860 bytes, 20 more than the 280 that
+  `scripts/dyadink_ulp.py` keeps for the stack. Each pet costs the image a
+  21-byte row of `ulp/pet.c`'s traits. The build prints the figure ("ULP
+  image N of 8160 bytes"). The app's own RTC variables go to RTC fast memory
   (`CONFIG_ESP32S3_RTCDATA_IN_FAST_MEM=y`).
 - **Stack.** The ULP's stack grows down from the top of the reserve into what
   the image leaves, and nothing checks it at run time: an overflow would

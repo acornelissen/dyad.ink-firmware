@@ -11,9 +11,9 @@ constexpr int32_t DAY = 20399;  // 2025-11-07
 constexpr int LEFT = PET_WIDTH / 2;
 constexpr int RIGHT = PET_LCD_WIDTH - PET_WIDTH / 2;
 constexpr uint32_t NOTHING_SHOWN = 0xFFFFFFFF;  // as cover_pet leaves it: the ULP redraws on its next minute
-const int CHARACTERS[] = {PET_HOWARD, PET_BERNARD, PET_MAUDE};
-const int BED[] = {21 * 60 + 30, 23 * 60 + 30, 21 * 60};  // ulp/pet.c's TRAITS
-const int WAKE[] = {6 * 60, 9 * 60, 5 * 60 + 30};
+const int CHARACTERS[] = {PET_HOWARD, PET_BERNARD, PET_BENNY};
+const int BED[] = {21 * 60 + 30, 23 * 60 + 30, 23 * 60 + 45};  // ulp/pet.c's TRAITS
+const int WAKE[] = {6 * 60, 9 * 60, 10 * 60};
 
 // The ULP's words with the pet read today, so content until midnight.
 pet_facing::Ulp ulpAt(const int character, const int minute, const int32_t day = DAY) {
@@ -273,10 +273,10 @@ TEST(PetFacing, AfterTheMainCoreDrawsALeftFacingSleepNoRedraw) {
 }
 
 TEST(PetFacing, LeavingAPoseNotAsleepChangesNothing) {
-  SleepWords words(pet_facing::sprite(PET_MAUDE, PET_FRAME_SLEEP, true));
+  SleepWords words(pet_facing::sprite(PET_BENNY, PET_FRAME_SLEEP, true));
   const pet_pose standing{PET_FRAME_STAND, 0, 40};
-  pet_facing::leaveSleepSprite(words.w, PET_MAUDE, standing);
-  EXPECT_EQ(pet_facing::heldFacing(words.w, PET_MAUDE), 1);
+  pet_facing::leaveSleepSprite(words.w, PET_BENNY, standing);
+  EXPECT_EQ(pet_facing::heldFacing(words.w, PET_BENNY), 1);
 }
 
 TEST(PetFacing, FittingLeavesTheSpriteForTheNextSleepDrawn) {

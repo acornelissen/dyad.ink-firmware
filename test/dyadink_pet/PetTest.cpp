@@ -10,7 +10,7 @@ namespace {
 constexpr int32_t DAY = 20399;  // 2025-11-07
 constexpr int LEFT = PET_WIDTH / 2;
 constexpr int RIGHT = PET_LCD_WIDTH - PET_WIDTH / 2;
-const int CHARACTERS[] = {PET_HOWARD, PET_BERNARD, PET_MAUDE};
+const int CHARACTERS[] = {PET_HOWARD, PET_BERNARD, PET_BENNY};
 
 pet_pose at(const int character, const int minute, const int32_t day = DAY, const int mood = PET_MOOD_CONTENT,
             const int left = LEFT, const int right = RIGHT) {
@@ -52,13 +52,14 @@ TEST(PetMood, NoClockOrAClockSetBackIsNoReproach) {
 }
 
 TEST(PetDay, EachKeepsItsOwnHours) {
-  // Howard: 06:00 to 21:30. Bernard: 09:00 to 23:30. Maude: 05:30 to 21:00.
+  // Howard: 06:00 to 21:30. Bernard: 09:00 to 23:30.
+  // Benny: 10:00 to 23:45.
   EXPECT_EQ(at(PET_HOWARD, minuteOf(5, 59)).frame, PET_FRAME_SLEEP);
   EXPECT_EQ(at(PET_HOWARD, minuteOf(21, 30)).frame, PET_FRAME_SLEEP);
   EXPECT_EQ(at(PET_BERNARD, minuteOf(8, 59)).frame, PET_FRAME_SLEEP);
   EXPECT_EQ(at(PET_BERNARD, minuteOf(23, 30)).frame, PET_FRAME_SLEEP);
-  EXPECT_EQ(at(PET_MAUDE, minuteOf(5, 29)).frame, PET_FRAME_SLEEP);
-  EXPECT_EQ(at(PET_MAUDE, minuteOf(21, 0)).frame, PET_FRAME_SLEEP);
+  EXPECT_EQ(at(PET_BENNY, minuteOf(9, 59)).frame, PET_FRAME_SLEEP);
+  EXPECT_EQ(at(PET_BENNY, minuteOf(23, 45)).frame, PET_FRAME_SLEEP);
   // Awake at midday, at least some of the time across a month.
   for (const int c : CHARACTERS) {
     int awake = 0;
@@ -110,7 +111,7 @@ TEST(PetDay, StaysOnItsFloor) {
     EXPECT_LE(p.x + PET_WIDTH, PET_LCD_WIDTH);
   }
   // A floor narrower than nothing (a book at 0%) holds it in one place.
-  for (int m = 0; m < 24 * 60; m += 7) EXPECT_EQ(at(PET_MAUDE, m, DAY, PET_MOOD_CONTENT, 40, 30).x, 40 - PET_WIDTH / 2);
+  for (int m = 0; m < 24 * 60; m += 7) EXPECT_EQ(at(PET_BENNY, m, DAY, PET_MOOD_CONTENT, 40, 30).x, 40 - PET_WIDTH / 2);
 }
 
 TEST(PetDay, WalksSometimes) {
@@ -141,7 +142,14 @@ TEST(PetDay, BernardNapsMost) {
     return n;
   };
   EXPECT_GT(naps(PET_BERNARD), naps(PET_HOWARD));
-  EXPECT_GT(naps(PET_BERNARD), naps(PET_MAUDE));
+  EXPECT_GT(naps(PET_BERNARD), naps(PET_BENNY));
+}
+
+TEST(PetDay, BennyReadsMostWhenFed) {
+  const int benny = tally(PET_BENNY, PET_MOOD_DELIGHTED).frames[PET_FRAME_READ];
+  for (const int c : {PET_HOWARD, PET_BERNARD}) {
+    EXPECT_GT(benny, tally(c, PET_MOOD_DELIGHTED).frames[PET_FRAME_READ]) << c;
+  }
 }
 
 TEST(PetDay, HowardChecksHisWatchOnTheHour) {

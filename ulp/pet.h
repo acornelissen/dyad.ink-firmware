@@ -15,7 +15,7 @@ extern "C" {
 #define PET_NONE 0
 #define PET_HOWARD 1   // the duck
 #define PET_BERNARD 2  // the cat
-#define PET_MAUDE 3    // the donkey
+#define PET_BENNY 3    // the bookworm
 #define PET_CHARACTERS 3
 
 // A sprite is PET_COLS x PET_ROWS cells, each drawn as a PET_SCALE square, in
@@ -39,7 +39,7 @@ extern "C" {
 #define PET_FRAME_WALK_B 3
 #define PET_FRAME_SLEEP 4
 #define PET_FRAME_READ 5
-#define PET_FRAME_TRICK 6  // its own: Howard's watch, Bernard's stretch, Maude's bray
+#define PET_FRAME_TRICK 6  // its own: Howard's watch, Bernard's stretch, Benny's glasses
 #define PET_FRAME_SULK 7
 #define PET_FRAMES 8
 

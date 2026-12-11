@@ -547,9 +547,9 @@ constexpr PetWords PET_WORDS[PET_CHARACTERS] = {
     {StrId::STR_PET_BERNARD, StrId::STR_PET_BERNARD_KIND, StrId::STR_PET_BERNARD_HOURS, StrId::STR_PET_BERNARD_MOVE1,
      StrId::STR_PET_BERNARD_MOVE1_TEXT, StrId::STR_PET_BERNARD_MOVE2, StrId::STR_PET_BERNARD_MOVE2_TEXT,
      StrId::STR_PET_BERNARD_FLAVOUR},
-    {StrId::STR_PET_MAUDE, StrId::STR_PET_MAUDE_KIND, StrId::STR_PET_MAUDE_HOURS, StrId::STR_PET_MAUDE_MOVE1,
-     StrId::STR_PET_MAUDE_MOVE1_TEXT, StrId::STR_PET_MAUDE_MOVE2, StrId::STR_PET_MAUDE_MOVE2_TEXT,
-     StrId::STR_PET_MAUDE_FLAVOUR},
+    {StrId::STR_PET_BENNY, StrId::STR_PET_BENNY_KIND, StrId::STR_PET_BENNY_HOURS, StrId::STR_PET_BENNY_MOVE1,
+     StrId::STR_PET_BENNY_MOVE1_TEXT, StrId::STR_PET_BENNY_MOVE2, StrId::STR_PET_BENNY_MOVE2_TEXT,
+     StrId::STR_PET_BENNY_FLAVOUR},
 };
 constexpr StrId MOOD_WORDS[] = {StrId::STR_PET_MOOD_MOPEY, StrId::STR_PET_MOOD_PECKISH, StrId::STR_PET_MOOD_CONTENT,
                                 StrId::STR_PET_MOOD_DELIGHTED};
@@ -578,8 +578,8 @@ void moveFigures(const int character, const pet_stats::Stats& s, std::string& fi
       break;
     }
     default:
-      first = hoursMinutes(s.seconds);
-      second = std::to_string(s.bestStreak);
+      first = std::to_string(s.pets[character - 1].pages);
+      second = std::to_string(s.pages);
       break;
   }
 }
