@@ -732,8 +732,8 @@ void drawColophon(const colophon::Card& card) {
 }  // namespace
 
 bool buildColophonFrame(std::string& outPath) {
-  // The book left open, and its record in the cache directory, which follows
-  // the book to the Read folder. Read only: recovering a write is the reader's.
+  // The book left open, and its record, which follows the book to the Read
+  // folder. Read only: recovering a write is the reader's.
   const std::string& bookPath = APP_STATE.openEpubPath;
   if (bookPath.empty() || !FsHelpers::hasReflowableBookExtension(bookPath)) return false;
   // Off the stack, as loadBookProgress loads one; nothing is read until the
@@ -744,7 +744,7 @@ bool buildColophonFrame(std::string& outPath) {
     return false;
   }
   colophon::Record record;
-  if (pace_store::loadColophon(epub->getCachePath(), record, false) != colophon::Stored::FOUND ||
+  if (pace_store::loadColophon(epub->getPath(), epub->getCachePath(), record, false) != colophon::Stored::FOUND ||
       !colophon::valid(record) || !colophon::cardDue(record)) {
     return false;
   }

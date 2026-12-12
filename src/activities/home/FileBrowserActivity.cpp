@@ -2,7 +2,6 @@
 
 #if FREEINK_DEVICE_DYADINK
 #include "components/themes/dyadell/DyadellTheme.h"
-#include "dyadink/CoverInfo.h"
 #endif
 
 #include <Epub.h>
@@ -25,6 +24,7 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "dyadink/BookRecords.h"
 #include "dyadink/DualPanel.h"
 #include "dyadink/PathTrail.h"
 #include "fontIds.h"
@@ -521,9 +521,7 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
 
   sleepImageChanged(newPath.c_str());
   RECENT_BOOKS.updatePath(oldPath, newPath, oldCachePath, newCachePath);
-#if FREEINK_DEVICE_DYADINK
-  cover_info::bookMoved(oldPath, newPath);
-#endif
+  book_records::moved(oldPath, newPath);
   if (APP_STATE.openEpubPath == oldPath) {
     APP_STATE.openEpubPath = newPath;
     if (!APP_STATE.saveToFile()) LOG_ERR("FileBrowser", "Failed to save renamed open-book path");

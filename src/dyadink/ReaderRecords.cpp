@@ -9,7 +9,7 @@
 
 namespace reader_records {
 
-void Records::load(const Settings& settings, const std::string& cachePath) {
+void Records::load(const Settings& settings, const std::string& bookPath, const std::string& cachePath) {
   // dip-q1f.10: the pace is learnt, loaded and saved only while its time is
   // shown; a pace saved earlier stays on the card until it is shown again.
   // What is loaded here is what save() saves, whatever the settings by then.
@@ -31,15 +31,15 @@ void Records::load(const Settings& settings, const std::string& cachePath) {
 
   // dip-q1f.33: the book's colophon.
   colophonKept = false;
-  if (cachePath.empty()) return;
+  if (bookPath.empty()) return;
   colophon::Record found;
-  const auto stored = pace_store::loadColophon(cachePath, found, true);
+  const auto stored = pace_store::loadColophon(bookPath, cachePath, found, true);
   if (!settings.colophon) {
     // Read with the setting off, the time is no longer the whole book's, and
     // the reader may leave the book away from its end. Nothing else is
     // counted or saved.
     if (stored == colophon::Stored::FOUND && colophon::valid(found) && colophon::unwatched(found)) {
-      pace_store::saveColophon(cachePath, found);
+      pace_store::saveColophon(bookPath, found);
     }
     return;
   }
@@ -81,7 +81,7 @@ void Records::noteEnd(const bool atEnd) {
   }
 }
 
-void Records::save(const Settings& settings, const std::string& cachePath, const bool atEnd,
+void Records::save(const Settings& settings, const std::string& bookPath, const bool atEnd,
                    const colophon::Place place) {
   if (opened_.pace) pace_store::save(paceTracker.pace());
   // A log on the card that would not load is left for the next try, not
@@ -94,11 +94,11 @@ void Records::save(const Settings& settings, const std::string& cachePath, const
     pace_store::savePetStats(pet);
   }
   // The place where the reader leaves the book sets the card's colophon record.
-  if (cachePath.empty() || !colophonKept) return;
+  if (bookPath.empty() || !colophonKept) return;
   noteEnd(atEnd);  // a turn onto the end just before the lid closed
   colophon::leftAt(colophonRecord, place);
   if (colophonStored && colophonRecord == colophonOnCard) return;
-  pace_store::saveColophon(cachePath, colophonRecord);
+  pace_store::saveColophon(bookPath, colophonRecord);
   colophonOnCard = colophonRecord;
   colophonStored = true;
 }

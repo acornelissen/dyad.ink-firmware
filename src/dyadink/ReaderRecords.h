@@ -68,9 +68,10 @@ struct Snapshot {
 
 class Records {
  public:
-  // As a book opens. `cachePath` is the book's cache directory, empty for no
-  // book. Leaves the pace's timing alone: the reader restarts it.
-  void load(const Settings& settings, const std::string& cachePath);
+  // As a book opens. `bookPath` is the book's file and `cachePath` its cache
+  // directory, both empty for no book. Leaves the pace's timing alone: the
+  // reader restarts it.
+  void load(const Settings& settings, const std::string& bookPath, const std::string& cachePath);
 
   // A forward turn of `pages` pages, within the chapter, that is read. Feeds
   // the pace and every record that is kept. Returns the reading time it
@@ -82,7 +83,7 @@ class Records {
 
   // As the book closes. `atEnd`: the end-of-book screen shows; `place`: where
   // the reader leaves the book (ignored when the colophon is not kept).
-  void save(const Settings& settings, const std::string& cachePath, bool atEnd, colophon::Place place);
+  void save(const Settings& settings, const std::string& bookPath, bool atEnd, colophon::Place place);
 
   // The next turn is timed from `nowMs`: after a jump, a chapter change, time
   // away or anything else that is not reading on.

@@ -62,6 +62,7 @@ class HalStorage {
     return true;
   }
   bool exists(const char* path) { return card.files.count(path) == 1; }
+  bool mkdir(const char*, bool = true) { return true; }  // folders are implied by file paths
   bool remove(const char* path) { return card.files.erase(path) == 1; }
   bool rename(const char* from, const char* to) {
     const auto it = card.files.find(from);

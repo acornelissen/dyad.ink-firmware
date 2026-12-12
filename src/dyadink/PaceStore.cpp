@@ -8,6 +8,7 @@
 #include <SafeWrite.h>
 
 #include <cstring>
+#include <functional>
 #include <ctime>
 #include <string>
 
@@ -178,7 +179,8 @@ void savePetStats(const pet_stats::Stats& stats) {
 }
 
 namespace {
-constexpr char COLOPHON_FILE[] = "/colophon.bin";
+constexpr char COLOPHON_DIR[] = "/.crosspoint/colophons";
+constexpr char LEGACY_COLOPHON_FILE[] = "/colophon.bin";  // in the book's cache, before dip-2hi.17
 constexpr uint32_t COLOPHON_MAGIC = 0x434f4c31;  // "COL1": a new layout takes a new magic
 struct ColophonRecord {
   uint32_t magic;
@@ -186,12 +188,34 @@ struct ColophonRecord {
 };
 }  // namespace
 
-colophon::Stored loadColophon(const std::string& cachePath, colophon::Record& out, const bool recover) {
-  const std::string path = cachePath + COLOPHON_FILE;
+namespace {
+// A record at most this long is copied out of a cache; a colophon record is 20 bytes.
+constexpr size_t COLOPHON_COPY_MAX = 64;
+}  // namespace
+
+std::string colophonPath(const std::string& bookPath) {
+  // The path's hash, as book caches were named: a flattened path could pass
+  // FAT's 255-character name limit.
+  return std::string(COLOPHON_DIR) + "/" + std::to_string(std::hash<std::string>{}(bookPath)) + ".bin";
+}
+
+colophon::Stored loadColophon(const std::string& bookPath, const std::string& cachePath, colophon::Record& out,
+                              const bool recover) {
+  std::string path = colophonPath(bookPath);
   // A reset between writeRecord's remove and rename leaves only the whole
   // ".part": finish that rename. The reader writes the record only as it
   // closes, so nothing is writing it as it opens.
   if (recover) safe_write::recoverInterrupted(path);
+  if (!cachePath.empty() && !Storage.exists(path.c_str())) {
+    // The cover reads a record still in the cache where it is; the reader
+    // finishes a write a reset cut short there, then moves it out, or reads
+    // it there if the move fails.
+    if (recover) safe_write::recoverInterrupted(cachePath + LEGACY_COLOPHON_FILE);
+    if (!recover || !moveColophonOutOfCache(bookPath, cachePath)) {
+      const std::string legacy = cachePath + LEGACY_COLOPHON_FILE;
+      if (Storage.exists(legacy.c_str())) path = legacy;
+    }
+  }
   HalFile in;
   if (!Storage.openFileForRead("PACE", path, in)) {
     return Storage.exists(path.c_str()) ? colophon::Stored::UNREADABLE : colophon::Stored::NONE;
@@ -208,11 +232,49 @@ colophon::Stored loadColophon(const std::string& cachePath, colophon::Record& ou
   return colophon::Stored::FOUND;
 }
 
-void saveColophon(const std::string& cachePath, const colophon::Record& record) {
+void saveColophon(const std::string& bookPath, const colophon::Record& record) {
   const ColophonRecord stored{COLOPHON_MAGIC, record};
-  if (!writeRecord((cachePath + COLOPHON_FILE).c_str(), &stored, sizeof(stored))) {
+  Storage.mkdir(COLOPHON_DIR);
+  if (!writeRecord(colophonPath(bookPath).c_str(), &stored, sizeof(stored))) {
     LOG_ERR("PACE", "Colophon record write failed");
   }
+}
+
+bool moveColophonOutOfCache(const std::string& bookPath, const std::string& cachePath) {
+  const std::string legacy = cachePath + LEGACY_COLOPHON_FILE;
+  if (!Storage.exists(legacy.c_str())) return false;  // one lookup for the many books without one
+  // A copy, then the old one removed, not a rename across folders: a reset
+  // inside SdFat's rename can leave both entries on one cluster. A reset
+  // between the two steps leaves two files, and the new one is read.
+  uint8_t bytes[COLOPHON_COPY_MAX];
+  int got = 0;
+  {
+    HalFile in;
+    if (!Storage.openFileForRead("PACE", legacy, in)) return false;
+    const size_t size = in.size();
+    if (size == 0 || size > sizeof(bytes)) return false;  // not a record: read where it is
+    got = in.read(bytes, size);
+    if (got != static_cast<int>(size)) return false;
+  }
+  Storage.mkdir(COLOPHON_DIR);
+  if (!writeRecord(colophonPath(bookPath).c_str(), bytes, static_cast<size_t>(got))) return false;
+  Storage.remove(legacy.c_str());
+  return true;
+}
+
+void moveColophon(const std::string& fromBookPath, const std::string& toBookPath) {
+  if (fromBookPath == toBookPath) return;
+  const std::string from = colophonPath(fromBookPath);
+  safe_write::recoverInterrupted(from);  // a write a reset cut short
+  if (!Storage.exists(from.c_str())) return;
+  const std::string to = colophonPath(toBookPath);
+  Storage.remove(to.c_str());  // a record left by a book once at that path
+  if (!Storage.rename(from.c_str(), to.c_str())) LOG_ERR("PACE", "Colophon record move failed");
+}
+
+void removeColophon(const std::string& bookPath) {
+  const std::string path = colophonPath(bookPath);
+  for (const char* suffix : {"", ".part", ".tmp"}) Storage.remove((path + suffix).c_str());
 }
 
 int32_t lastReadDay(const bool petChosen) {

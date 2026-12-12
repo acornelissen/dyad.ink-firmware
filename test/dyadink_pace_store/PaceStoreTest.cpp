@@ -141,8 +141,11 @@ reading_week::Week aWeek() {
   return week;
 }
 
+constexpr char BOOK[] = "/books/A Book.epub";
 constexpr char BOOK_CACHE[] = "/.crosspoint/epub_123";
-constexpr char COLOPHON_PATH[] = "/.crosspoint/epub_123/colophon.bin";
+// Where the colophon was kept before dip-2hi.17: in the book's cache.
+constexpr char LEGACY_COLOPHON_PATH[] = "/.crosspoint/epub_123/colophon.bin";
+const std::string COLOPHON_PATH = pace_store::colophonPath(BOOK);
 
 colophon::Record aFinishedBook() {
   colophon::Record r = colophon::begun(true, pace_store::today() - 8);
@@ -213,76 +216,159 @@ TEST_F(PaceStore, AWeekFromAheadOfTheClockStartsAgain) {
   EXPECT_FALSE(unreadable);
 }
 
-// dip-q1f.33: a book's colophon record, in its cache directory.
+// dip-q1f.33: a book's colophon record, kept by the book's path (dip-2hi.17).
 TEST_F(PaceStore, AColophonRecordRoundTrips) {
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  pace_store::saveColophon(BOOK, aFinishedBook());
   colophon::Record back;
-  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::FOUND);
   EXPECT_EQ(back, aFinishedBook());
 }
 
 TEST_F(PaceStore, NoColophonRecordYetIsNone) {
   colophon::Record back;
-  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::NONE);
+  EXPECT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::NONE);
 }
 
 TEST_F(PaceStore, AColophonRecordOfAnotherBuildIsReportedSoItIsKept) {
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  pace_store::saveColophon(BOOK, aFinishedBook());
   const std::string whole = card.files[COLOPHON_PATH];
   colophon::Record back;
 
   card.files[COLOPHON_PATH] = whole;
   card.files[COLOPHON_PATH][0] ^= 0xFF;  // another build's record
-  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::UNREADABLE);
+  EXPECT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::UNREADABLE);
   // The reader then leaves it alone (colophon::opened), so it is still there.
   const auto o = colophon::opened(colophon::Stored::UNREADABLE, back, true, pace_store::today());
   EXPECT_FALSE(o.kept);
 }
 
 TEST_F(PaceStore, APowerLossMidWriteKeepsTheLastColophonRecord) {
-  pace_store::saveColophon(BOOK_CACHE, colophon::begun(true, pace_store::today()));
+  pace_store::saveColophon(BOOK, colophon::begun(true, pace_store::today()));
   card.writeBudget = 6;
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  pace_store::saveColophon(BOOK, aFinishedBook());
   card.writeBudget = -1;
   colophon::Record back;
-  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::FOUND);
   EXPECT_EQ(back, colophon::begun(true, pace_store::today()));
 }
 
 TEST_F(PaceStore, AColophonRecordCutShortIsTorn) {
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
+  pace_store::saveColophon(BOOK, aFinishedBook());
   card.files[COLOPHON_PATH].resize(card.files[COLOPHON_PATH].size() - 1);
   colophon::Record back;
-  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::TORN);
+  EXPECT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::TORN);
 }
 
 TEST_F(PaceStore, AResetBetweenTheRemoveAndTheRenameIsRecovered) {
   // writeRecord had written the whole ".part" and removed the record.
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
-  card.files[std::string(COLOPHON_PATH) + ".part"] = card.files[COLOPHON_PATH];
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[COLOPHON_PATH + ".part"] = card.files[COLOPHON_PATH];
   card.files.erase(COLOPHON_PATH);
   colophon::Record back;
-  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::FOUND);
   EXPECT_EQ(back, aFinishedBook());
-  EXPECT_EQ(card.files.count(std::string(COLOPHON_PATH) + ".part"), 0u);
+  EXPECT_EQ(card.files.count(COLOPHON_PATH + ".part"), 0u);
 }
 
 TEST_F(PaceStore, TheCoverOnlyReadsTheColophonRecord) {
   // Recovery is the reader's: a frame build renames nothing.
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
-  card.files[std::string(COLOPHON_PATH) + ".part"] = card.files[COLOPHON_PATH];
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[COLOPHON_PATH + ".part"] = card.files[COLOPHON_PATH];
   card.files.erase(COLOPHON_PATH);
   colophon::Record back;
-  EXPECT_EQ(pace_store::loadColophon(BOOK_CACHE, back, false), colophon::Stored::NONE);
-  EXPECT_EQ(card.files.count(std::string(COLOPHON_PATH) + ".part"), 1u);
+  EXPECT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, false), colophon::Stored::NONE);
+  EXPECT_EQ(card.files.count(COLOPHON_PATH + ".part"), 1u);
+}
+
+// dip-2hi.17: kept outside the cache, by the book's path.
+TEST_F(PaceStore, TheColophonRecordIsKeptOutsideTheCache) {
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  EXPECT_EQ(COLOPHON_PATH.rfind("/.crosspoint/colophons/", 0), 0u);
+  EXPECT_EQ(card.files.count(LEGACY_COLOPHON_PATH), 0u);
+  EXPECT_NE(pace_store::colophonPath("/books/Another Book.epub"), COLOPHON_PATH);
+}
+
+TEST_F(PaceStore, TheReaderMovesARecordStillInTheCacheOut) {
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[LEGACY_COLOPHON_PATH] = card.files[COLOPHON_PATH];
+  card.files.erase(COLOPHON_PATH);
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+  EXPECT_EQ(card.files.count(LEGACY_COLOPHON_PATH), 0u);
+  EXPECT_EQ(card.files.count(COLOPHON_PATH), 1u);
+}
+
+TEST_F(PaceStore, TheCoverReadsARecordStillInTheCacheWhereItIs) {
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[LEGACY_COLOPHON_PATH] = card.files[COLOPHON_PATH];
+  card.files.erase(COLOPHON_PATH);
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, false), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+  EXPECT_EQ(card.files.count(LEGACY_COLOPHON_PATH), 1u);
+}
+
+TEST_F(PaceStore, ARecordOutsideTheCacheWinsOverAnOldOneInIt) {
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[LEGACY_COLOPHON_PATH] = "stale";
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+}
+
+TEST_F(PaceStore, AMovedBookTakesItsColophonRecordAlong) {
+  const std::string moved = "/books/Read/A Book.epub";
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  pace_store::saveColophon(moved, colophon::begun(true, pace_store::today()));  // a book once at that path
+  pace_store::moveColophon(BOOK, moved);
+  colophon::Record back;
+  EXPECT_EQ(pace_store::loadColophon(BOOK, "", back, true), colophon::Stored::NONE);
+  ASSERT_EQ(pace_store::loadColophon(moved, "", back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+}
+
+TEST_F(PaceStore, ADeletedBookTakesItsColophonRecordWithIt) {
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[COLOPHON_PATH + ".part"] = "COL";  // a write a reset cut short
+  pace_store::removeColophon(BOOK);
+  EXPECT_EQ(card.files.count(COLOPHON_PATH), 0u);
+  EXPECT_EQ(card.files.count(COLOPHON_PATH + ".part"), 0u);
+}
+
+TEST_F(PaceStore, AMoveFinishesAWriteAResetCutShortFirst) {
+  const std::string moved = "/books/Read/A Book.epub";
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[COLOPHON_PATH + ".part"] = card.files[COLOPHON_PATH];
+  card.files.erase(COLOPHON_PATH);
+  pace_store::moveColophon(BOOK, moved);
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(moved, "", back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+}
+
+// The cache migration moves the record out as it renames the cache, so a
+// Clear Reading Cache before the book's next open cannot take it.
+TEST_F(PaceStore, ARecordIsMovedOutOfARenamedCache) {
+  const std::string renamed = "/.crosspoint/epub_123_2048_1700000000";
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[renamed + "/colophon.bin"] = card.files[COLOPHON_PATH];
+  card.files.erase(COLOPHON_PATH);
+  ASSERT_TRUE(pace_store::moveColophonOutOfCache(BOOK, renamed));
+  EXPECT_EQ(card.files.count(renamed + "/colophon.bin"), 0u);
+  colophon::Record back;
+  ASSERT_EQ(pace_store::loadColophon(BOOK, "", back, true), colophon::Stored::FOUND);
+  EXPECT_EQ(back, aFinishedBook());
+  // No record in the cache: nothing to move.
+  EXPECT_FALSE(pace_store::moveColophonOutOfCache(BOOK, renamed));
 }
 
 TEST_F(PaceStore, APartLeftBesideAWholeRecordIsDropped) {
   // The power went while the next record was written: the last one stands.
-  pace_store::saveColophon(BOOK_CACHE, aFinishedBook());
-  card.files[std::string(COLOPHON_PATH) + ".part"] = "COL";
+  pace_store::saveColophon(BOOK, aFinishedBook());
+  card.files[COLOPHON_PATH + ".part"] = "COL";
   colophon::Record back;
-  ASSERT_EQ(pace_store::loadColophon(BOOK_CACHE, back, true), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, back, true), colophon::Stored::FOUND);
   EXPECT_EQ(back, aFinishedBook());
 }
 

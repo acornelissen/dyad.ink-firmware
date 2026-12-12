@@ -6,7 +6,7 @@
 #include "PetStats.h"
 #include "ReadingLog.h"
 
-// dip-q1f.33: the small record each book keeps in its cache directory for its
+// dip-q1f.33: the small record kept for each book, by its path, for its
 // colophon (pace_store::loadColophon): when it was begun and finished, the
 // reading time counted in it, and whether the reader last left it at its end.
 namespace colophon {

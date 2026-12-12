@@ -10,8 +10,9 @@
 // CrossPoint #4766 names a book's cache /.crosspoint/epub_<hash>_<size>_<mtime>
 // (path, file size, modified time) where it was epub_<hash> (path alone). An
 // update would leave every book's old cache behind, and with it the reading
-// position and dyad.ink's records kept there (colophon, cover art). Once, at
-// boot, each old cache is renamed to its book's new name instead.
+// position and what dyad.ink kept there (cover art, and a colophon record not
+// yet moved out of it). Once, at boot, each old cache is renamed to its book's
+// new name instead, and the colophon moved out.
 namespace cache_migration {
 
 // The legacy name epub_<hash>: "epub_" and decimal digits only. The new name

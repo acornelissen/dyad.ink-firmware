@@ -13,6 +13,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "PaceStore.h"
 #include "RecentBooksStore.h"
 #include "util/TaskWatchdog.h"
 
@@ -72,6 +73,7 @@ void adopt(const std::string& bookPath, Walk& walk) {
   }
   LOG_INF("CMIG", "%s -> %s", from.c_str(), to.c_str());
   RECENT_BOOKS.updatePath(bookPath, bookPath, from, to);
+  pace_store::moveColophonOutOfCache(bookPath, to);  // so Clear Reading Cache cannot take it
 }
 
 void walkDir(const std::string& dirPath, const int depth, Walk& walk) {

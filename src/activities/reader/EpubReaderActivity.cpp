@@ -66,10 +66,10 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "components/themes/dyadell/DyadellTheme.h"
+#include "dyadink/BookRecords.h"
 #include "dyadink/BookSearchActivity.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
-#include "dyadink/CoverInfo.h"
 #include "dyadink/DualPanel.h"
 #include "dyadink/GlossPanel.h"
 #include "dyadink/NotesPanelActivity.h"
@@ -244,9 +244,7 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
   }
 
   RECENT_BOOKS.updatePath(srcPath, dstPath, oldCachePath, cacheMoved ? newCachePath : oldCachePath);
-#if FREEINK_DEVICE_DYADINK
-  cover_info::bookMoved(srcPath, dstPath);
-#endif
+  book_records::moved(srcPath, dstPath);
   syncEngine::sleepBookMoved(srcPath, dstPath);
   if (APP_STATE.openEpubPath == srcPath) {
     APP_STATE.openEpubPath = dstPath;

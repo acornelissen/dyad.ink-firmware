@@ -15,7 +15,8 @@ using reader_records::Settings;
 using reading_week::Week;
 
 namespace {
-const std::string BOOK = "/.crosspoint/epub_1";
+const std::string BOOK = "/books/A Book.epub";
+const std::string BOOK_CACHE = "/.crosspoint/epub_1";
 constexpr char LOG_PATH[] = "/.crosspoint/reading_log.bin";
 
 Week readOn(const int32_t day, const uint32_t ms) {
@@ -52,7 +53,7 @@ class ReaderRecordsTest : public ::testing::Test {
 
 TEST_F(ReaderRecordsTest, ATurnFeedsEveryRecordAndSaveWritesThem) {
   Records r;
-  r.load(everything(), BOOK);
+  r.load(everything(), BOOK, BOOK_CACHE);
   r.restartPace(0);
   EXPECT_EQ(r.turned(everything(), 20000, 2), 20000u);
   r.save(everything(), BOOK, false, colophon::Place::ELSEWHERE);
@@ -61,7 +62,7 @@ TEST_F(ReaderRecordsTest, ATurnFeedsEveryRecordAndSaveWritesThem) {
   EXPECT_EQ(pace_store::loadWeek().ms[0], 20000u);
   EXPECT_EQ(pace_store::loadPetStats().pages, 2u);
   colophon::Record record;
-  ASSERT_EQ(pace_store::loadColophon(BOOK, record, false), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, record, false), colophon::Stored::FOUND);
   EXPECT_EQ(record.seconds, 20u);
   EXPECT_EQ(pace_store::load().samples, 2);  // the pace was kept
 }
@@ -69,7 +70,7 @@ TEST_F(ReaderRecordsTest, ATurnFeedsEveryRecordAndSaveWritesThem) {
 TEST_F(ReaderRecordsTest, TheSettingsAtLoadDecideWhatIsKept) {
   Settings off;  // everything off
   Records r;
-  r.load(off, BOOK);
+  r.load(off, BOOK, BOOK_CACHE);
   read(r, everything());  // settings turned on over the open book
   r.save(everything(), BOOK, false, colophon::Place::ELSEWHERE);
   EXPECT_TRUE(card.files.empty());  // nothing was loaded, so nothing is written over the card
@@ -79,7 +80,7 @@ TEST_F(ReaderRecordsTest, ALogThatWouldNotLoadIsNotSavedOver) {
   card.files[LOG_PATH] = std::string(20, 'x');
   const std::string before = card.files[LOG_PATH];
   Records r;
-  r.load(everything(), BOOK);
+  r.load(everything(), BOOK, BOOK_CACHE);
   read(r, everything());
   r.save(everything(), BOOK, false, colophon::Place::ELSEWHERE);
   EXPECT_EQ(card.files[LOG_PATH], before);
@@ -87,38 +88,38 @@ TEST_F(ReaderRecordsTest, ALogThatWouldNotLoadIsNotSavedOver) {
 
 TEST_F(ReaderRecordsTest, ASessionWithNoReadingWritesNoWeek) {
   Records r;
-  r.load(everything(), BOOK);
+  r.load(everything(), BOOK, BOOK_CACHE);
   r.save(everything(), BOOK, false, colophon::Place::ELSEWHERE);
   EXPECT_EQ(pace_store::loadWeek().day, reading_log::NO_DAY);
 }
 
 TEST_F(ReaderRecordsTest, TheEndOfTheBookFinishesIt) {
   Records r;
-  r.load(everything(), BOOK);
+  r.load(everything(), BOOK, BOOK_CACHE);
   r.noteEnd(false);
   r.save(everything(), BOOK, false, colophon::Place::ELSEWHERE);
   colophon::Record record;
-  ASSERT_EQ(pace_store::loadColophon(BOOK, record, false), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, record, false), colophon::Stored::FOUND);
   EXPECT_FALSE(record.flags & colophon::FINISHED);
 
   r.noteEnd(true);
   r.save(everything(), BOOK, true, colophon::Place::END);
-  ASSERT_EQ(pace_store::loadColophon(BOOK, record, false), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, record, false), colophon::Stored::FOUND);
   EXPECT_TRUE(record.flags & colophon::FINISHED);
   EXPECT_TRUE(record.flags & colophon::CARD);
 }
 
 TEST_F(ReaderRecordsTest, NoBookKeepsNoColophon) {
   Records r;
-  r.load(everything(), std::string());
+  r.load(everything(), std::string(), std::string());
   r.save(everything(), std::string(), true, colophon::Place::END);
   colophon::Record record;
-  EXPECT_EQ(pace_store::loadColophon(BOOK, record, false), colophon::Stored::NONE);
+  EXPECT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, record, false), colophon::Stored::NONE);
 }
 
 TEST_F(ReaderRecordsTest, RestoreUndoesTheTurnsAfterASnapshot) {
   Records r;
-  r.load(everything(), BOOK);
+  r.load(everything(), BOOK, BOOK_CACHE);
   r.restartPace(0);
   const auto before = r.snapshot();
   r.turned(everything(), 20000, 2);
@@ -126,7 +127,7 @@ TEST_F(ReaderRecordsTest, RestoreUndoesTheTurnsAfterASnapshot) {
   r.save(everything(), BOOK, false, colophon::Place::ELSEWHERE);
   EXPECT_EQ(pace_store::loadLog().msToday, 0u);
   colophon::Record record;
-  ASSERT_EQ(pace_store::loadColophon(BOOK, record, false), colophon::Stored::FOUND);
+  ASSERT_EQ(pace_store::loadColophon(BOOK, BOOK_CACHE, record, false), colophon::Stored::FOUND);
   EXPECT_EQ(record.seconds, 0u);
 }
 
@@ -212,7 +213,7 @@ TEST_F(ReaderRecordsTest, TodayCountsWithOnlyTheLogKept) {
   logOnly.logKept = true;
   logOnly.goalMs = 30 * 60000;
   Records r;
-  r.load(logOnly, BOOK);
+  r.load(logOnly, BOOK, BOOK_CACHE);
   r.restartPace(0);
   // What the reader does for a forward turn.
   if (reader_records::feedsTurns(logOnly)) {

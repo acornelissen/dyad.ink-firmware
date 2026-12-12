@@ -49,6 +49,7 @@
 #include "WifiCredentialStore.h"
 #include "WifiPowerSaveGuard.h"
 #include "activities/RenderLock.h"
+#include "dyadink/BookRecords.h"
 #include "html/FilesPageHtml.generated.h"
 #include "html/FontsPageHtml.generated.h"
 #include "html/HomePageHtml.generated.h"
@@ -1417,6 +1418,7 @@ void CrossPointWebServer::handleRename() const {
 
   if (success) {
     sleepImageChanged(newPath.c_str());
+    book_records::moved(itemPath.c_str(), newPath.c_str());
     LOG_DBG("WEB", "Renamed file: %s -> %s", itemPath.c_str(), newPath.c_str());
     server->send(200, "text/plain", "Renamed successfully");
   } else {
@@ -1516,6 +1518,7 @@ void CrossPointWebServer::handleMove() const {
 
   if (success) {
     sleepImageChanged(newPath.c_str());
+    book_records::moved(itemPath.c_str(), newPath.c_str());
     LOG_DBG("WEB", "Moved file: %s -> %s", itemPath.c_str(), newPath.c_str());
     server->send(200, "text/plain", "Moved successfully");
   } else {

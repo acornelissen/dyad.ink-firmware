@@ -251,10 +251,16 @@ reader_records::Settings EpubReaderActivity::recordSettings() const {
 }
 
 namespace {
-const std::string NO_CACHE_PATH;  // no book open
+const std::string NO_BOOK;  // no book open: no path, no cache
 }
 
-void EpubReaderActivity::loadRecords() { records.load(recordSettings(), epub ? epub->getCachePath() : NO_CACHE_PATH); }
+void EpubReaderActivity::loadRecords() {
+  if (!epub) {
+    records.load(recordSettings(), NO_BOOK, NO_BOOK);
+    return;
+  }
+  records.load(recordSettings(), epub->getPath(), epub->getCachePath());
+}
 
 colophon::Place EpubReaderActivity::colophonPlace() const {
   // pageTurn()'s own test of whether a forward turn leaves the section.
@@ -274,10 +280,10 @@ colophon::Place EpubReaderActivity::colophonPlace() const {
 void EpubReaderActivity::saveRecords() {
   // ActivityManager holds the render lock around onExit.
   if (!epub) {
-    records.save(recordSettings(), NO_CACHE_PATH, isAtEndOfBook(), colophon::Place::NOT_KNOWN);
+    records.save(recordSettings(), NO_BOOK, isAtEndOfBook(), colophon::Place::NOT_KNOWN);
     return;
   }
-  records.save(recordSettings(), epub->getCachePath(), isAtEndOfBook(), colophonPlace());
+  records.save(recordSettings(), epub->getPath(), isAtEndOfBook(), colophonPlace());
 }
 
 void EpubReaderActivity::noteLoupeImage() {
