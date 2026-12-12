@@ -298,12 +298,15 @@ class EpubReaderActivity final : public ReaderActivity {
   int nextTurnPages(int (&pages)[2]) const;
   // How far a forward turn moves within the section: 1, or 2 for a spread.
   int pagesPerForwardTurn() const;
+  // Drops queued turns unturned: a menu, the toolbar or a selection takes the keys.
+  void clearQueuedTurns();
 #if FREEINK_DEVICE_DYADINK
   // nextTurnPages() in a spread: the pages its next turn adds to the panels.
   int nextSpreadPages(int (&pages)[2]) const;
   // Queued turns were dropped unturned (cancelled, or a chapter load timed out):
-  // a render that skipped its grey for them is drawn again.
-  void queuedTurnsDropped();
+  // a render that skipped its grey for them is drawn again, at once or with
+  // the next spread render (`redrawNow` false, as under a menu).
+  void queuedTurnsDropped(bool redrawNow = true);
   // pagesPerForwardTurn() in a spread: 1 when the panels turn one at a time.
   int spreadPagesPerTurn() const;
   // Draws panel B's page of the spread (spreadPages.b) with this renderer and

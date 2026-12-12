@@ -403,8 +403,7 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
 }
 
 void EpubReaderActivity::openReaderMenu() {
-  pendingManualTurn = 0;
-  turnQueuedInRender = false;
+  clearQueuedTurns();
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
     // go-to-percent... cancelled back to the menu), so the framebuffer holds
@@ -1212,8 +1211,7 @@ void EpubReaderActivity::loop() {
   int selectionY = 0;
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
     automaticPageTurnActive = false;
-    pendingManualTurn = 0;
-    turnQueuedInRender = false;
+    clearQueuedTurns();
     startClipSelection(selectionX, selectionY);
     return;
   }
@@ -1370,8 +1368,7 @@ void EpubReaderActivity::loop() {
     // Toolbar style: the page is on screen and in the framebuffer, so paint the
     // toolbar over it (one refresh) instead of pushing a full-screen menu.
     if (usesToolbarMenu() && section) {
-      pendingManualTurn = 0;
-      turnQueuedInRender = false;
+      clearQueuedTurns();
       openOverlay(Overlay::Toolbar);
     } else {
       openReaderMenu();
@@ -1391,8 +1388,7 @@ void EpubReaderActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) &&
       mappedInput.getHeldTime() < ReaderUtils::GO_BACK_OR_HOME_MS) {
     if (usesToolbarMenu() && section) {
-      pendingManualTurn = 0;
-      turnQueuedInRender = false;
+      clearQueuedTurns();
       openOverlay(Overlay::Toolbar);
     } else {
       openReaderMenu();
@@ -2743,6 +2739,14 @@ int EpubReaderActivity::nextTurnPages(int (&pages)[2]) const {
 #endif
   pages[0] = section->currentPage + 1;
   return 1;
+}
+
+void EpubReaderActivity::clearQueuedTurns() {
+  pendingManualTurn = 0;
+  turnQueuedInRender = false;
+#if FREEINK_DEVICE_DYADINK
+  queuedTurnsDropped(false);  // the next spread render redraws what lost its grey
+#endif
 }
 
 int EpubReaderActivity::pagesPerForwardTurn() const {

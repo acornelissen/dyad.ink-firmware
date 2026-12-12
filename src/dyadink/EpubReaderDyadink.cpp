@@ -531,10 +531,10 @@ int EpubReaderActivity::nextSpreadPages(int (&pages)[2]) const {
 
 int EpubReaderActivity::spreadPagesPerTurn() const { return spreadOnePage() ? 1 : 2; }
 
-void EpubReaderActivity::queuedTurnsDropped() {
+void EpubReaderActivity::queuedTurnsDropped(const bool redrawNow) {
   if (!spreadGreySkipped) return;
   spreadRedrawOwed = true;
-  requestUpdate();
+  if (redrawNow) requestUpdate();
 }
 
 bool EpubReaderActivity::panelAShowsSpread() const {
@@ -1454,8 +1454,7 @@ void EpubReaderActivity::openContactSheet() {
   {
     // A turn's render under way finishes first; no other starts until this is done.
     RenderLock lock;
-    pendingManualTurn = 0;  // a turn the clicks queued
-    turnQueuedInRender = false;
+    clearQueuedTurns();  // a turn the clicks queued
     pendingManualTurnTouch = false;
     turnPages.clear();
     spreadTurnPending = false;
