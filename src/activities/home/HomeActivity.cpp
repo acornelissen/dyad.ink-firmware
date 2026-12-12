@@ -255,13 +255,12 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
           // so read the cover location straight from the EPUB.
           bool success =
               cacheLoaded ? epub.generateThumbBmp(thumbHeight) : epub.generateThumbBmpFromSource(thumbHeight);
-          if (!success) {
-            // dip-7cg.61: not written back to RECENT_BOOKS here: this runs on the
-            // render task while the main loop's cover display reads that store.
-            // The image cache's markers stop a cover that cannot be made from
-            // being retried; this visit drops it.
-            book.coverBmpPath = "";
-          }
+          // A cache moved from older firmware leaves the stored path stale.
+          // dip-7cg.61: not written back to RECENT_BOOKS here: this runs on the
+          // render task while the main loop's cover display reads that store.
+          // The image cache's markers stop a cover that cannot be made from
+          // being retried; this visit drops it.
+          book.coverBmpPath = success ? epub.getThumbBmpPath() : "";
           coverRendered = false;
           requestUpdate();
         } else if (FsHelpers::hasXtcExtension(book.path)) {
