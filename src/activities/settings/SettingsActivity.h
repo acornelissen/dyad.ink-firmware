@@ -64,8 +64,6 @@ struct SettingInfo {
   bool obfuscated = false;               // Save/load via base64 obfuscation (passwords)
   bool inTextSettings = false;           // Surfaced in the Text Settings screen; hidden from the flat Reader list
 
-  // The web UI's section for a setting the device's Settings screen does not list.
-  StrId webCategory = StrId::STR_NONE_OPT;
   bool webHidden = false;  // Persisted normally, but omitted from the generic Web Settings API
 
   // Direct char[] string fields (for settings stored in CrossPointSettings)
@@ -90,11 +88,6 @@ struct SettingInfo {
 
   SettingInfo& withWebHidden() {
     webHidden = true;
-    return *this;
-  }
-
-  SettingInfo& withWebCategory(const StrId section) {
-    webCategory = section;
     return *this;
   }
 

@@ -1693,8 +1693,7 @@ void CrossPointWebServer::handleGetSettings() const {
     doc["key"] = s.key;
     doc["name"] = I18N.get(s.nameId);
     // No category: persisted and readable by plugins, but not a row on the settings page.
-    const StrId webCategory = s.webCategory != StrId::STR_NONE_OPT ? s.webCategory : s.category;
-    if (webCategory != StrId::STR_NONE_OPT) doc["category"] = I18N.get(webCategory);
+    if (s.category != StrId::STR_NONE_OPT) doc["category"] = I18N.get(s.category);
 
     switch (s.type) {
       case SettingType::TOGGLE: {
