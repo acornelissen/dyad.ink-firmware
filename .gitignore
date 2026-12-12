@@ -29,6 +29,9 @@ lib/EpdFont/scripts/output/
 # locks, settings.local, scout CLEANUP.md).
 .claude/*
 /managed_components
+# The ESP-IDF component manager's manifest for src/, and a patch tool's copy of it.
+/src/idf_component.yml
+/src/idf_component.yml.orig
 /.dummy
 /CMakeLists.txt
 /dependencies.lock
