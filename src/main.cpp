@@ -1189,7 +1189,7 @@ void setup() {
                             : isPersistedSleepWake ? BootResume::SplashlessWake
                                                    : BootResume::Splash;
   bool allowFastInitialReaderRefresh = false;
-  bool needsWakeRefresh = false;
+  bool cleanInitialHome = false;
 
   setupDisplayAndFonts(resume != BootResume::Splash);
 
@@ -1235,11 +1235,15 @@ void setup() {
       } else {
         // With the fading fix the X3 wake refresh is not promoted to HALF, and
         // controller RAM is white; clean the retained sleep image on the first Home paint.
-        needsWakeRefresh = true;
+        cleanInitialHome = true;
       }
       break;
     case BootResume::Splash:
       activityManager.goToBoot();
+#if FREEINK_DEVICE_EEGO_A4
+      // The A4 splash logo otherwise shows through the first Home selection.
+      cleanInitialHome = BoardConfig::isEegoA4();
+#endif
       break;
   }
 
@@ -1269,7 +1273,7 @@ void setup() {
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
   } else if (!resumeReader) {
-    activityManager.goHome(HomeMenuItem::NONE, needsWakeRefresh);
+    activityManager.goHome(HomeMenuItem::NONE, cleanInitialHome);
   } else {
     // Save the boot-loop guard before the book loads; a splashless wake saved it already.
     if (resume != BootResume::SplashlessWake) APP_STATE.saveToFile();
