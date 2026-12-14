@@ -19,7 +19,7 @@ struct VocabularyContext {
 
 class VocabularyStore {
  public:
-  static constexpr const char* FILE_PATH = "/Vocabulary.txt";
+  static constexpr const char* FILE_PATH = "/vocabulary.jsonl";
   static constexpr size_t SENTENCE_MAX_BYTES = 512;  // the "sentence" field's cap
 
   // A failed export must never prevent a successful dictionary lookup.
