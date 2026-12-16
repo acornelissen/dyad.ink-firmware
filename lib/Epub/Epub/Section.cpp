@@ -97,6 +97,7 @@ namespace {
 // v79: text-transform changes the stored text.
 // v80: Keep closing punctuation attached after explicit hyphens and em dashes.
 // v81: Small caps measure with a smaller font size when one exists.
+// v82: Support final shaping of Arabic ae (U+06D5)
 
 // Each page is serialized through this buffer and reaches the card in one or a few writes
 // instead of ~1000 small ones. Pages run about 4-11 KB (a text line is ~19 bytes a word),
