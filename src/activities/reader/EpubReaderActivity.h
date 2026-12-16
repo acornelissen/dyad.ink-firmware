@@ -596,6 +596,8 @@ class EpubReaderActivity final : public ReaderActivity {
 
   bool skipLoopDelay() override;
   uint32_t msUntilTimedChange() const override;
+  // Auto page turn is reading without input, so it must not trip the sleep timeout.
+  bool preventAutoSleep() override { return automaticPageTurnActive; }
 
   ScreenshotInfo getScreenshotInfo() const override;
   CrossPointPosition getCurrentPosition() const;
