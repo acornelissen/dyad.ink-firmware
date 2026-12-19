@@ -162,12 +162,16 @@ void SettingsActivity::rebuildSettings() {
     const bool canRemapFront = remapFront && BoardConfig::hasHorizontalKeys();
     if (controlsGroup == ControlsGroup::Root && !setting_groups::groupsControls()) {
       // One list: these rows lead it, as before the groups.
+#if FREEINK_CAP_TOUCH
       if (BoardConfig::hasHomeKey()) addAction(section, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
+#endif
       if (canRemapFront) addAction(section, StrId::STR_REMAP_FRONT_BUTTONS, SettingAction::RemapFrontButtons);
     } else if (controlsGroup == ControlsGroup::Root) {
+#if FREEINK_CAP_TOUCH
       if (BoardConfig::hasHomeKey()) {
         addAction(section, StrId::STR_HOME_BUTTON, SettingAction::HomeButton);
       }
+#endif
       const auto addGroup = [&](ControlsGroup group, StrId title, SettingAction action) {
         if (std::any_of(all.begin(), all.end(),
                         [&](const SettingInfo& setting) {
@@ -429,6 +433,7 @@ void SettingsActivity::toggleSelectedSetting() {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
         return;
       }
+#if FREEINK_CAP_TOUCH
       case SettingAction::HomeButton: {
         // Activities must outlive this call and are owned by the activity stack.
         auto activity = makeUniqueNoThrow<HomeButtonSettingsActivity>(renderer, mappedInput);
@@ -439,6 +444,7 @@ void SettingsActivity::toggleSelectedSetting() {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
         return;
       }
+#endif
       case SettingAction::RemapFrontButtons:
         startActivityForResult(std::make_unique<ButtonRemapActivity>(renderer, mappedInput), resultHandler);
         break;

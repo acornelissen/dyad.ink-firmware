@@ -1,5 +1,6 @@
 #include "HomeButtonSettingsActivity.h"
 
+#if FREEINK_CAP_TOUCH
 #include <utility>
 
 #include "components/UITheme.h"
@@ -56,3 +57,4 @@ void HomeButtonSettingsActivity::buildScreen(UiScreen& screen) {
   syncListViewport(screen, props);
   screen.list(props);
 }
+#endif

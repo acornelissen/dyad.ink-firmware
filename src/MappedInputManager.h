@@ -99,7 +99,7 @@ class MappedInputManager {
   // 0, the default, keeps takePress() on the release.
   void setEarlyPressMs(unsigned long ms) { earlyPressMs = ms; }
   bool isPressed(Button button) const;
-  bool hasTouch() const;
+  bool hasTouch() const { return gpio.hasTouch(); }
   bool wasScreenTapped(int& x, int& y) const;
   // Immediate press edge for drag handles, without the row-selection dwell.
   bool wasScreenTouchPressed(int& x, int& y) const;
