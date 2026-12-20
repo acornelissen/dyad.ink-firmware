@@ -17,14 +17,12 @@
 
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
-#include "CrossPointState.h"
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "dyadink/BookRecords.h"
 #include "dyadink/DualPanel.h"
 #include "dyadink/PathTrail.h"
 #include "fontIds.h"
@@ -519,13 +517,7 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
     return;
   }
 
-  sleepImageChanged(newPath.c_str());
-  RECENT_BOOKS.updatePath(oldPath, newPath, oldCachePath, newCachePath);
-  book_records::moved(oldPath, newPath);
-  if (APP_STATE.openEpubPath == oldPath) {
-    APP_STATE.openEpubPath = newPath;
-    if (!APP_STATE.saveToFile()) LOG_ERR("FileBrowser", "Failed to save renamed open-book path");
-  }
+  bookMoved(oldPath, newPath, oldCachePath, newCachePath);
 
   {
     RenderLock lock(*this);

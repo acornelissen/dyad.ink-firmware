@@ -6,6 +6,10 @@
 // (EPUB, XTC, or TXT). Does nothing for other file types.
 void clearBookCache(const std::string& path);
 
+// After a local move commits, pass the cache path that actually survived the move.
+void bookMoved(const std::string& oldPath, const std::string& newPath, const std::string& oldCachePath,
+               const std::string& newCachePath);
+
 // Call after the file at `path` is replaced or removed. If it is a custom sleep
 // image (/sleep.bmp, or a file in /sleep or /.sleep), removes the converted
 // copies in /.crosspoint so the next sleep converts it again.

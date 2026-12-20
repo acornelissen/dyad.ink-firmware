@@ -10,7 +10,10 @@
 #include <cstring>
 
 #include "ClippingStore.h"
+#include "CrossPointState.h"
+#include "RecentBooksStore.h"
 #include "dyadink/BookRecords.h"
+#include "sync/SyncEngine.h"
 
 namespace {
 std::string getBookCachePath(const std::string& path) {
@@ -45,6 +48,18 @@ void clearBookCache(const std::string& path) {
     LOG_ERR("BookCache", "Failed to clear cache: %s", cachePath.c_str());
   }
   LOG_DBG("BookCache", "Done checking metadata cache for: %s", path.c_str());
+}
+
+void bookMoved(const std::string& oldPath, const std::string& newPath, const std::string& oldCachePath,
+               const std::string& newCachePath) {
+  sleepImageChanged(newPath.c_str());
+  RECENT_BOOKS.updatePath(oldPath, newPath, oldCachePath, newCachePath);
+  book_records::moved(oldPath, newPath);
+  syncEngine::sleepBookMoved(oldPath, newPath);
+  if (APP_STATE.openEpubPath == oldPath) {
+    APP_STATE.openEpubPath = newPath;
+    if (!APP_STATE.saveToFile()) LOG_ERR("BookCache", "Failed to save moved open-book path");
+  }
 }
 
 void sleepImageChanged(const char* path) {

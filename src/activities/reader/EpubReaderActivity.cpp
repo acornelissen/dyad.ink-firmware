@@ -66,7 +66,6 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "components/themes/dyadell/DyadellTheme.h"
-#include "dyadink/BookRecords.h"
 #include "dyadink/BookSearchActivity.h"
 #include "dyadink/ClosingBookmarks.h"
 #include "dyadink/Companion.h"
@@ -78,6 +77,7 @@
 #include "dyadink/SpreadStatusBar.h"
 #include "fontIds.h"
 #include "sync/SyncEngine.h"
+#include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
 #include "util/PageTurn.h"
@@ -243,13 +243,7 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
     LOG_ERR("ERS", "Failed to move bookmarks %s -> %s (non-fatal)", oldBookmarkPath.c_str(), newBookmarkPath.c_str());
   }
 
-  RECENT_BOOKS.updatePath(srcPath, dstPath, oldCachePath, cacheMoved ? newCachePath : oldCachePath);
-  book_records::moved(srcPath, dstPath);
-  syncEngine::sleepBookMoved(srcPath, dstPath);
-  if (APP_STATE.openEpubPath == srcPath) {
-    APP_STATE.openEpubPath = dstPath;
-    APP_STATE.saveToFile();
-  }
+  bookMoved(srcPath, dstPath, oldCachePath, cacheMoved ? newCachePath : oldCachePath);
 }
 
 // A button contact is closed right now, read straight from the hardware (HalGPIO::rawInputActive).
