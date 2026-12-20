@@ -25,6 +25,10 @@ struct Decision {
   uint32_t idleStart;       // otherwise, when it started (millis)
   uint32_t sleepTimeoutMs;  // the sleep timeout to use; 0 = never
   bool lidHeld;             // a closed lid must leave the board awake
+  bool useWallClock = false;
+
+  // Polling for clients or keys is idle time. Keep excluding blocking work on other screens.
+  uint32_t afterLoop(uint32_t duration) const { return idleStart + (useWallClock ? 0 : duration); }
 };
 
 // The hold with no limit, as upstream has it: any hold counts as activity.
@@ -39,11 +43,11 @@ inline Decision unlimited(const bool holds, const uint32_t lastActivity, const u
 inline Decision decide(const bool holds, const uint32_t waitingMs, const uint32_t now, const uint32_t lastActivity,
                        const uint32_t settingMs) {
   if (!holds) return {false, lastActivity, settingMs, false};
-  if (waitingMs == 0) return {true, now, settingMs, true};
+  if (waitingMs == 0) return {true, now, settingMs, true, true};
   // The later of the last key and the client's last word.
   const uint32_t idleStart = now - lastActivity > waitingMs ? now - waitingMs : lastActivity;
   return {false, idleStart, settingMs > 0 ? std::max(settingMs, WAITING_MIN_MS) : 0,
-          now - idleStart < LID_CLOSED_GRACE_MS};
+          now - idleStart < LID_CLOSED_GRACE_MS, true};
 }
 
 }  // namespace awake_hold

@@ -97,3 +97,13 @@ TEST(AwakeHold, OtherBoardsHoldWithNoLimit) {
   EXPECT_FALSE(free.resetIdle);
   EXPECT_FALSE(free.lidHeld);
 }
+
+TEST(AwakeHold, IdlePollingDoesNotExtendTheClosedLidGrace) {
+  uint32_t last = NOW;
+  for (uint32_t elapsed = 0; elapsed < 3 * MINUTE; elapsed += 100) {
+    const auto hold = decide(true, elapsed, NOW + elapsed, last, 10 * MINUTE);
+    last = hold.afterLoop(90);
+  }
+  EXPECT_FALSE(decide(true, 3 * MINUTE, NOW + 3 * MINUTE, last, 10 * MINUTE).lidHeld);
+  EXPECT_EQ(decide(false, 0, NOW, NOW, MINUTE).afterLoop(90), NOW + 90);
+}

@@ -1527,11 +1527,11 @@ void loop() {
 #if FREEINK_DEVICE_DYADINK
   // dip-7cg.75.2: a screen that only waits on a key or a client holds the
   // board awake from when it last heard from one, not until the battery is flat.
-  const awake_hold::Decision hold =
+  awake_hold::Decision hold =
       awake_hold::decide(activityManager.preventAutoSleep(), activityManager.autoSleepHoldWaitingMs(halLid.isClosed()),
                          millis(), lastActivityTime, SETTINGS.getSleepTimeoutMs());
 #else
-  const awake_hold::Decision hold =
+  awake_hold::Decision hold =
       awake_hold::unlimited(activityManager.preventAutoSleep(), lastActivityTime, SETTINGS.getSleepTimeoutMs());
 #endif
   lastActivityTime = hold.idleStart;
@@ -1540,8 +1540,8 @@ void loop() {
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
   if (userInput || hold.resetIdle || debugWifiConnecting || (debugWebServer && debugWebServer->isRunning())) {
-    lastActivityTime = millis();         // Reset inactivity timer
-    powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
+    hold.idleStart = lastActivityTime = millis();  // Reset inactivity timer
+    powerManager.setPowerSaving(false);            // Restore normal CPU frequency on user activity
   }
 
 #if FREEINK_DEVICE_DYADINK
@@ -1723,9 +1723,7 @@ void loop() {
   const unsigned long activityStartTime = millis();
   activityManager.loop();
   const unsigned long activityDuration = millis() - activityStartTime;
-  // Time blocked in the activity (e.g. a synchronous download) is not idle
-  // time, so it is not counted toward auto-sleep.
-  lastActivityTime += activityDuration;
+  lastActivityTime = hold.afterLoop(activityDuration);
 
   const unsigned long loopDuration = millis() - loopStartTime;
   if (loopDuration > maxLoopDuration) {
@@ -1773,7 +1771,9 @@ void loop() {
 #else
       const bool lightBlocks = Frontlight.isOn();
 #endif
-      if (WiFi.getMode() == WIFI_MODE_NULL && !lightBlocks && !activityManager.preventAutoSleep() &&
+      if (WiFi.getMode() == WIFI_MODE_NULL && !lightBlocks &&
+          (!activityManager.preventAutoSleep() ||
+           activityManager.autoSleepHoldWaitingMs(false) == Activity::AWAITS_KEYS) &&
           !activityManager.renderPending()) {
         RenderLock lock(RenderLock::Mode::Try);
         if (lock.ownsLock() && idle_sleep::sleep(activityManager.msUntilTimedChange())) return;

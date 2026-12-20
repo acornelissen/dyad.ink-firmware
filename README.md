@@ -65,6 +65,9 @@ and open source, and private until they are ready for public use.
 - Light sleep while idle, with the frontlight kept lit (`src/dyadink/IdleSleep.cpp`).
 - The lid: once shut for a second it sleeps the board and keeps a dated bookmark;
   a quick peek leaves it awake.
+- File Transfer and Calibre Wireless stay awake during transfers. With the
+  lid closed, they sleep after three minutes without input or a client request.
+  With it open, the idle timeout is at least ten minutes unless disabled.
 - Low battery: a warning at 10%, a clean shutdown when empty.
 - A frontlight that warms through the evening.
 
