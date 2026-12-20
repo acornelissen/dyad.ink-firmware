@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 
 // Where the last sleep-time join found its network: the saved network's SSID,
 // the access point and its channel. The next join tries that access point on
@@ -36,10 +38,7 @@ inline bool usable(const Hint& h) {
   if (memchr(h.ssid, '\0', sizeof(h.ssid)) == nullptr || h.ssid[0] == '\0') return false;
   if (h.channel < CHANNEL_MIN || h.channel > CHANNEL_MAX) return false;
   if ((h.bssid[0] & 0x01) != 0) return false;  // group address
-  for (const uint8_t b : h.bssid) {
-    if (b != 0) return true;
-  }
-  return false;
+  return std::any_of(std::begin(h.bssid), std::end(h.bssid), [](uint8_t byte) { return byte != 0; });
 }
 
 // The hint for a live connection, or false when it would not be usable.
