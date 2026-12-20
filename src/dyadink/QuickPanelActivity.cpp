@@ -205,15 +205,14 @@ void QuickPanelActivity::showContext() const {
   if (!row) return;
   switch (row->kind) {
     case Kind::Brightness:
-      dual_panel::showLevelContext(tr(STR_BRIGHTNESS), brightness, tr(STR_HELP_QUICK_LEVEL));
-      return;
     case Kind::Warmth:
-      dual_panel::showLevelContext(tr(STR_WARMTH), warmth, tr(STR_HELP_QUICK_LEVEL));
+    case Kind::Light: {
+      const auto focus = row->kind == Kind::Light        ? StrId::STR_FRONTLIGHT
+                         : row->kind == Kind::Brightness ? StrId::STR_BRIGHTNESS
+                                                         : StrId::STR_WARMTH;
+      dual_panel::showQuickLight(focus, lightOn, brightness, warmth);
       return;
-    case Kind::Light:
-      dual_panel::showSettingContext(tr(STR_FRONTLIGHT), lightOn ? tr(STR_STATE_ON) : tr(STR_STATE_OFF),
-                                     tr(STR_HELP_FRONTLIGHT));
-      return;
+    }
     case Kind::Setting: {
       std::string value = valueText(*row);
       if (isToggle(row->setting) && row->setting.valuePtr) {

@@ -6,6 +6,7 @@
 
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
+#include <I18n.h>
 
 #include "PetStats.h"
 #include "RecentBooksStore.h"
@@ -124,7 +125,9 @@ void showStatusBarContext(const char* name, const std::string& value, const char
 void showTransferAddress(const std::string& address, const std::string& network, const std::string& alternative,
                          const char* instruction);
 
-// dip-7cg.52: a level (0-100) for the quick panel: its name, the percentage,
+void showQuickLight(StrId focus, bool on, uint8_t brightness, uint8_t warmth);
+
+// A level (0-100): its name, the percentage,
 // a bar and a line of help.
 void showLevelContext(const char* name, uint8_t percent, const char* help);
 

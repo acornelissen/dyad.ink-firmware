@@ -811,6 +811,51 @@ struct CreditLine {
 };
 
 class CreditPages {
+void showQuickLight(const StrId focus, const bool on, const uint8_t brightness, const uint8_t warmth) {
+  visitState.claimed = true;
+  if (!panelBPresent) return;
+  char key[48];
+  snprintf(key, sizeof(key), "light/%u/%d/%u/%u", static_cast<unsigned>(focus), on, static_cast<unsigned>(brightness),
+           static_cast<unsigned>(warmth));
+  if (shownKey == key) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  constexpr int left = panel_b_layout::LEFT;
+  const int width = rendererB.getScreenWidth() - left - panel_b_layout::RIGHT_MARGIN;
+  int y = panel_b_layout::TOP;
+  for (const auto label : {StrId::STR_FRONTLIGHT, StrId::STR_BRIGHTNESS, StrId::STR_WARMTH}) {
+    const auto style = label == focus ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int percent = label == StrId::STR_BRIGHTNESS ? brightness : warmth;
+    char pct[8];
+    snprintf(pct, sizeof(pct), "%d%%", percent);
+    const char* value =
+        label == StrId::STR_FRONTLIGHT ? I18N.get(on ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF) : pct;
+    const int valueX = left + width - rendererB.getTextWidth(UI_12_FONT_ID, value, style);
+    if (label == focus) rendererB.fillRect(left - 12, y, 4, 30, true);
+    rendererB.drawText(UI_12_FONT_ID, left, y,
+                       rendererB.truncatedText(UI_12_FONT_ID, I18N.get(label), valueX - left - 12, style).c_str(), true,
+                       style);
+    rendererB.drawText(UI_12_FONT_ID, valueX, y, value, true, style);
+    y += 44;
+    if (label != StrId::STR_FRONTLIGHT) {
+      rendererB.drawRect(left, y, width, 12, 1, true);
+      const int fill = (width - 6) * std::min(percent, 100) / 100;
+      if (fill > 0) rendererB.fillRect(left + 3, y + 3, fill, 6, true);
+      y += 24;
+    }
+    y += 24;
+  }
+  const auto help = focus == StrId::STR_FRONTLIGHT ? StrId::STR_HELP_FRONTLIGHT : StrId::STR_HELP_QUICK_LEVEL;
+  for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, I18N.get(help), width, 6)) {
+    rendererB.drawText(UI_10_FONT_ID, left, y, line.c_str());
+    y += panel_b_layout::LINE_STEP;
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
  public:
   CreditPages(const int width, const int top, const int bottom) : width(width), top(top), bottom(bottom) { newPage(); }
 
