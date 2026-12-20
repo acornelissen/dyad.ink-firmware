@@ -123,7 +123,8 @@ cover_word::Entry fromRecord(const std::string& json, const std::string& word) {
     return true;
   };
   cover_word::Entry entry;
-  if (!cover_word::find(json.size(), readAt, cover_word::wordKey(word), entry)) fprintf(stderr, "no %s\n", word.c_str());
+  if (!cover_word::find(json.size(), readAt, cover_word::wordKey(word), entry))
+    fprintf(stderr, "no %s\n", word.c_str());
   return entry;
 }
 }  // namespace

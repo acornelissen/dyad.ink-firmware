@@ -14,9 +14,7 @@ TEST(NoCard, WaitsWithTheLidOpenAndAKeyTouchedLately) {
   EXPECT_EQ(no_card::next(Inputs{false, true, 5000, TEN_MINUTES}), Action::Wait);
 }
 
-TEST(NoCard, SleepsWhenTheLidCloses) {
-  EXPECT_EQ(no_card::next(Inputs{true, true, 0, TEN_MINUTES}), Action::Sleep);
-}
+TEST(NoCard, SleepsWhenTheLidCloses) { EXPECT_EQ(no_card::next(Inputs{true, true, 0, TEN_MINUTES}), Action::Sleep); }
 
 TEST(NoCard, SleepsAfterTheSleepTimeoutWithNoKey) {
   EXPECT_EQ(no_card::next(Inputs{false, true, TEN_MINUTES - 1, TEN_MINUTES}), Action::Wait);

@@ -20,8 +20,8 @@ bool due = false;
 void noteBoot(const std::string& readerPath) {
   const bool sleptDeep = esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_UNDEFINED;
   // Only the EPUB reader takes it: a TXT or XTC book would leave it due.
-  due = FsHelpers::hasEpubExtension(readerPath) && sleptDeep && halLid.present() && halLid.changedSinceSleep() && !halLid.isClosed() &&
-        cover_display::wordOnShow();
+  due = FsHelpers::hasEpubExtension(readerPath) && sleptDeep && halLid.present() && halLid.changedSinceSleep() &&
+        !halLid.isClosed() && cover_display::wordOnShow();
   if (due) LOG_INF("WORD", "The lid opened on a word");
 }
 

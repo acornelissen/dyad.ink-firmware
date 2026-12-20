@@ -7,9 +7,9 @@
 namespace lid_sleep {
 
 struct Inputs {
-  bool sleepScreenIsQuickResume;     // the sleep screen setting is Quick Resume
-  bool fromTimeout;                  // the sleep is the idle timeout's
-  bool quickResumeAfterTimeout;      // the setting that makes timeouts Quick Resume
+  bool sleepScreenIsQuickResume;  // the sleep screen setting is Quick Resume
+  bool fromTimeout;               // the sleep is the idle timeout's
+  bool quickResumeAfterTimeout;   // the setting that makes timeouts Quick Resume
   bool lidClosed;
 };
 

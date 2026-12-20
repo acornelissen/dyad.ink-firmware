@@ -128,16 +128,18 @@ std::unique_ptr<Page> pageWithEveryElement() {
   EXPECT_TRUE(rich->setWordFonts(slots, fonts));
   page->elements.push_back(std::make_unique<PageLine>(std::move(rich), 4, 10));
 
-  auto plain = std::make_unique<TextBlock>(std::vector<std::string>{"no", "ruby", "here"},
-                                           std::vector<int16_t>{0, 20, 60}, kRegular3, std::vector<uint8_t>{},
-                                           std::vector<uint16_t>{});
+  auto plain =
+      std::make_unique<TextBlock>(std::vector<std::string>{"no", "ruby", "here"}, std::vector<int16_t>{0, 20, 60},
+                                  kRegular3, std::vector<uint8_t>{}, std::vector<uint16_t>{});
   page->elements.push_back(std::make_unique<PageLine>(std::move(plain), 4, 40));
 
   page->elements.push_back(std::make_unique<PageImage>(
       std::make_unique<ImageBlock>("/.crosspoint/epub_1/img_3_0.bmp", "OEBPS/images/a.png", 120, 80), 10, 60));
   page->elements.push_back(std::make_unique<PageHorizontalRule>(300, 2, 5, 150));
-  page->elements.push_back(
-      std::make_unique<PageDropCap>(42, 512, EpdFontFamily::BOLD, "\xE2\x80\x9C" "A", 0, 200));
+  page->elements.push_back(std::make_unique<PageDropCap>(42, 512, EpdFontFamily::BOLD,
+                                                         "\xE2\x80\x9C"
+                                                         "A",
+                                                         0, 200));
   const CssBorderSide sides[4] = {
       {2, CssBorderStyle::Solid}, {3, CssBorderStyle::Double}, {0, CssBorderStyle::None}, {1, CssBorderStyle::Dashed}};
   page->elements.push_back(std::make_unique<PageBorderBox>(400, 220, sides, true, 3, 6));
@@ -207,7 +209,9 @@ TEST(PageSerialization, EveryElementTypeRoundTripsAndBufferingKeepsTheBytes) {
   EXPECT_EQ(image.getImagePath(), "/.crosspoint/epub_1/img_3_0.bmp");
   EXPECT_EQ(image.getWidth(), 120);
   EXPECT_EQ(image.getHeight(), 80);
-  EXPECT_STREQ(static_cast<const PageDropCap&>(*cached->elements[4]).getText(), "\xE2\x80\x9C" "A");
+  EXPECT_STREQ(static_cast<const PageDropCap&>(*cached->elements[4]).getText(),
+               "\xE2\x80\x9C"
+               "A");
 
   ASSERT_EQ(cached->footnotes.size(), 2u);
   EXPECT_STREQ(cached->footnotes[1].number, "2");

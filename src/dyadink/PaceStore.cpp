@@ -8,8 +8,8 @@
 #include <SafeWrite.h>
 
 #include <cstring>
-#include <functional>
 #include <ctime>
+#include <functional>
 #include <string>
 
 namespace pace_store {
@@ -181,7 +181,7 @@ void savePetStats(const pet_stats::Stats& stats) {
 namespace {
 constexpr char COLOPHON_DIR[] = "/.crosspoint/colophons";
 constexpr char LEGACY_COLOPHON_FILE[] = "/colophon.bin";  // in the book's cache, before dip-2hi.17
-constexpr uint32_t COLOPHON_MAGIC = 0x434f4c31;  // "COL1": a new layout takes a new magic
+constexpr uint32_t COLOPHON_MAGIC = 0x434f4c31;           // "COL1": a new layout takes a new magic
 struct ColophonRecord {
   uint32_t magic;
   colophon::Record record;

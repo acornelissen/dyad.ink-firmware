@@ -30,10 +30,10 @@ TEST(SentenceSpan, PunctuationThatEndsASentence) {
   EXPECT_TRUE(endsSentence("end."));
   EXPECT_TRUE(endsSentence("what?"));
   EXPECT_TRUE(endsSentence("stop!"));
-  EXPECT_TRUE(endsSentence("so\xE2\x80\xA6"));          // …
-  EXPECT_TRUE(endsSentence("said.\xE2\x80\x9D"));       // .”
+  EXPECT_TRUE(endsSentence("so\xE2\x80\xA6"));     // …
+  EXPECT_TRUE(endsSentence("said.\xE2\x80\x9D"));  // .”
   EXPECT_TRUE(endsSentence("it.)"));
-  EXPECT_TRUE(endsSentence("fin.\xC2\xBB"));            // .»
+  EXPECT_TRUE(endsSentence("fin.\xC2\xBB"));  // .»
   EXPECT_TRUE(endsSentence("quoth?'"));
   EXPECT_FALSE(endsSentence("comma,"));
   EXPECT_FALSE(endsSentence("word"));

@@ -31,8 +31,8 @@ TEST(JoinBackoff, FreshStateTries) {
 TEST(JoinBackoff, SkipsDoubleToEightThenStay) {
   State s{};
   // T: tried and failed, s: skipped. 1, 2, 4, 8 skips, then 8 again.
-  const std::string expected = std::string("T") + "sT" + "ssT" + "ssssT" + std::string(8, 's') + "T" +
-                               std::string(8, 's') + "T";
+  const std::string expected =
+      std::string("T") + "sT" + "ssT" + "ssssT" + std::string(8, 's') + "T" + std::string(8, 's') + "T";
   std::string seen;
   for (size_t i = 0; i < expected.size(); ++i) seen += sleepFailing(s) ? 'T' : 's';
   EXPECT_EQ(seen, expected);

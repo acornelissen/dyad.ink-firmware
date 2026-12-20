@@ -24,8 +24,8 @@ class MappedInputManager;
 class BookSearchActivity final : public UiListActivity {
  public:
   // `spineIndex` and `visibleTextOffset`: the reader's place, where the scan starts.
-  BookSearchActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::shared_ptr<Epub> epub,
-                     int spineIndex, uint32_t visibleTextOffset);
+  BookSearchActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::shared_ptr<Epub> epub, int spineIndex,
+                     uint32_t visibleTextOffset);
 
   void onEnter() override;
   void render(RenderLock&& lock) override;
