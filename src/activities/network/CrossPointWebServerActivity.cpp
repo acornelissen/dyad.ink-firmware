@@ -5,6 +5,7 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
+#include <HalLid.h>
 #include <I18n.h>
 #include <WiFi.h>
 
@@ -366,11 +367,10 @@ void CrossPointWebServerActivity::loop() {
         const wl_status_t wifiStatus = WiFi.status();
         // Driver auto-reconnect handles retries; abandon (via onGoHome) only
         // after WIFI_ABANDON_MS, otherwise the activity freezes on a blip.
-        bool repaint = false;
         if (wifiStatus != WL_CONNECTED) {
           if (consecutiveDisconnects == 0) {
             firstDisconnectAt = millis();
-            repaint = true;
+            wifiRepaintPending = true;
           }
           consecutiveDisconnects++;
           LOG_DBG("WEBACT", "WiFi not connected (status=%d, consecutive=%d, total=%lu ms)", wifiStatus,
@@ -385,7 +385,7 @@ void CrossPointWebServerActivity::loop() {
           if (consecutiveDisconnects > 0) {
             LOG_DBG("WEBACT", "WiFi recovered after %d failed checks (%lu ms)", consecutiveDisconnects,
                     millis() - firstDisconnectAt);
-            repaint = true;
+            wifiRepaintPending = true;
           }
           consecutiveDisconnects = 0;
           firstDisconnectAt = 0;
@@ -396,10 +396,14 @@ void CrossPointWebServerActivity::loop() {
           const int bars = barsForRssi(rssi, lastWifiBars);
           if (bars != lastWifiBars) {
             lastWifiBars = bars;
-            repaint = true;
+            wifiRepaintPending = true;
           }
         }
-        if (repaint) requestUpdate();
+      }
+      // Coalesce indicator changes while hidden. Repaint on reopening without waiting for the next WiFi check.
+      if (wifiRepaintPending && !halLid.isClosed()) {
+        wifiRepaintPending = false;
+        requestUpdate();
       }
     }
 

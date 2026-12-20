@@ -61,6 +61,83 @@ class WaitingPowerTest(unittest.TestCase):
             }}
         """)
 
+    def test_closed_lid_defers_wifi_paint_but_keeps_serving(self):
+        path = "activities/network/CrossPointWebServerActivity.cpp"
+        loop = method(path, "void CrossPointWebServerActivity::loop()")
+        bars = method(path, "int barsForRssi(")
+        self.check_cpp(f"""
+            #include <algorithm>
+            #include <cassert>
+            void yield() {{}}
+            #define LOG_DBG(...)
+            void resetTaskWatchdogIfSubscribed() {{}}
+            unsigned now = 2100;
+            unsigned millis() {{ return now; }}
+            struct {{ bool closed = true; bool isClosed() {{ return closed; }} }} halLid;
+            enum wl_status_t {{ WL_CONNECTED, WL_DISCONNECTED }};
+            struct {{
+              wl_status_t connection = WL_CONNECTED;
+              int dbm = -50;
+              wl_status_t status() {{ return connection; }}
+              int RSSI() {{ return dbm; }}
+            }} WiFi;
+            struct MappedInputManager {{
+              enum class Button {{ Back }};
+              void update(bool) {{}}
+              bool wasReleased(Button) {{ return false; }}
+              bool wasHomeGesture() {{ return false; }}
+            }} mappedInput;
+            enum class WebServerActivityState {{ SERVER_RUNNING, SHUTTING_DOWN }};
+            struct Server {{
+              int polls = 0;
+              void processNextRequest() {{}}
+              bool isRunning() {{ return true; }}
+              bool needsFastPolling() {{ return false; }}
+              void handleClient() {{ ++polls; }}
+            }} server;
+            struct CrossPointWebServerActivity {{
+              Server *webServer = &server, *dnsServer = nullptr;
+              WebServerActivityState state = WebServerActivityState::SERVER_RUNNING;
+              bool isApMode = false, leaveRequested = false, wifiRepaintPending = false;
+              unsigned long firstDisconnectAt = 0, lastHandleClientTime = 0, WIFI_ABANDON_MS = 300000;
+              int consecutiveDisconnects = 0, lastWifiBars = 0, paints = 0;
+              void requestUpdate() {{ ++paints; }}
+              void onGoHome() {{ state = WebServerActivityState::SHUTTING_DOWN; }}
+              void loop();
+            }};
+            {bars}
+            {loop}
+            int main() {{
+              CrossPointWebServerActivity a;
+              a.loop();
+              assert(a.paints == 0 && a.lastWifiBars == 4);
+              now += 2100;
+              WiFi.connection = WL_DISCONNECTED;
+              a.loop();
+              assert(a.consecutiveDisconnects == 1 && !a.paints);
+              now += 2100;
+              WiFi.connection = WL_CONNECTED;
+              WiFi.dbm = -72;
+              a.loop();
+              assert(!a.paints && !a.consecutiveDisconnects && a.lastWifiBars == 2);
+              halLid.closed = false;
+              a.loop();
+              a.loop();
+              assert(a.paints == 1 && server.polls == 5);
+              now += 2100;
+              WiFi.dbm = -50;
+              a.loop();
+              assert(a.paints == 2);
+              halLid.closed = true;
+              WiFi.connection = WL_DISCONNECTED;
+              now += 2100;
+              a.loop();
+              now += 300001;
+              a.loop();
+              assert(a.paints == 2 && a.state == WebServerActivityState::SHUTTING_DOWN);
+            }}
+        """)
+
     def test_server_returns_to_fast_polling_for_transfers(self):
         poll = method("network/CrossPointWebServer.cpp", "bool CrossPointWebServer::needsFastPolling()")
         self.check_cpp(f"""
