@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -7,6 +8,9 @@
 #include "NetworkModeSelectionActivity.h"
 #include "activities/Activity.h"
 #include "network/CrossPointWebServer.h"
+#if FREEINK_DEVICE_DYADINK
+#include "dyadink/TransferStatus.h"
+#endif
 
 // Web server activity states
 enum class WebServerActivityState {
@@ -50,7 +54,11 @@ class CrossPointWebServerActivity final : public Activity {
 
   // Set when Back or Home is seen while an upload holds handleClient().
   bool leaveRequested = false;
-  bool wifiRepaintPending = false;
+  std::atomic<bool> wifiRepaintPending{false};
+  std::atomic<bool> transferBusy{false};
+#if FREEINK_DEVICE_DYADINK
+  transfer_status::Status panelStatus;
+#endif
 
   // Sustained WiFi-loss tracking; abandon only after WIFI_ABANDON_MS.
   int consecutiveDisconnects = 0;

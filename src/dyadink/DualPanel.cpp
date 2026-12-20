@@ -91,6 +91,7 @@ void settle() {
 // Panel B's button hints: wanted, set while panel A renders, and shown, what
 // panel B's framebuffer holds, both as hintsKey().
 std::string hintSelect, hintPrev, hintNext;
+bool hintsDeferred = false;
 const std::string NO_HINTS = "\x1f\x1f";
 std::string shownHints = NO_HINTS;
 
@@ -249,6 +250,11 @@ void copyFromPanelA() {
 }
 
 void keepPanelB() { visitState.claimed = true; }
+
+void deferRender() {
+  keepPanelB();
+  hintsDeferred = true;
+}
 
 void showFrame(const uint8_t* frame, const uint32_t key) {
   visitState.claimed = true;
@@ -725,12 +731,37 @@ void showPetCard(const int character, const pet_stats::Stats* stats, const int32
   refreshPending = true;
 }
 
+namespace {
+StrId transferLabel(const transfer_status::Status status) {
+  if (status.reconnecting) return StrId::STR_TRANSFER_RECONNECTING;
+  switch (status.result) {
+    case TransferResult::Waiting:
+      return StrId::STR_TRANSFER_WAITING;
+    case TransferResult::ClientSeen:
+      return StrId::STR_TRANSFER_READY;
+    case TransferResult::Uploaded:
+      return StrId::STR_TRANSFER_UPLOADED;
+    case TransferResult::Downloaded:
+      return StrId::STR_TRANSFER_DOWNLOADED;
+    case TransferResult::Failed:
+      return StrId::STR_TRANSFER_FAILED;
+  }
+  return StrId::STR_TRANSFER_WAITING;
+}
+}  // namespace
+
 void showTransferAddress(const std::string& address, const std::string& network, const std::string& alternative,
-                         const char* instruction) {
+                         const char* instruction, const transfer_status::Status status) {
   visitState.claimed = true;
   if (!panelBPresent || address.empty()) return;
+  const char* label = I18N.get(transferLabel(status));
+  char idle[96] = {};
+  if (status.minutes) {
+    snprintf(idle, sizeof(idle), I18N.get(status.minutes <= 5 ? StrId::STR_TRANSFER_SOON : StrId::STR_TRANSFER_IDLE),
+             static_cast<unsigned>(status.minutes));
+  }
   const std::string key = std::string("\x0b") + address + '\x1f' + network + '\x1f' + alternative + '\x1f' +
-                          (instruction ? instruction : "");
+                          (instruction ? instruction : "") + '\x1f' + label + '\x1f' + idle;
   if (key == shownKey) return;
   settle();
   shownKey = key;
@@ -755,12 +786,70 @@ void showTransferAddress(const std::string& address, const std::string& network,
                        rendererB.truncatedText(UI_10_FONT_ID, alternative.c_str(), textWidth).c_str());
     y += panel_b_layout::HEADING_STEP;
   }
+  y += panel_b_layout::HELP_GAP;
+  rendererB.fillRect(LEFT, y, textWidth, 1, true);
+  y += panel_b_layout::HELP_GAP;
+  rendererB.drawText(UI_10_FONT_ID, LEFT, y,
+                     rendererB.truncatedText(UI_10_FONT_ID, label, textWidth, EpdFontFamily::BOLD).c_str(), true,
+                     EpdFontFamily::BOLD);
+  y += panel_b_layout::HEADING_STEP;
+  if (idle[0]) {
+    for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, idle, textWidth, 2)) {
+      rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
+      y += panel_b_layout::LINE_STEP;
+    }
+  }
   if (instruction) {
     y += panel_b_layout::HELP_GAP;
     for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, instruction, textWidth, 6)) {
       rendererB.drawText(UI_10_FONT_ID, LEFT, y, line.c_str());
       y += panel_b_layout::LINE_STEP;
     }
+  }
+  drawHints();
+  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
+  refreshPending = true;
+}
+
+void showQuickLight(const StrId focus, const bool on, const uint8_t brightness, const uint8_t warmth) {
+  visitState.claimed = true;
+  if (!panelBPresent) return;
+  char key[48];
+  snprintf(key, sizeof(key), "light/%u/%d/%u/%u", static_cast<unsigned>(focus), on, static_cast<unsigned>(brightness),
+           static_cast<unsigned>(warmth));
+  if (shownKey == key) return;
+  settle();
+  shownKey = key;
+  rendererB.clearScreen();
+  constexpr int left = panel_b_layout::LEFT;
+  const int width = rendererB.getScreenWidth() - left - panel_b_layout::RIGHT_MARGIN;
+  int y = panel_b_layout::TOP;
+  for (const auto label : {StrId::STR_FRONTLIGHT, StrId::STR_BRIGHTNESS, StrId::STR_WARMTH}) {
+    const auto style = label == focus ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const int percent = label == StrId::STR_BRIGHTNESS ? brightness : warmth;
+    char pct[8];
+    snprintf(pct, sizeof(pct), "%d%%", percent);
+    const char* value =
+        label == StrId::STR_FRONTLIGHT ? I18N.get(on ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF) : pct;
+    const int valueX = left + width - rendererB.getTextWidth(UI_12_FONT_ID, value, style);
+    if (label == focus) rendererB.fillRect(left - 12, y, 4, 30, true);
+    rendererB.drawText(UI_12_FONT_ID, left, y,
+                       rendererB.truncatedText(UI_12_FONT_ID, I18N.get(label), valueX - left - 12, style).c_str(), true,
+                       style);
+    rendererB.drawText(UI_12_FONT_ID, valueX, y, value, true, style);
+    y += 44;
+    if (label != StrId::STR_FRONTLIGHT) {
+      rendererB.drawRect(left, y, width, 12, 1, true);
+      const int fill = (width - 6) * std::min(percent, 100) / 100;
+      if (fill > 0) rendererB.fillRect(left + 3, y + 3, fill, 6, true);
+      y += 24;
+    }
+    y += 24;
+  }
+  const auto help = focus == StrId::STR_FRONTLIGHT ? StrId::STR_HELP_FRONTLIGHT : StrId::STR_HELP_QUICK_LEVEL;
+  for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, I18N.get(help), width, 6)) {
+    rendererB.drawText(UI_10_FONT_ID, left, y, line.c_str());
+    y += panel_b_layout::LINE_STEP;
   }
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
@@ -811,51 +900,6 @@ struct CreditLine {
 };
 
 class CreditPages {
-void showQuickLight(const StrId focus, const bool on, const uint8_t brightness, const uint8_t warmth) {
-  visitState.claimed = true;
-  if (!panelBPresent) return;
-  char key[48];
-  snprintf(key, sizeof(key), "light/%u/%d/%u/%u", static_cast<unsigned>(focus), on, static_cast<unsigned>(brightness),
-           static_cast<unsigned>(warmth));
-  if (shownKey == key) return;
-  settle();
-  shownKey = key;
-  rendererB.clearScreen();
-  constexpr int left = panel_b_layout::LEFT;
-  const int width = rendererB.getScreenWidth() - left - panel_b_layout::RIGHT_MARGIN;
-  int y = panel_b_layout::TOP;
-  for (const auto label : {StrId::STR_FRONTLIGHT, StrId::STR_BRIGHTNESS, StrId::STR_WARMTH}) {
-    const auto style = label == focus ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    const int percent = label == StrId::STR_BRIGHTNESS ? brightness : warmth;
-    char pct[8];
-    snprintf(pct, sizeof(pct), "%d%%", percent);
-    const char* value =
-        label == StrId::STR_FRONTLIGHT ? I18N.get(on ? StrId::STR_STATE_ON : StrId::STR_STATE_OFF) : pct;
-    const int valueX = left + width - rendererB.getTextWidth(UI_12_FONT_ID, value, style);
-    if (label == focus) rendererB.fillRect(left - 12, y, 4, 30, true);
-    rendererB.drawText(UI_12_FONT_ID, left, y,
-                       rendererB.truncatedText(UI_12_FONT_ID, I18N.get(label), valueX - left - 12, style).c_str(), true,
-                       style);
-    rendererB.drawText(UI_12_FONT_ID, valueX, y, value, true, style);
-    y += 44;
-    if (label != StrId::STR_FRONTLIGHT) {
-      rendererB.drawRect(left, y, width, 12, 1, true);
-      const int fill = (width - 6) * std::min(percent, 100) / 100;
-      if (fill > 0) rendererB.fillRect(left + 3, y + 3, fill, 6, true);
-      y += 24;
-    }
-    y += 24;
-  }
-  const auto help = focus == StrId::STR_FRONTLIGHT ? StrId::STR_HELP_FRONTLIGHT : StrId::STR_HELP_QUICK_LEVEL;
-  for (const auto& line : rendererB.wrappedText(UI_10_FONT_ID, I18N.get(help), width, 6)) {
-    rendererB.drawText(UI_10_FONT_ID, left, y, line.c_str());
-    y += panel_b_layout::LINE_STEP;
-  }
-  drawHints();
-  rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);
-  refreshPending = true;
-}
-
  public:
   CreditPages(const int width, const int top, const int bottom) : width(width), top(top), bottom(bottom) { newPage(); }
 
@@ -1417,7 +1461,7 @@ void endRender() {
   if (panel_b_visit::endRender(visitState, renderVisit, displayB.refreshCount())) showBlank();
   // dip-7cg.77: a render that left panel B alone (a staggered turn, the
   // reader's toolbar) still has to show its page in the new polarity.
-  if (polarityChanged) {
+  if (polarityChanged && !hintsDeferred) {
     polarityChanged = false;
     if (displayB.refreshCount() == polarityChangedAt) {
       settle();
@@ -1428,6 +1472,7 @@ void endRender() {
 }
 
 void beginHints() {
+  hintsDeferred = false;
   hintSelect.clear();
   hintPrev.clear();
   hintNext.clear();
@@ -1440,7 +1485,7 @@ void setHints(const char* select, const char* prev, const char* next) {
 }
 
 void syncHints() {
-  if (!panelBPresent || hintsHold.held || hintsKey() == shownHints) return;
+  if (!panelBPresent || hintsDeferred || hintsHold.held || hintsKey() == shownHints) return;
   settle();
   drawHints();
   rendererB.displayBufferAsync(HalDisplay::FAST_REFRESH);

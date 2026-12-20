@@ -23,6 +23,7 @@
 #include "util/QrUtils.h"
 #include "util/TaskWatchdog.h"
 #if FREEINK_DEVICE_DYADINK
+#include "dyadink/AwakeHold.h"
 #include "dyadink/DualPanel.h"
 #include "dyadink/TransferAddress.h"
 #endif
@@ -331,6 +332,10 @@ void CrossPointWebServerActivity::startWebServer() {
   if (webServer->isRunning()) {
     state = WebServerActivityState::SERVER_RUNNING;
     LOG_DBG("WEBACT", "Web server started successfully");
+#if FREEINK_DEVICE_DYADINK
+    const auto timeout = awake_hold::waitingTimeout(awake_hold::timeoutMs);
+    panelStatus = {TransferResult::Waiting, false, transfer_status::minutes(timeout, 0)};
+#endif
     lastWifiBars = isApMode ? 0 : barsForRssi(WiFi.RSSI(), 0);
 
     // The device is online: deliver queued plugin events through their
@@ -340,9 +345,11 @@ void CrossPointWebServerActivity::startWebServer() {
       pluginevents::drain(&renderer);
     }
 
-    // Force an immediate render since we're transitioning from a subactivity
-    // that had its own rendering task. We need to make sure our display is shown.
-    requestUpdate();
+    if (halLid.isClosed()) {
+      wifiRepaintPending = true;
+    } else {
+      requestUpdate();
+    }
   } else {
     LOG_ERR("WEBACT", "ERROR: Failed to start web server!");
     webServer.reset();
@@ -400,11 +407,6 @@ void CrossPointWebServerActivity::loop() {
           }
         }
       }
-      // Coalesce indicator changes while hidden. Repaint on reopening without waiting for the next WiFi check.
-      if (wifiRepaintPending && !halLid.isClosed()) {
-        wifiRepaintPending = false;
-        requestUpdate();
-      }
     }
 
     // Handle web server requests - maximize throughput with watchdog safety
@@ -422,6 +424,7 @@ void CrossPointWebServerActivity::loop() {
       // Process HTTP requests in tight loop for maximum throughput
       // More iterations = more data processed per main loop cycle
       constexpr int MAX_ITERATIONS = 500;
+      transferBusy = true;  // The first poll itself can block for the entire file.
       for (int i = 0; i < MAX_ITERATIONS && webServer->isRunning(); i++) {
         if (i > 0 && !webServer->needsFastPolling()) break;
         webServer->handleClient();
@@ -447,6 +450,23 @@ void CrossPointWebServerActivity::loop() {
         }
       }
       lastHandleClientTime = millis();
+
+      // A display refresh stalls polling. Wait for the burst to finish and the lid to open.
+      transferBusy = webServer->needsFastPolling();
+      if (!transferBusy && !halLid.isClosed()) {
+#if FREEINK_DEVICE_DYADINK
+        const transfer_status::Status next{webServer->lastTransfer(), consecutiveDisconnects > 0,
+                                           transfer_status::minutes(awake_hold::timeoutMs, awake_hold::idleMs)};
+        if (next != panelStatus) {
+          RenderLock lock(RenderLock::Mode::Try);
+          if (lock.ownsLock()) {
+            panelStatus = next;
+            wifiRepaintPending = true;
+          }
+        }
+#endif
+        if (wifiRepaintPending.exchange(false)) requestUpdate();
+      }
     }
 
     // Also check outside the request-processing loop.
@@ -458,6 +478,14 @@ void CrossPointWebServerActivity::loop() {
 }
 
 void CrossPointWebServerActivity::render(RenderLock&&) {
+  // A USB change can also queue a render, independently of our update requests.
+  if (state == WebServerActivityState::SERVER_RUNNING && (transferBusy || halLid.isClosed())) {
+    wifiRepaintPending = true;
+#if FREEINK_DEVICE_DYADINK
+    dual_panel::deferRender();
+#endif
+    return;
+  }
   // Only render our own UI when server is running
   // Subactivities handle their own rendering
   if (state == WebServerActivityState::SERVER_RUNNING || state == WebServerActivityState::AP_STARTING) {
@@ -477,7 +505,7 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
       // dip-7cg.54: the address to type, large on panel B, and what to do with it.
       const auto address = transfer_address::make(isApMode, AP_HOSTNAME, connectedIP);
       dual_panel::showTransferAddress(address.primary, connectedSSID, address.alternative,
-                                      isApMode ? tr(STR_HELP_TRANSFER_AP) : tr(STR_HELP_TRANSFER_STA));
+                                      isApMode ? tr(STR_HELP_TRANSFER_AP) : tr(STR_HELP_TRANSFER_STA), panelStatus);
 #endif
     } else {
       const auto height = renderer.getLineHeight(UI_10_FONT_ID);

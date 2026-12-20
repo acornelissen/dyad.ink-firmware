@@ -1609,6 +1609,8 @@ void loop() {
 
   powerManager.serviceChargeWindow();
 #if FREEINK_DEVICE_DYADINK
+  awake_hold::idleMs = millis() - lastActivityTime;
+  awake_hold::timeoutMs = sleepTimeoutMs;
   cover_clock::loop();
   cover_display::loop();
   frontlight_warmth::loop();  // dip-q1f.20

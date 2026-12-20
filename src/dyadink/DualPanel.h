@@ -11,6 +11,7 @@
 #include "PetStats.h"
 #include "RecentBooksStore.h"
 #include "SpreadLayout.h"
+#include "TransferStatus.h"
 
 // dyad.ink panel B: the second SSD1677 on panel A's bus (BoardConfig displayB).
 extern HalDisplay displayB;
@@ -94,6 +95,8 @@ void copyFromPanelA();
 // dip-7cg.52: this render leaves panel B as it is (it already shows what this
 // screen wants), so the render loop does not clear it.
 void keepPanelB();
+// Leave the current image and its hints intact for this render only.
+void deferRender();
 // dip-q1f.24: panel B shows `frame`, a copy of a panel's framebuffer the
 // caller keeps, under `key`. Redrawn only when the key changes or something
 // else has drawn on panel B since; refreshed (HALF, over another picture) in
@@ -123,7 +126,7 @@ void showStatusBarContext(const char* name, const std::string& value, const char
 // dip-7cg.54: File transfer's address to type, large, with the network name,
 // a second way in (`alternative` may be empty) and a line on what to do.
 void showTransferAddress(const std::string& address, const std::string& network, const std::string& alternative,
-                         const char* instruction);
+                         const char* instruction, transfer_status::Status status);
 
 void showQuickLight(StrId focus, bool on, uint8_t brightness, uint8_t warmth);
 

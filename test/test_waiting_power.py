@@ -73,6 +73,15 @@ class WaitingPowerTest(unittest.TestCase):
         self.check_cpp(f"""
             #include <algorithm>
             #include <cassert>
+            #include <atomic>
+            #define FREEINK_DEVICE_DYADINK 1
+            #include "dyadink/AwakeHold.h"
+            #include "dyadink/TransferStatus.h"
+            struct RenderLock {{
+              enum class Mode {{ Try }};
+              RenderLock(Mode) {{}}
+              bool ownsLock() {{ return true; }}
+            }};
             void yield() {{}}
             #define LOG_DBG(...)
             void resetTaskWatchdogIfSubscribed() {{}}
@@ -94,16 +103,22 @@ class WaitingPowerTest(unittest.TestCase):
             }} mappedInput;
             enum class WebServerActivityState {{ SERVER_RUNNING, SHUTTING_DOWN }};
             struct Server {{
+              std::atomic<bool>* duringPoll = nullptr;
               int polls = 0;
               void processNextRequest() {{}}
               bool isRunning() {{ return true; }}
-              bool needsFastPolling() {{ return false; }}
-              void handleClient() {{ ++polls; }}
+              bool busy = false;
+              TransferResult result = TransferResult::Waiting;
+              TransferResult lastTransfer() {{ return result; }}
+              bool needsFastPolling() {{ return busy; }}
+              void handleClient() {{ assert(duringPoll->load()); ++polls; }}
             }} server;
             struct CrossPointWebServerActivity {{
+              transfer_status::Status panelStatus;
               Server *webServer = &server, *dnsServer = nullptr;
               WebServerActivityState state = WebServerActivityState::SERVER_RUNNING;
-              bool isApMode = false, leaveRequested = false, wifiRepaintPending = false;
+              bool isApMode = false, leaveRequested = false;
+              std::atomic<bool> wifiRepaintPending{{false}}, transferBusy{{false}};
               unsigned long firstDisconnectAt = 0, lastHandleClientTime = 0, WIFI_ABANDON_MS = 300000;
               int consecutiveDisconnects = 0, lastWifiBars = 0, paints = 0;
               void requestUpdate() {{ ++paints; }}
@@ -114,6 +129,7 @@ class WaitingPowerTest(unittest.TestCase):
             {loop}
             int main() {{
               CrossPointWebServerActivity a;
+              server.duringPoll = &a.transferBusy;
               a.loop();
               assert(a.paints == 0 && a.lastWifiBars == 4);
               now += 2100;
@@ -133,13 +149,25 @@ class WaitingPowerTest(unittest.TestCase):
               WiFi.dbm = -50;
               a.loop();
               assert(a.paints == 2);
+              server.busy = true;
+              server.result = TransferResult::Uploaded;
+              a.loop();
+              assert(a.paints == 2);
+              server.busy = false;
+              halLid.closed = true;
+              a.loop();
+              assert(a.paints == 2);
+              halLid.closed = false;
+              a.loop();
+              a.loop();
+              assert(a.paints == 3 && a.panelStatus.result == TransferResult::Uploaded);
               halLid.closed = true;
               WiFi.connection = WL_DISCONNECTED;
               now += 2100;
               a.loop();
               now += 300001;
               a.loop();
-              assert(a.paints == 2 && a.state == WebServerActivityState::SHUTTING_DOWN);
+              assert(a.paints == 3 && a.state == WebServerActivityState::SHUTTING_DOWN);
             }}
         """)
 

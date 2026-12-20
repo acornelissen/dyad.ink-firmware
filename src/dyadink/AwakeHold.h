@@ -19,6 +19,14 @@ constexpr uint32_t LID_CLOSED_GRACE_MS = 3 * 60 * 1000;
 // not end file transfer before a client has reached it.
 constexpr uint32_t WAITING_MIN_MS = 10 * 60 * 1000;
 
+constexpr uint32_t waitingTimeout(const uint32_t settingMs) {
+  return settingMs > 0 ? std::max(settingMs, WAITING_MIN_MS) : 0;
+}
+
+// Main-loop snapshot for waiting screens, including input and any disabled timeout.
+inline uint32_t idleMs = 0;
+inline uint32_t timeoutMs = 0;
+
 // What the main loop does about the screen's hold on this pass.
 struct Decision {
   bool resetIdle;           // the idle time starts again now
@@ -46,8 +54,7 @@ inline Decision decide(const bool holds, const uint32_t waitingMs, const uint32_
   if (waitingMs == 0) return {true, now, settingMs, true, true};
   // The later of the last key and the client's last word.
   const uint32_t idleStart = now - lastActivity > waitingMs ? now - waitingMs : lastActivity;
-  return {false, idleStart, settingMs > 0 ? std::max(settingMs, WAITING_MIN_MS) : 0,
-          now - idleStart < LID_CLOSED_GRACE_MS, true};
+  return {false, idleStart, waitingTimeout(settingMs), now - idleStart < LID_CLOSED_GRACE_MS, true};
 }
 
 }  // namespace awake_hold
