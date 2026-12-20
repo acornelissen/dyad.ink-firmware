@@ -466,6 +466,8 @@ class GfxRenderer {
   // else displayGrayBuffer(). Finish with waitRefreshComplete() or
   // cleanupGrayscaleWithFrameBuffer(), leaving the framebuffer as it is until then.
   bool displayGrayBufferAsync() const;
+  // idleWork: see HalDisplay::displayGrayBuffer().
+  void displayGrayBuffer(void (*idleWork)(void* ctx), void* ctx) const;
   // Active input encoding, used when drawing monochrome overlays into planes.
   bool grayPlanesAreAbsolute() const { return absoluteGrayPlanes; }
   // B/W pass: draw 2-bit image pixels as a 2x2 ordered dither instead of
