@@ -24,6 +24,11 @@ and open source, and private until they are ready for public use.
   on panel A (`src/dyadink/SpreadLayout.h`).
 - Running heads: the book title over the left page, the chapter over the
   right, with the status bar split across the spread.
+- Display > Pages > Chapter edge mark shows progress down the outside edge
+  of the page, even with the footer hidden. It starts off.
+- Text settings preview the current EPUB page on the facing panel. If the
+  page has no usable text, the preview uses a sample instead.
+- Book search flags skipped chapters or a result limit above the hits.
 - Footnotes open on the facing panel while the page stays put.
 - Look up: while you pick a word on one panel, the other shows its dictionary
   entry once the highlight rests. On a spread each page stays on its own
@@ -68,6 +73,8 @@ and open source, and private until they are ready for public use.
 - File Transfer and Calibre Wireless stay awake during transfers. With the
   lid closed, they sleep after three minutes without input or a client request.
   With it open, the idle timeout is at least ten minutes unless disabled.
+  File Transfer shows the address, latest transfer result and idle sleep
+  warnings on the facing panel. Updates wait until the transfer is quiet.
 - Low battery: a warning at 10%, a clean shutdown when empty.
 - A frontlight that warms through the evening.
 
@@ -75,7 +82,9 @@ and open source, and private until they are ready for public use.
 
 - The Dyadell theme, set in Archivo, with on-screen hints beside the buttons
   they label.
-- The quick panel: hold MENU and SELECT for 1.5 seconds.
+- Hold MENU and SELECT for 1.5 seconds to open the quick panel. Its light
+  controls show the on/off state, brightness and warmth together.
+- Open book Home lists Plugins and saved OPDS catalogues separately.
 - Reading pace, time left in the chapter, a daily reading goal and streak.
 - A way back after any jump: contents, links, bookmarks, search.
 
