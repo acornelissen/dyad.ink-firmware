@@ -19,8 +19,8 @@ class HalClock {
 
   static constexpr unsigned long CLOCK_POLL_MS = 10000;  // 10 seconds
 
-  // The cached UTC epoch, refreshed from the chip at most every CLOCK_POLL_MS.
-  bool cachedUtc(time_t& out) const;
+  // The cached UTC epoch, refreshed from the chip every CLOCK_POLL_MS unless a fresh read is requested.
+  bool cachedUtc(time_t& out, bool fresh = false) const;
 
  public:
   // Call after BoardConfig has selected the active device.
@@ -46,8 +46,8 @@ class HalClock {
   bool utcNow(time_t& out) const;
 
   // Current wall-clock time in the configured timezone.
-  // Returns false if RTC is not available.
-  bool localTime(struct tm& out) const;
+  // A fresh read bypasses the cache and fails if the chip cannot be read.
+  bool localTime(struct tm& out, bool fresh = false) const;
 
   // Format the local time into a caller-provided buffer.
   // 24h mode produces "HH:MM" (needs >=6 bytes); 12h mode produces "H:MM AM"/"HH:MM PM" (needs >=9 bytes).

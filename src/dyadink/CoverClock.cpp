@@ -241,24 +241,29 @@ struct SharedMinute {
 };
 
 bool localMinute(uint16_t& minuteOfDay) {
-  // If the minute pulse lands while the RTC is read, read again so the anchor
-  // and the tick count agree.
+  static uint32_t failedAt = 0;
+  // A cached sample can predate the tick. Only pair a new tick with a chip read.
   for (int attempt = 0; attempt < 2; ++attempt) {
     const uint32_t ticksBefore = running ? ulpWord(ulp_tick_count) : 0;
+    const bool fresh = running && (!anchor.set || anchor.ticks != ticksBefore || timeRead == 0);
+    if (timeRead == 0 && millis() - failedAt < 10000) break;
     struct tm now{};
-    if (!halClock.localTime(now)) {
+    if (!halClock.localTime(now, fresh)) {
+      // The RTC reports a lost time and a bus error alike. Retry once on first use.
+      if (attempt == 0 && !anchor.set) continue;
       timeRead = 0;
-      return false;
+      failedAt = millis();
+      break;
     }
+    if (running && ulpWord(ulp_tick_count) != ticksBefore) continue;
     timeRead = 1;
     minuteOfDay = static_cast<uint16_t>(now.tm_hour * 60 + now.tm_min);
-    if (!running) return true;
-    if (ulpWord(ulp_tick_count) == ticksBefore) {
-      anchor = {true, minuteOfDay, ticksBefore};
-      return true;
-    }
+    if (running) anchor = {true, minuteOfDay, ticksBefore};
+    return true;
   }
-  return true;  // two pulses in two reads: keep the older anchor
+  if (!running || !anchor.set) return false;
+  minuteOfDay = ulp_minute::carried(anchor, ulpWord(ulp_tick_count));
+  return true;
 }
 
 // The minute to draw: local time, else the ULP's count when it has one, else
@@ -266,7 +271,7 @@ bool localMinute(uint16_t& minuteOfDay) {
 uint16_t minuteToShow() {
   uint16_t minute = 0;
   if (localMinute(minute)) return minute;
-  if (running && ulpWord(ulp_time_known)) return static_cast<uint16_t>(ulpWord(ulp_minute_of_day));
+  if (timeRead != 0 && running && ulpWord(ulp_time_known)) return static_cast<uint16_t>(ulpWord(ulp_minute_of_day));
   return CLOCK_MINUTE_UNKNOWN;
 }
 
