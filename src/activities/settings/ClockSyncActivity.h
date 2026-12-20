@@ -13,14 +13,15 @@ class ClockSyncActivity final : public Activity {
   void onEnter() override;
   void onExit() override;
   void loop() override;
-  bool skipLoopDelay() override { return true; }
+  bool skipLoopDelay() override { return state == SYNCING; }
   void render(RenderLock&&) override;
 
  private:
   enum State { SYNCING, SUCCESS, NO_WIFI, FAILED };
   State state = SYNCING;
   char syncedTime[16] = {0};
-  bool shouldTearDownWifiOnExit = false;
+  bool ownsWifi = false;
+  bool restartOnExit = false;
 
   void runSync();
   void launchWifiSelection();

@@ -25,18 +25,19 @@ void ClockSyncActivity::onEnter() {
     return;
   }
 
-  shouldTearDownWifiOnExit = true;
+  ownsWifi = WiFi.getMode() == WIFI_MODE_NULL;
   launchWifiSelection();
 }
 
 void ClockSyncActivity::onExit() {
   Activity::onExit();
 
-  if (shouldTearDownWifiOnExit && WiFi.getMode() != WIFI_MODE_NULL) {
+  if (!restartOnExit) return;
+  if (WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(false);
     delay(30);
-    silentRestart();
   }
+  silentRestart();
 }
 
 void ClockSyncActivity::launchWifiSelection() {
@@ -46,6 +47,7 @@ void ClockSyncActivity::launchWifiSelection() {
 }
 
 void ClockSyncActivity::onWifiSelectionComplete(const bool connected) {
+  restartOnExit = ownsWifi && WiFi.getMode() != WIFI_MODE_NULL;
   if (!connected) {
     LOG_INF("CLK", "WiFi selection cancelled before manual clock sync");
     finish();
@@ -90,6 +92,10 @@ void ClockSyncActivity::loop() {
     // requestUpdateAndWait below forces the render before we block on WiFi.
     requestUpdateAndWait();
     runSync();
+    if (ownsWifi) {
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_OFF);
+    }
     return;
   }
 

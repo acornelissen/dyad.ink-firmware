@@ -73,6 +73,10 @@ class CrossPointWebServer {
   // the plugin job poll, and a WebDAV mount's PROPFIND, OPTIONS and HEAD.
   uint32_t msSinceClientActivity(bool countPolls = true) const;
 
+  // Keep the tight polling loop for active transfers. An idle server still
+  // handles one poll per main-loop pass.
+  bool needsFastPolling() const;
+
   WsUploadStatus getWsUploadStatus() const;
 
   // An HTTP upload holds handleClient() until its body is read, so this is polled on each chunk.

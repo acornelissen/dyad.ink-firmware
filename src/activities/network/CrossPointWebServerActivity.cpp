@@ -419,6 +419,7 @@ void CrossPointWebServerActivity::loop() {
       // More iterations = more data processed per main loop cycle
       constexpr int MAX_ITERATIONS = 500;
       for (int i = 0; i < MAX_ITERATIONS && webServer->isRunning(); i++) {
+        if (i > 0 && !webServer->needsFastPolling()) break;
         webServer->handleClient();
         if (leaveRequested) {
           onGoHome();

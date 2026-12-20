@@ -495,9 +495,11 @@ void CrossPointWebServer::begin(GfxRenderer& renderer) {
     const HTTPMethod method = s.method();
     const bool poll = method == HTTP_PROPFIND || method == HTTP_OPTIONS || method == HTTP_HEAD ||
                       (method == HTTP_GET && s.uri() == "/api/plugin-jobs/claim");
+    // A synchronous download can take longer than the entire idle grace.
+    const bool handled = next();
     lastClientActivityAt = millis();
     if (!poll) lastClientRequestAt = lastClientActivityAt;
-    return next();
+    return handled;
   });
 
   // Setup routes
@@ -577,6 +579,11 @@ void CrossPointWebServer::resumeTransferServices() {
 
 uint32_t CrossPointWebServer::msSinceClientActivity(const bool countPolls) const {
   return millis() - (countPolls ? lastClientActivityAt : lastClientRequestAt);
+}
+
+bool CrossPointWebServer::needsFastPolling() const {
+  constexpr uint32_t burstMs = 1000;
+  return running && (wsUploadInProgress || msSinceClientActivity(false) < burstMs);
 }
 
 bool CrossPointWebServer::dropUploadIfCancelled() const {

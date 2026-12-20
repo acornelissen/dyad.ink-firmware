@@ -652,12 +652,12 @@ static void syncBookOnSleep(const bool allowNetwork) {
     return;
   }
 #endif
-  if (!joinWifiForSleep(false)) return;
   {
     RenderLock lock;
     GfxRenderer::FrameBufferLoan loan(renderer);
     if (!syncEngine::prepareSleepSync()) return;
   }
+  if (!joinWifiForSleep(false)) return;
   // Other boards run the network without the render lock, as the manual sync does.
 #if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
   RenderLock lock;
@@ -738,6 +738,12 @@ void leaveScreenForSleep(const bool fromTimeout, const bool keepFrame) {
   activityManager.goToSleep(fromTimeout, keepFrame);
 }
 
+static void stopSleepWifi() {
+  if (WiFi.getMode() == WIFI_MODE_NULL) return;
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+}
+
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   bench::noteSleepIfUnset("enterDeepSleep");
@@ -754,7 +760,10 @@ void enterDeepSleep(bool fromTimeout = false) {
   const bool bluetoothStopped = bleturner::beforeSleep(2000);
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
   sleepJoinFailed = false;
+  const bool wifiWasOff = WiFi.getMode() == WIFI_MODE_NULL;
   deliverSleepPluginEvents(bluetoothStopped);
+  // Leave activity-owned radios to onExit. Reuse a successful join for book sync.
+  if (wifiWasOff && (sleepJoinFailed || !syncEngine::sleepSyncPending())) stopSleepWifi();
   resetTaskWatchdogIfSubscribed();  // the sleep screens below start a fresh count
 
   // dip-7cg.75.8: on dyad.ink a closed lid hides the panels, so that sleep
@@ -777,12 +786,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   syncBookOnSleep(bluetoothStopped);
 
-  // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
-  // Wake from deep sleep is effectively a chip reset, so no state needs to survive.
-  if (WiFi.getMode() != WIFI_MODE_NULL) {
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
-  }
+  stopSleepWifi();
 
 #if FREEINK_DEVICE_PICCO
   const bool wakeOnHeldButton = holdSleepWhileUsbPowered();

@@ -42,7 +42,7 @@ class CalibreConnectActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool skipLoopDelay() override { return webServer && webServer->isRunning(); }
+  bool skipLoopDelay() override { return webServer && webServer->needsFastPolling(); }
   bool preventAutoSleep() override { return webServer && webServer->isRunning(); }
   uint32_t autoSleepHoldWaitingMs(const bool unattended) override {
     return webServer ? webServer->msSinceClientActivity(!unattended) : 0;

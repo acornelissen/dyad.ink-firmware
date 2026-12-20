@@ -108,6 +108,7 @@ void CalibreConnectActivity::loop() {
     resetTaskWatchdogIfSubscribed();
     constexpr int MAX_ITERATIONS = 80;
     for (int i = 0; i < MAX_ITERATIONS && webServer->isRunning(); i++) {
+      if (i > 0 && !webServer->needsFastPolling()) break;
       webServer->handleClient();
       if ((i & 0x07) == 0x07) {
         resetTaskWatchdogIfSubscribed();
