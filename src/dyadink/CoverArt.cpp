@@ -59,23 +59,20 @@ bool buildFrame(const std::string& bmpPath, const std::string& outPath, const co
   std::unique_ptr<uint8_t[]> rowBuffer(new (std::nothrow) uint8_t[cover.getRowBytes()]);
   if (!rowBuffer) return false;
 
-  bool stopped = false;
+  struct StopCheck {
+    bool (*requested)();
+    bool stopped = false;
+  } stop{shouldStop};
   const bool ok = replace_file::writeWith("COV", outPath.c_str(), replace_file::OnFailure::KeepOld, [&](HalFile& out) {
-    // A single capture keeps the sink in std::function's inline storage.
-    struct Rows {
-      HalFile& file;
-      bool (*shouldStop)();
-      bool& stopped;
-    } rows{out, shouldStop, stopped};
     return cover_frame::render(
         cover.getWidth(), cover.getHeight(), fit,
         [&](const int y, uint8_t* gray) { return cover.readRowGray(y, gray, rowBuffer.get()) == BmpReaderError::Ok; },
-        [&rows](int, const uint8_t* row) {
-          rows.stopped = rows.shouldStop && rows.shouldStop();
-          return !rows.stopped && rows.file.write(row, cover_frame::ROW_BYTES) == cover_frame::ROW_BYTES;
+        [&stop, &out](int, const uint8_t* row) {
+          stop.stopped = stop.requested && stop.requested();
+          return !stop.stopped && out.write(row, cover_frame::ROW_BYTES) == cover_frame::ROW_BYTES;
         });
   });
-  if (!ok && !stopped) LOG_ERR("COV", "Cover display frame build failed: %s", bmpPath.c_str());
+  if (!ok && !stop.stopped) LOG_ERR("COV", "Cover display frame build failed: %s", bmpPath.c_str());
   return ok;
 }
 
