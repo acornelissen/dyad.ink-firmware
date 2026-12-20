@@ -3,8 +3,12 @@
 #include <HalStorage.h>
 #include <WebServer.h>
 
+#include "TransferResult.h"
+
 class WebDAVHandler : public RequestHandler {
  public:
+  explicit WebDAVHandler(TransferResult& result) : _result(result) {}
+
   // RequestHandler interface
   bool canHandle(WebServer& server, HTTPMethod method, const String& uri) override;
   bool canRaw(WebServer& server, const String& uri) override;
@@ -12,6 +16,7 @@ class WebDAVHandler : public RequestHandler {
   bool handle(WebServer& server, HTTPMethod method, const String& uri) override;
 
  private:
+  TransferResult& _result;
   // PUT streaming state (raw() is called in chunks)
   HalFile _putFile;
   String _putPath;

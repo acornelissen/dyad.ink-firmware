@@ -23,7 +23,7 @@ class WaitingPowerTest(unittest.TestCase):
     def check_cpp(self, code):
         with tempfile.TemporaryDirectory() as temp:
             binary = Path(temp) / "check"
-            subprocess.run(["c++", "-std=c++17", "-x", "c++", "-", "-o", binary],
+            subprocess.run(["c++", "-std=c++20", "-I", SRC, "-x", "c++", "-", "-o", binary],
                            input=code, text=True, check=True)
             subprocess.run([binary], check=True)
 
@@ -31,6 +31,7 @@ class WaitingPowerTest(unittest.TestCase):
         callback = method("network/CrossPointWebServer.cpp",
                           "server->addMiddleware([this](WebServer& s, Middleware::Callback next)")
         self.check_cpp(f"""
+            #include "network/TransferResult.h"
             #include <functional>
             #include <string>
             enum HTTPMethod {{HTTP_GET, HTTP_HEAD, HTTP_OPTIONS, HTTP_PROPFIND}};
@@ -45,6 +46,7 @@ class WaitingPowerTest(unittest.TestCase):
             unsigned now = 1;
             unsigned millis() {{ return now; }}
             struct Test {{
+              TransferResult transferResult = TransferResult::Waiting;
               unsigned lastClientActivityAt = 0, lastClientRequestAt = 0;
               void install(WebServer* server) {{ {callback}); }}
             }};
@@ -54,9 +56,12 @@ class WaitingPowerTest(unittest.TestCase):
               test.install(&server);
               if (!server.handler(server, [] {{ now += 181000; return true; }})) return 1;
               if (test.lastClientRequestAt != now || test.lastClientActivityAt != now) return 2;
+              if (test.transferResult != TransferResult::ClientSeen) return 4;
+              test.transferResult = TransferResult::Waiting;
               server.verb = HTTP_HEAD;
               ++now;
               if (server.handler(server, [] {{ return false; }})) return 3;
+              if (test.transferResult != TransferResult::Waiting) return 5;
               return test.lastClientRequestAt == now || test.lastClientActivityAt != now;
             }}
         """)

@@ -498,7 +498,10 @@ void CrossPointWebServer::begin(GfxRenderer& renderer) {
     // A synchronous download can take longer than the entire idle grace.
     const bool handled = next();
     lastClientActivityAt = millis();
-    if (!poll) lastClientRequestAt = lastClientActivityAt;
+    if (!poll) {
+      lastClientRequestAt = lastClientActivityAt;
+      if (transferResult == TransferResult::Waiting) transferResult = TransferResult::ClientSeen;
+    }
     return handled;
   });
 
@@ -514,7 +517,8 @@ void CrossPointWebServer::begin(GfxRenderer& renderer) {
   const char* collectedHeaders[] = {"Depth",   "Destination",   "Overwrite", "If",    "Lock-Token",
                                     "Timeout", "If-None-Match", "Host",      "Origin"};
   server->collectHeaders(collectedHeaders, 9);
-  server->addHandler(new WebDAVHandler());  // Note: WebDAVHandler will be deleted by WebServer when server is stopped
+  server->addHandler(
+      new WebDAVHandler(transferResult));  // Note: WebDAVHandler will be deleted by WebServer when server is stopped
   LOG_DBG("WEB", "WebDAV handler initialized");
 
   server->begin();
@@ -537,6 +541,7 @@ void CrossPointWebServer::begin(GfxRenderer& renderer) {
   // catches hard CPU lockups, matching the rest of the application lifecycle.
 
   running = true;
+  transferResult = TransferResult::Waiting;
   lastClientActivityAt = lastClientRequestAt = millis();
 
   LOG_DBG("WEB", "Web server started on port %d", port);
@@ -595,8 +600,9 @@ bool CrossPointWebServer::dropUploadIfCancelled() const {
 }
 
 void CrossPointWebServer::abortWsUpload(const char* tag) {
+  transferResult = TransferResult::Failed;
   // Explicit close() required: file-scope global persists beyond function scope
-  wsUploadFile.close();
+  if (wsUploadFile) wsUploadFile.close();
   String filePath = wsUploadPath;
   if (!filePath.endsWith("/")) filePath += "/";
   filePath += wsUploadFileName;
@@ -955,16 +961,18 @@ void CrossPointWebServer::handleFileListData() const {
   LOG_DBG("WEB", "Served file listing page for path: %s", currentPath.c_str());
 }
 
-void CrossPointWebServer::streamFileToClient(HalFile& file) const {
+bool CrossPointWebServer::streamFileToClient(HalFile& file) const {
   NetworkClient client = server->client();
   static constexpr size_t CHUNK_SIZE = 4096;
   // Off the stack: the web-server task also runs TLS and SD from this stack.
   auto buffer = makeUniqueNoThrow<uint8_t[]>(CHUNK_SIZE);
   if (!buffer) {
     LOG_ERR("WEB", "OOM: %u byte stream buffer", (unsigned)CHUNK_SIZE);
-    return;
+    return false;
   }
 
+  const size_t expected = file.size();
+  size_t sent = 0;
   bool ok = true;
   while (ok && file.available()) {
     const int result = file.read(buffer.get(), CHUNK_SIZE);
@@ -979,12 +987,15 @@ void CrossPointWebServer::streamFileToClient(HalFile& file) const {
         break;
       }
       totalWritten += wrote;
+      sent += wrote;
     }
   }
   client.clear();
+  return ok && sent == expected;
 }
 
 void CrossPointWebServer::handleDownload() const {
+  transferResult = TransferResult::Failed;
   if (!server->hasArg("path")) {
     server->send(400, "text/plain", "Missing path");
     return;
@@ -1038,7 +1049,7 @@ void CrossPointWebServer::handleDownload() const {
   server->setContentLength(file.size());
   server->sendHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
   server->send(200, contentType.c_str(), "");
-  streamFileToClient(file);
+  if (streamFileToClient(file)) transferResult = TransferResult::Downloaded;
   file.close();
 }
 
@@ -1099,6 +1110,7 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
   const HTTPUpload& upload = server->upload();
 
   if (upload.status == UPLOAD_FILE_START) {
+    transferResult = TransferResult::Failed;
     // Reset watchdog - this is the critical 1% crash point
     resetTaskWatchdogIfSubscribed();
 
@@ -1280,6 +1292,7 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
 }
 
 void CrossPointWebServer::handleUploadPost(UploadState& state) const {
+  transferResult = state.success ? TransferResult::Uploaded : TransferResult::Failed;
   if (state.success) {
     server->send(200, "text/plain", "File uploaded successfully: " + state.fileName);
   } else {
@@ -3182,6 +3195,7 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
       break;
 
     case WStype_CONNECTED: {
+      if (transferResult == TransferResult::Waiting) transferResult = TransferResult::ClientSeen;
       LOG_DBG("WS", "Client %u connected", num);
       break;
     }
@@ -3199,6 +3213,7 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
           break;
         }
 
+        transferResult = TransferResult::Failed;
         // Parse: START:<filename>:<size>:<path>
         int firstColon = msg.indexOf(':', 6);
         int secondColon = msg.indexOf(':', firstColon + 1);
@@ -3259,10 +3274,15 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
           // Zero-byte upload: complete immediately without waiting for BIN frames
           if (wsUploadSize == 0) {
             // Explicit close() required: file-scope global persists beyond function scope
-            wsUploadFile.close();
+            if (!wsUploadFile.close()) {
+              abortWsUpload("WS");
+              wsServer->sendTXT(num, "ERROR:Write failed - disk full?");
+              break;
+            }
             wsLastCompleteName = wsUploadFileName;
             wsLastCompleteSize = 0;
             wsLastCompleteAt = millis();
+            transferResult = TransferResult::Uploaded;
             LOG_DBG("WS", "Zero-byte upload complete: %s", filePath.c_str());
             clearBookCache(filePath.c_str());
             if (library::isLibraryBookFile(filePath.c_str())) library::markLibraryIndexDirty();
@@ -3316,13 +3336,18 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
       // Check if upload complete
       if (wsUploadReceived >= wsUploadSize) {
         // Explicit close() required: file-scope global persists beyond function scope
-        wsUploadFile.close();
+        if (!wsUploadFile.close()) {
+          abortWsUpload("WS");
+          wsServer->sendTXT(num, "ERROR:Write failed - disk full?");
+          break;
+        }
         wsUploadInProgress = false;
         wsUploadClientNum = 255;
 
         wsLastCompleteName = wsUploadFileName;
         wsLastCompleteSize = wsUploadSize;
         wsLastCompleteAt = millis();
+        transferResult = TransferResult::Uploaded;
 
         unsigned long elapsed = millis() - wsUploadStartTime;
         float kbps = (elapsed > 0) ? (wsUploadSize / 1024.0) / (elapsed / 1000.0) : 0;

@@ -104,6 +104,7 @@ void WebDAVHandler::raw(WebServer& server, const String& uri, HTTPRaw& raw) {
     LOG_DBG("DAV", "PUT END: %u bytes, ok=%d", raw.totalSize, _putOk);
 
   } else if (raw.status == RAW_ABORTED) {
+    _result = TransferResult::Failed;
     if (_putFile) _putFile.close();
     String tempPath = _putPath + ".davtmp";
     Storage.remove(tempPath.c_str());
@@ -299,6 +300,7 @@ void WebDAVHandler::sendPropEntry(WebServer& s, const String& path, bool isDir, 
 // ── GET ──────────────────────────────────────────────────────────────────────
 
 void WebDAVHandler::handleGet(WebServer& s) {
+  _result = TransferResult::Failed;
   String path = getRequestPath(s);
   LOG_DBG("DAV", "GET %s", path.c_str());
 
@@ -347,6 +349,8 @@ void WebDAVHandler::handleGet(WebServer& s) {
   NetworkClient client = s.client();
   if (!Storage.readFileToStream(path.c_str(), client)) {
     LOG_ERR("DAV", "GET %s: failed to stream file", path.c_str());
+  } else {
+    _result = TransferResult::Downloaded;
   }
 }
 
@@ -387,6 +391,7 @@ void WebDAVHandler::handleHead(WebServer& s) {
 // ── PUT ──────────────────────────────────────────────────────────────────────
 
 void WebDAVHandler::handlePut(WebServer& s) {
+  _result = TransferResult::Failed;
   // Body was already received via canRaw/raw callbacks
   String path = getRequestPath(s);
   LOG_DBG("DAV", "PUT %s", path.c_str());
@@ -407,6 +412,7 @@ void WebDAVHandler::handlePut(WebServer& s) {
   clearBookCache(path.c_str());
   sleepImageChanged(path.c_str());
   if (library::isLibraryBookFile(path.c_str())) library::markLibraryIndexDirty();
+  _result = TransferResult::Uploaded;
   s.send(_putExisted ? 204 : 201);
   LOG_DBG("DAV", "PUT complete: %s", path.c_str());
 }

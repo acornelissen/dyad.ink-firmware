@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "TransferResult.h"
+
 // Structure to hold file information
 struct FileInfo {
   String name;
@@ -76,6 +78,7 @@ class CrossPointWebServer {
   // Keep the tight polling loop for active transfers. An idle server still
   // handles one poll per main-loop pass.
   bool needsFastPolling() const;
+  TransferResult lastTransfer() const { return transferResult; }
 
   WsUploadStatus getWsUploadStatus() const;
 
@@ -96,6 +99,7 @@ class CrossPointWebServer {
   void answerDiscovery() const;
   std::function<bool()> uploadCancelCheck;
   bool dropUploadIfCancelled() const;
+  mutable TransferResult transferResult = TransferResult::Waiting;
   mutable uint32_t lastClientActivityAt = 0;  // millis(); mutable for the upload poll
   mutable uint32_t lastClientRequestAt = 0;   // as above, automatic polls left out
 
@@ -124,7 +128,7 @@ class CrossPointWebServer {
   // watchdog per write and aborting cleanly (rather than looping past a dead
   // connection) if a write stalls. Caller sets headers/content-length and
   // closes the file.
-  void streamFileToClient(HalFile& file) const;
+  bool streamFileToClient(HalFile& file) const;
   void handleUpload(UploadState& state) const;
   void handleUploadPost(UploadState& state) const;
   void handleCreateFolder() const;
