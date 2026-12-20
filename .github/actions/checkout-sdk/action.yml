@@ -1,0 +1,26 @@
+name: Check out FreeInk SDK
+description: Fetch the pinned private SDK and its public assets with separate credentials.
+inputs:
+  deploy-key:
+    description: Read-only deploy key for acornelissen/freeink-sdk
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: sdk
+      shell: bash
+      run: |
+        revision=$(git rev-parse HEAD:freeink-sdk)
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        repository: acornelissen/freeink-sdk
+        ref: ${{ steps.sdk.outputs.revision }}
+        path: freeink-sdk
+        ssh-key: ${{ inputs.deploy-key }}
+        persist-credentials: false
+
+    # The SDK deploy key cannot read other repositories, including public ones.
+    - shell: bash
+      run: git -C freeink-sdk submodule update --init --recursive

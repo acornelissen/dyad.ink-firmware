@@ -14,10 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          persist-credentials: false  # the SDK token stays out of .git/config
-          submodules: recursive
-          # freeink-sdk is a private copy: read-only token for that repo.
-          token: ${{ secrets.FREEINK_SDK_TOKEN }}
+          persist-credentials: false
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -37,10 +34,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          persist-credentials: false  # the SDK token stays out of .git/config
-          submodules: recursive
-          # freeink-sdk is a private copy: read-only token for that repo.
-          token: ${{ secrets.FREEINK_SDK_TOKEN }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/checkout-sdk
+        with:
+          deploy-key: ${{ secrets.FREEINK_SDK_DEPLOY_KEY }}
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -116,11 +114,12 @@ jobs:
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          persist-credentials: false  # the SDK token stays out of .git/config
-          submodules: recursive
-          # freeink-sdk is a private copy: read-only token for that repo.
-          token: ${{ secrets.FREEINK_SDK_TOKEN }}
+          persist-credentials: false
           fetch-depth: 2
+
+      - uses: ./.github/actions/checkout-sdk
+        with:
+          deploy-key: ${{ secrets.FREEINK_SDK_DEPLOY_KEY }}
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -213,10 +212,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          persist-credentials: false  # the SDK token stays out of .git/config
-          submodules: recursive
-          # freeink-sdk is a private copy: read-only token for that repo.
-          token: ${{ secrets.FREEINK_SDK_TOKEN }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/checkout-sdk
+        with:
+          deploy-key: ${{ secrets.FREEINK_SDK_DEPLOY_KEY }}
 
       - name: Test firmware comment and measurements
         run: |
