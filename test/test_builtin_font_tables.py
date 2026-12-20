@@ -33,6 +33,19 @@ class BuiltinFontTablesTest(unittest.TestCase):
                     self.assertEqual(kind, table[1])
                     self.assertEqual(share.COMMENT.sub("", body).split(), share.COMMENT.sub("", table[3]).split())
 
+    def test_extra_manifest_is_profile_local(self):
+        source = ROOT / "lib/EpdFont/builtinFonts"
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            extra = out / "extra.h"
+            extra.write_text("#pragma once\n#include <builtinFonts/archivo_7_hint.h>\n")
+            share.generate(source, out, extra)
+            aggregate = out / "BuiltinFontsShared.generated.h"
+            self.assertIn('#include "archivo_7_hint.h"', aggregate.read_text())
+            self.assertIn("EpdBuiltinGlyph", (out / "archivo_7_hint.h").read_text())
+            share.generate(source, out)
+            self.assertNotIn("archivo_7_hint", aggregate.read_text())
+
     def test_face_that_exceeds_packed_fields_keeps_original_records(self):
         font = """static const EpdGlyph wideGlyphs[] = {
     { 8, 8, 128, -1, 8, 8, 0 },

@@ -65,9 +65,11 @@ def write_changed(path, text):
                 temp_path.unlink(missing_ok=True)
 
 
-def generate(source, output):
+def generate(source, output, extra_manifest=None):
     """Generate a profile-local aggregate and return the number of shared tables."""
     manifest = (source / "all.h").read_text(encoding="utf-8")
+    if extra_manifest:
+        manifest += "\n" + extra_manifest.read_text(encoding="utf-8").removeprefix("#pragma once\n")
     names = FACE_INCLUDE.findall(manifest)
     if not names:
         raise ValueError("no built-in font faces in all.h")
@@ -134,5 +136,6 @@ except NameError:
 else:
     source = Path(env.subst("$PROJECT_DIR")) / "lib/EpdFont/builtinFonts"
     output = Path(env.subst("$BUILD_DIR")) / "builtin_fonts"
-    generate(source, output)
+    extra = env.GetProjectOption("custom_builtin_font_manifest", "")
+    generate(source, output, Path(env.subst("$PROJECT_DIR")) / extra if extra else None)
     env.Append(CPPPATH=[str(output)], CPPDEFINES=["CROSSPOINT_PACKED_BUILTIN_FONTS"])
