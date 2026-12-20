@@ -114,3 +114,16 @@ TEST(BookSearch, TheProgressLineNeverCountsPastTheLastChapter) {
   cursor.advance(false, 0);  // the wrap
   EXPECT_EQ(book_search::chapterNumberShown(cursor), 3);
 }
+
+TEST(BookSearch, OnlyCompleteSearchesCanReportNoMatches) {
+  using book_search::Notice;
+  using book_search::notice;
+  EXPECT_EQ(notice(0, false, 0), Notice::None);
+  EXPECT_EQ(notice(book_search::PAGE_HITS, false, 0), Notice::None);
+  EXPECT_EQ(notice(book_search::MAX_HITS, false, 0), Notice::Limit);
+  EXPECT_EQ(notice(54, true, 0), Notice::Limit);
+  EXPECT_EQ(notice(0, false, 1), Notice::Skipped);
+  EXPECT_EQ(notice(5, false, 1), Notice::Skipped);
+  EXPECT_EQ(notice(book_search::MAX_HITS, false, 2), Notice::LimitAndSkipped);
+  EXPECT_EQ(notice(54, true, 2), Notice::LimitAndSkipped);
+}

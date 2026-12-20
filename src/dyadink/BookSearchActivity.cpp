@@ -29,11 +29,11 @@ namespace fui = freeink::ui;
 namespace {
 // One hit. Its text is in the session's arena, NUL-terminated.
 struct Result {
-  uint32_t offset;       // visible-text offset in the chapter
-  uint32_t text;         // where its snippet starts in the arena
+  uint32_t offset;  // visible-text offset in the chapter
+  uint32_t text;    // where its snippet starts in the arena
   uint16_t spine;
-  uint16_t labelStart;   // where the row's label starts in the snippet
-  uint16_t matchStart;   // where the phrase sits in the snippet, in bytes
+  uint16_t labelStart;  // where the row's label starts in the snippet
+  uint16_t matchStart;  // where the phrase sits in the snippet, in bytes
   uint16_t matchLength;
 };
 
@@ -55,7 +55,10 @@ struct Session {
   book_search::Cursor cursor;
   int focus = 0;
   int failedChapters = 0;  // could not be read: not searched
-  bool full = false;       // MAX_HITS or the arena reached: no more to find
+  bool arenaFull = false;
+
+  bool finished() const { return cursor.done() || arenaFull || results.size() >= book_search::MAX_HITS; }
+  book_search::Notice notice() const { return book_search::notice(results.size(), arenaFull, failedChapters); }
 };
 Session session;
 
@@ -123,7 +126,7 @@ void BookSearchActivity::onEnter() {
   RenderLock lock;
   if (epub && session.bookPath == epub->getPath() && !session.phrase.empty()) {
     // The last search in this book, at the hit last looked at.
-    state = session.cursor.done() || session.full ? State::Done : State::Paused;
+    state = session.finished() ? State::Done : State::Paused;
     rebuildRows();
     nav.selected = std::clamp(session.focus, 0, std::max(0, listCount() - 1));
   } else {
@@ -132,7 +135,20 @@ void BookSearchActivity::onEnter() {
   }
 }
 
-const char* BookSearchActivity::headerTitle() const { return tr(STR_SEARCH); }
+const char* BookSearchActivity::headerTitle() const {
+  if (state == State::Asking) return tr(STR_SEARCH);
+  switch (session.notice()) {
+    case book_search::Notice::None:
+      return tr(STR_SEARCH);
+    case book_search::Notice::Limit:
+      return tr(STR_SEARCH_LIMIT);
+    case book_search::Notice::Skipped:
+      return tr(STR_SEARCH_SKIPPED);
+    case book_search::Notice::LimitAndSkipped:
+      return tr(STR_SEARCH_LIMIT_SKIPPED);
+  }
+  return tr(STR_SEARCH);
+}
 
 BookSearchActivity::Row BookSearchActivity::rowAt(const int index) const {
   const int hits = static_cast<int>(session.results.size());
@@ -234,7 +250,7 @@ void BookSearchActivity::startSearch(const std::string& phrase) {
   session.cursor = book_search::Cursor{epub->getSpineItemsCount(), startSpine, startOffset};
   session.focus = 0;
   session.failedChapters = 0;
-  session.full = false;
+  session.arenaFull = false;
   nav.selected = 0;
   beginPage();
 }
@@ -250,8 +266,7 @@ void BookSearchActivity::beginPage() {
 }
 
 void BookSearchActivity::stopScan() {
-  if (session.results.size() >= book_search::MAX_HITS) session.full = true;
-  state = session.cursor.done() || session.full ? State::Done : State::Paused;
+  state = session.finished() ? State::Done : State::Paused;
   rebuildRows();
   requestUpdate();
 }
@@ -280,8 +295,8 @@ void BookSearchActivity::scanChapter() {
   matcher.endChapter();
   if (!read) LOG_ERR("SRCH", "Chapter %d could not be read to its end", spine);  // its hits so far still count
 
-  RenderLock lock;    // the render task reads the rows and the hits
-  rowItems.clear();   // they point at the chapter titles, which may move
+  RenderLock lock;   // the render task reads the rows and the hits
+  rowItems.clear();  // they point at the chapter titles, which may move
   if (!read) session.failedChapters++;
   const size_t firstNew = session.results.size();
   if (!found.empty()) keepChapterTitle(*epub, spine);
@@ -303,7 +318,7 @@ void BookSearchActivity::scanChapter() {
   const bool taken = session.results.size() > firstNew;
   const bool full = session.results.size() >= pageLimit;
   if (arenaFull) {
-    session.full = true;
+    session.arenaFull = true;
   } else if (sink.stoppedByKey()) {
     // The chapter was cut short: the rest of it is still to do.
     if (taken) cursor.advance(true, lastTaken);
@@ -421,9 +436,8 @@ void BookSearchActivity::render(RenderLock&& lock) {
       dual_panel::showSettingContext(tr(STR_SEARCH_FIND_MORE), session.phrase, tr(STR_HELP_SEARCH_FIND_MORE));
       break;
     case Row::NewSearch: {
-      // At the end of a search, what it could not do is said here.
       const bool ended = state == State::Done;
-      const bool nothing = ended && session.results.empty();
+      const bool nothing = ended && session.results.empty() && session.notice() == book_search::Notice::None;
       const char* help = ended && session.failedChapters > 0 ? tr(STR_HELP_SEARCH_FAILED)
                          : nothing                           ? tr(STR_HELP_SEARCH_NOTHING)
                                                              : tr(STR_HELP_SEARCH_NEW);

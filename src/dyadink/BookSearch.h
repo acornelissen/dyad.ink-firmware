@@ -14,12 +14,19 @@ namespace book_search {
 constexpr size_t PAGE_HITS = 20;  // the scan pauses after this many more
 constexpr size_t MAX_HITS = 80;   // kept for one search
 
+enum class Notice { None, Limit, Skipped, LimitAndSkipped };
+
+inline Notice notice(const size_t hits, const bool arenaFull, const int failedChapters) {
+  if (arenaFull || hits >= MAX_HITS) return failedChapters ? Notice::LimitAndSkipped : Notice::Limit;
+  return failedChapters ? Notice::Skipped : Notice::None;
+}
+
 // Where the scan is. A step is one chapter; step `spineCount` is the wrap,
 // the first chapter again up to where the reader was.
 struct Cursor {
   int spineCount = 0;
   int startSpine = 0;
-  uint32_t startOffset = 0;   // the reader's place in startSpine (visible-text offset)
+  uint32_t startOffset = 0;  // the reader's place in startSpine (visible-text offset)
   int step = 0;
   uint32_t resumeOffset = 0;  // in this step, hits before it are already listed
 
@@ -57,6 +64,8 @@ inline size_t rowLabelStart(const std::string& snippet, const size_t matchStart)
 }
 
 // The chapter to show while scanning, 1-based: the wrap is the first chapter again.
-inline int chapterNumberShown(const Cursor& cursor) { return std::min(cursor.step + 1, std::max(1, cursor.spineCount)); }
+inline int chapterNumberShown(const Cursor& cursor) {
+  return std::min(cursor.step + 1, std::max(1, cursor.spineCount));
+}
 
 }  // namespace book_search
