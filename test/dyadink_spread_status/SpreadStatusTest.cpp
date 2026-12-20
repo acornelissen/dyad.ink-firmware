@@ -57,3 +57,23 @@ TEST(SpreadStatus, FolioFollowsTheStatusBarSettings) {
   EXPECT_EQ(folio(Side::Left, 3, 16, 23, false, false), "");
   EXPECT_EQ(folio(Side::Right, 4, 16, 23, false, false), "");
 }
+
+TEST(SpreadStatus, ChapterMarkTracksPageWithinTheTextHeight) {
+  constexpr int height = 716;
+  EXPECT_EQ(spread_status::edgeOffset(1, 5, height), 0);
+  EXPECT_EQ(spread_status::edgeOffset(3, 5, height), 350);
+  EXPECT_EQ(spread_status::edgeOffset(5, 5, height) + spread_status::EDGE_HEIGHT, height);
+  EXPECT_EQ(spread_status::edgeOffset(1, 1, height) + spread_status::EDGE_HEIGHT, height);
+  EXPECT_EQ(spread_status::edgeOffset(60000, 60000, height), 700);
+}
+
+TEST(SpreadStatus, ChapterMarkAvoidsTheHingeAndUsesTheRightEdgeOnASinglePage) {
+  EXPECT_EQ(spread_status::edgeSide(true, false, false), Side::Left);
+  EXPECT_EQ(spread_status::edgeSide(true, true, false), Side::Right);
+  EXPECT_EQ(spread_status::edgeSide(true, false, true), Side::Right);
+  EXPECT_EQ(spread_status::edgeSide(true, true, true), Side::Left);
+  for (const bool mirrored : {false, true}) {
+    EXPECT_EQ(spread_status::edgeSide(false, false, mirrored), Side::Right);
+    EXPECT_EQ(spread_status::edgeSide(false, true, mirrored), Side::Right);
+  }
+}

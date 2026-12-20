@@ -424,6 +424,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // Running heads and a status bar on each panel: a spread with a page on each,
   // or the page a pin is taking from one.
   bool spreadBarsShown() const;
+  void drawChapterEdge(bool panelB, int page, int count) const;
   void toggleCompanion();
   // dip-q1f.24: a page pinned to panel B, kept as a black and white copy of
   // its panel's framebuffer in PSRAM for this reader's life. Allocated when

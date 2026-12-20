@@ -21,8 +21,9 @@ struct DisplayGroup {
 constexpr const char* LIGHT_KEYS[] = {"\x01frontlight", "frontlightRestoreOnWake", "eveningWarmth"};
 constexpr const char* SLEEP_KEYS[] = {"sleepTimeoutMinutes", "sleepScreen", "sleepScreenCoverMode",
                                       "sleepScreenCoverFilter", "quickResumeSleepScreen"};
-constexpr const char* PAGE_KEYS[] = {"spreadTurns",    "refreshFrequency", "spreadCleanup",  "fadingFix",
-                                     "screenInverted", "tallMode",         "chapterEndCard", "comicPageOrder"};
+constexpr const char* PAGE_KEYS[] = {"spreadTurns",         "refreshFrequency", "spreadCleanup",
+                                     "fadingFix",           "screenInverted",   "tallMode",
+                                     "chapterEdgeProgress", "chapterEndCard",   "comicPageOrder"};
 constexpr const char* COVER_KEYS[] = {
     "coverLayout",      "coverDeck",           "\x02coverPet",     "coverShowClock",
     "coverShowMoon",    "coverShowProgress",   "coverShowBattery", "coverShowCharging",

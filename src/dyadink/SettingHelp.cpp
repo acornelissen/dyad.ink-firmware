@@ -28,6 +28,7 @@ constexpr KeyHelp ROWS[] = {
     {"spreadTurns", StrId::STR_HELP_SPREAD_TURNS},
     {"tallMode", StrId::STR_HELP_TALL_MODE},
     {"buttonHints", StrId::STR_HELP_BUTTON_HINTS},
+    {"chapterEdgeProgress", StrId::STR_HELP_CHAPTER_EDGE_PROGRESS},
     {"chapterEndCard", StrId::STR_HELP_CHAPTER_END_CARD},
     {"eveningWarmth", StrId::STR_HELP_EVENING_WARMTH},
     {"lidBookmarks", StrId::STR_HELP_LID_BOOKMARKS},

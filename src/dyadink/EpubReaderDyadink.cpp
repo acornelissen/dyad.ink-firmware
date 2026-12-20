@@ -661,6 +661,20 @@ void EpubReaderActivity::drawWakeWord() const {
   renderer.drawText(UI_10_FONT_ID, SIDE, renderer.getScreenHeight() - 40 - hintHeight, tr(STR_WAKE_WORD_READ_ON));
 }
 
+void EpubReaderActivity::drawChapterEdge(const bool panelB, const int page, const int count) const {
+  if (!section || page < 1 || page > section->pageCount || count < 1 ||
+      buildViewportHeight < spread_status::EDGE_HEIGHT)
+    return;
+  const bool pair = dual_panel::spreadActive(renderer) && spread::isPortrait(dual_panel::orientationOf(renderer));
+  const auto side = spread_status::edgeSide(pair, panelB || pinCapturing, dual_panel::spreadMirrored(renderer));
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  const int x =
+      side == spread_status::Side::Left ? left : renderer.getScreenWidth() - right - spread_status::EDGE_WIDTH;
+  const int y = textTop(top) + spread_status::edgeOffset(page, count, buildViewportHeight);
+  renderer.fillRect(x, y, spread_status::EDGE_WIDTH, spread_status::EDGE_HEIGHT, true);
+}
+
 bool EpubReaderActivity::spreadBarsShown() const {
   return dual_panel::spreadActive(renderer) && (!panelBHeld() || pinCapturing);
 }

@@ -3354,6 +3354,7 @@ void EpubReaderActivity::renderStatusBar(const bool spreadRight) const {
   }
 
 #if FREEINK_DEVICE_DYADINK
+  if (SETTINGS.chapterEdgeProgress) drawChapterEdge(spreadRight, currentPage, static_cast<int>(pageCount));
   // dip-q1f.5: with panel B held (the companion, a pinned page, Word notes),
   // panel A carries the whole bar.
   if (spreadBarsShown()) {

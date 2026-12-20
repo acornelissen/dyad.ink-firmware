@@ -57,6 +57,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Toggle(StrId::STR_TALL_MODE, &CrossPointSettings::tallMode, "tallMode", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_BUTTON_HINTS, &CrossPointSettings::buttonHints, "buttonHints",
                            StrId::STR_CAT_DISPLAY));
+  emit(SettingInfo::Toggle(StrId::STR_CHAPTER_EDGE_PROGRESS, &CrossPointSettings::chapterEdgeProgress,
+                           "chapterEdgeProgress", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_CHAPTER_END_CARD, &CrossPointSettings::chapterEndCard, "chapterEndCard",
                            StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Toggle(StrId::STR_EVENING_WARMTH, &CrossPointSettings::eveningWarmth, "eveningWarmth",

@@ -13,6 +13,21 @@ namespace spread_status {
 
 enum class Side { Left, Right };  // panel A, panel B
 
+constexpr int EDGE_WIDTH = 3;
+constexpr int EDGE_HEIGHT = 16;
+
+// Both landscape pages have an outside right edge. In portrait the hinge
+// separates them, even when one of the panels is showing companion content.
+constexpr Side edgeSide(const bool portraitPair, const bool panelB, const bool mirrored) {
+  return !portraitPair || panelB != mirrored ? Side::Right : Side::Left;
+}
+
+// Position within the text viewport, with the final page at the very bottom.
+constexpr int edgeOffset(const int page, const int count, const int height) {
+  const int travel = std::max(0, height - EDGE_HEIGHT);
+  return count <= 1 ? travel : (std::clamp(page, 1, count) - 1) * travel / (count - 1);
+}
+
 // Panel `side`'s share of one progress bar across the spread, `panelWidth`
 // wide on each panel: panel A fills first, then panel B.
 constexpr int barFill(const Side side, const int percent, const int panelWidth) {

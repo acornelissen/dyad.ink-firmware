@@ -351,6 +351,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t lidBookmarks = 1;
   // dip-q1f.22: a chapter ending on panel A shows a card on the blank panel B (1 = on).
   uint8_t chapterEndCard = 1;
+  uint8_t chapterEdgeProgress = 0;
   // dip-q1f.20: the frontlight warms gradually through the evening (1 = on).
   uint8_t eveningWarmth = 1;
   // dip-q1f.16: in the reader, MENU + SELECT tapped bookmarks, both NEXT keys
