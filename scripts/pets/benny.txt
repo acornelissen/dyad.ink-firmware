@@ -109,12 +109,12 @@
 .........#ooooooo#......
 ..........#ooooo#.......
 ..........#oooo#........
-..........#oooo#...##.##
-.###.####.#oooo#..#oo#oo
-#ooo#oooo##ooooo#.#oo#oo
-#ooo#oooo#oooooo#.#oo#oo
-#ooo#oooo#oooooo#.#oo#oo
-.################.######
+..........#oooo#..##.##.
+.###.####.#oooo#.#oo#oo#
+#ooo#oooo##ooooo##oo#oo#
+#ooo#oooo#oooooo##oo#oo#
+#ooo#oooo#oooooo##oo#oo#
+.#######################
 == trick
 ...........#####........
 ..........#ooooo#.......
