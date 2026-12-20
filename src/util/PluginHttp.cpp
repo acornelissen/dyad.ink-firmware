@@ -11,11 +11,19 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "TaskWatchdog.h"
 #include "network/ProtectedPaths.h"
 #include "network/WifiPowerSaveGuard.h"
 
 namespace {
 constexpr size_t MAX_TOKEN_FILE_SIZE = 2 * 1024;
+
+auto watchdogPoll(const std::function<bool()>& shouldAbort) {
+  return [&shouldAbort] {
+    resetTaskWatchdogIfSubscribed();
+    return shouldAbort && shouldAbort();
+  };
+}
 
 // Resolves the caller's reused TLS session (or `tmp`) into a configured,
 // connected client, or nullptr if begin() or the connection failed.
@@ -213,9 +221,10 @@ int request(freeink::SecureHttpClient* session, const std::string& url, const st
             const std::string& body, const Headers& headers, String& out, const size_t maxResponse,
             Headers* responseHeaders, const std::function<bool()>& shouldAbort) {
   if (shouldAbort && shouldAbort()) return -1;
+  const auto poll = watchdogPoll(shouldAbort);
   WifiPowerSaveGuard psGuard;
   freeink::SecureHttpClient tmp;
-  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
+  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, poll);
   if (!httpPtr) return -1;
   if (shouldAbort && shouldAbort()) return -1;
   freeink::SecureHttpClient& http = *httpPtr;
@@ -250,7 +259,7 @@ int request(freeink::SecureHttpClient* session, const std::string& url, const st
         }
         return true;
       },
-      shouldAbort);
+      poll);
   if (responseHeaders) *responseHeaders = http.getHeaders();
   // Error statuses still return their body: OAuth device-code polling carries
   // its state ("authorization_pending") in 4xx response bodies.
@@ -266,9 +275,10 @@ int requestStream(freeink::SecureHttpClient* session, const std::string& url, co
                   const std::string& body, const Headers& headers, const StreamStart& onStart, const StreamData& onData,
                   bool& complete, const std::function<bool()>& shouldAbort) {
   complete = false;
+  const auto poll = watchdogPoll(shouldAbort);
   WifiPowerSaveGuard psGuard;
   freeink::SecureHttpClient tmp;
-  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
+  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, poll);
   if (!httpPtr) return -1;
   freeink::SecureHttpClient& http = *httpPtr;
 
@@ -289,7 +299,7 @@ int requestStream(freeink::SecureHttpClient* session, const std::string& url, co
         }
         return true;
       },
-      shouldAbort);
+      poll);
   complete = status >= 0 && !stopped && http.responseComplete();
   // An empty body never calls onData, so start here.
   if (complete && !started && !start()) complete = false;
@@ -304,9 +314,10 @@ int requestToFile(freeink::SecureHttpClient* session, const std::string& url, co
                   const std::string& body, const Headers& headers, const char* destPath, const size_t maxResponse,
                   const std::function<bool()>& shouldAbort) {
   if (shouldAbort && shouldAbort()) return -1;
+  const auto poll = watchdogPoll(shouldAbort);
   WifiPowerSaveGuard psGuard;
   freeink::SecureHttpClient tmp;
-  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
+  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, poll);
   if (!httpPtr) return -1;
   if (shouldAbort && shouldAbort()) return -1;
   freeink::SecureHttpClient& http = *httpPtr;
@@ -331,7 +342,7 @@ int requestToFile(freeink::SecureHttpClient* session, const std::string& url, co
           written += len;
           return true;
         },
-        shouldAbort);
+        poll);
     file.flush();
     // file closed at scope exit, before any Storage.remove of destPath
   }

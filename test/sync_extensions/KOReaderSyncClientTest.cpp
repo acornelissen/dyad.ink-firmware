@@ -4,6 +4,7 @@
 #include <KOReaderSyncClient.h>
 #include <RequestDeadline.h>
 #include <SecureHttpClient.h>
+#include <esp_task_wdt.h>
 
 #include <cassert>
 #include <cstdio>
@@ -20,6 +21,26 @@ KOReaderProgress upload() {
   progress.progress = "/body/p[1]";
   progress.percentage = 0.5f;
   return progress;
+}
+
+void slowSyncRequestsFeedOnlySubscribedTasks() {
+  fake::server = [](const std::string&, const std::string&, const std::string&) { return reply; };
+  fake::latencyMs = 50;
+  KOReaderProgress progress{};
+  for (bool subscribed : {false, true}) {
+    fake::watchdogSubscribed = subscribed;
+    const auto check = [subscribed](auto send) {
+      fake::watchdogFeeds = 0;
+      assert(send() == KOReaderSyncClient::OK);
+      assert(subscribed ? fake::watchdogFeeds >= 50 : fake::watchdogFeeds == 0);
+    };
+    check(KOReaderSyncClient::authenticate);
+    check(KOReaderSyncClient::createUser);
+    check([&] { return KOReaderSyncClient::getProgress("doc", progress); });
+    check([] { return KOReaderSyncClient::updateProgress(upload()); });
+  }
+  fake::watchdogSubscribed = false;
+  fake::latencyMs = 0;
 }
 
 void progressRepliesAreBounded() {
@@ -76,6 +97,7 @@ void progressRequestsStopAtTheDeadline() {
 
 int main() {
   fake::syncHeap = 100000;  // room for TLS
+  slowSyncRequestsFeedOnlySubscribedTasks();
   progressRepliesAreBounded();
   progressRequestsStopAtTheDeadline();
   std::puts("KOReader sync client tests passed");

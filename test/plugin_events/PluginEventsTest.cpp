@@ -2,6 +2,7 @@
 // client: every request shares the sleep time limit, and what was not delivered stays queued, in order.
 #include <HalStorage.h>
 #include <SecureHttpClient.h>
+#include <esp_task_wdt.h>
 
 #include <cassert>
 #include <cstdio>
@@ -10,6 +11,7 @@
 
 #include "util/BookCacheUtils.h"
 #include "util/PluginEvents.h"
+#include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
 
 namespace PluginLocations {
@@ -92,9 +94,25 @@ void sleepDeliveryStopsAtItsTimeLimit() {
   pluginevents::drain(nullptr);
   assert(fake::requestsStarted == 2 && !fake::files.count(outbox));
 }
+
+void slowPluginRequestsFeedOnlySubscribedTasks() {
+  fake::server = [](const std::string&, const std::string&) { return "{}"; };
+  fake::neverFinishes = nullptr;
+  fake::latencyMs = 50;
+  String response;
+  for (bool subscribed : {false, true}) {
+    fake::watchdogSubscribed = subscribed;
+    fake::watchdogFeeds = 0;
+    assert(pluginhttp::request(nullptr, "https://plugin.test/", "GET", "", {}, response, 128) == 200);
+    assert(subscribed ? fake::watchdogFeeds >= 50 : fake::watchdogFeeds == 0);
+  }
+  fake::watchdogSubscribed = false;
+  fake::latencyMs = 0;
+}
 }  // namespace
 
 int main() {
+  slowPluginRequestsFeedOnlySubscribedTasks();
   sleepDeliveryStopsAtItsTimeLimit();
   std::puts("Plugin event tests passed");
 }

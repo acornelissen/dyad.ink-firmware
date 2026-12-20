@@ -17,6 +17,6 @@ c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -isys
 cp lib/KOReaderSync/KOReaderSyncClient.cpp "$build_dir/"
 c++ -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -isystem "$json_dir" \
   -Itest/sync_extensions/stubs -Itest/clipping_sync/stubs -Itest/library_builder/stubs \
-  -Ilib/KOReaderSync -Ilib/RequestDeadline \
+  -Ilib/KOReaderSync -Ilib/RequestDeadline -Ilib/TaskWatchdog \
   test/sync_extensions/KOReaderSyncClientTest.cpp "$build_dir/KOReaderSyncClient.cpp" -o "$build_dir/client"
 "$build_dir/client"

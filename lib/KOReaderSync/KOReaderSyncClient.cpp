@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <RequestDeadline.h>
 #include <SecureHttpClient.h>
+#include <TaskWatchdog.h>
 
 #include <string>
 
@@ -15,6 +16,13 @@
 int KOReaderSyncClient::lastHttpCode = 0;
 
 namespace {
+bool checkDeadline() {
+  resetTaskWatchdogIfSubscribed();
+  return RequestDeadline::passed();
+}
+
+bool discardBody(const uint8_t*, size_t) { return true; }
+
 // Device identifier for CrossPoint reader
 constexpr char DEVICE_NAME[] = "CrossPoint";
 
@@ -75,7 +83,7 @@ KOReaderSyncClient::Error KOReaderSyncClient::authenticate() {
   }
   applyCustomHeaders(http);
   applyAuthHeaders(http);
-  const int httpCode = http.GET();
+  const int httpCode = http.GET(discardBody, checkDeadline);
   http.end();
   lastHttpCode = httpCode;
 
@@ -116,7 +124,8 @@ KOReaderSyncClient::Error KOReaderSyncClient::createUser() {
   applyCustomHeaders(http);
   http.addHeader("Accept", "application/vnd.koreader.v1+json");
   http.addHeader("Content-Type", "application/json");
-  const int httpCode = http.sendRequest("POST", body);
+  const int httpCode =
+      http.sendRequest("POST", reinterpret_cast<const uint8_t*>(body.data()), body.size(), discardBody, checkDeadline);
   http.end();
   lastHttpCode = httpCode;
 
@@ -156,7 +165,7 @@ KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& doc
         body.append(reinterpret_cast<const char*>(data), length);
         return true;
       },
-      &RequestDeadline::passed);
+      checkDeadline);
   lastHttpCode = httpCode;
 
   LOG_DBG("KOSync", "Get progress response: %d", httpCode);
@@ -298,9 +307,8 @@ KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgr
   applyCustomHeaders(http);
   applyAuthHeaders(http);
   http.addHeader("Content-Type", "application/json");
-  const int httpCode = http.sendRequest(
-      "PUT", reinterpret_cast<const uint8_t*>(body.data()), body.size(), [](const uint8_t*, size_t) { return true; },
-      &RequestDeadline::passed);
+  const int httpCode =
+      http.sendRequest("PUT", reinterpret_cast<const uint8_t*>(body.data()), body.size(), discardBody, checkDeadline);
   http.end();
   lastHttpCode = httpCode;
 
