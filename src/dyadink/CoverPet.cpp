@@ -152,6 +152,10 @@ bool chosen() { return character() != PET_NONE; }
 
 bool pageKept() { return cover_clock::ulpRunning() && word(ulp_pet_floor) != 0; }
 
+void forgetPage() {
+  if (cover_clock::ulpRunning()) word(ulp_pet_floor) = 0;
+}
+
 void keepPage(const Floor& floor, const PageRow& row) {
   if (!chosen() || !floorFits(floor)) return;
   const int top = floor.row - PET_HEIGHT;

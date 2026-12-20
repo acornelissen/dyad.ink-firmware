@@ -38,7 +38,7 @@ class HalCoverDisplay {
   void clear();
   // Rows [firstRow, firstRow + lines), sharp_lcd::ROW_BYTES each.
   bool writeRows(int firstRow, int lines, const uint8_t* rows);
-  // A frame, streamed a few lines at a time, with rows
+  // A frame, read completely before drawing, with rows
   // [whiteFrom, whiteFrom + whiteRows) left white, then `overlays` drawn over
   // each row.
   bool writeFrameFile(const cover_display::Frame& frame, int whiteFrom = 0, int whiteRows = 0,
@@ -96,10 +96,10 @@ void timerWakeMaintenance();
 // on a timer wake, timerWakeMaintenance().
 void chargerWakeMaintenance(bool timer);
 
-// dip-q1f.39: microseconds until the frame on the display stops being right
-// (the literary clock's next slot), for the sleep that ends in time to replace
-// it; 0 when it stays right, and never less than a minute once past. RTC
-// memory only: any sleep path may ask.
+// A successful full-page clock write also satisfies FW-19.
+void clockPageWritten();
+
+// Time left to the next full rewrite or literary slot, whichever comes first.
 uint64_t refreshWakeUs();
 
 // The display is switched off (a flat cell): no frame is kept right, so no

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "dyadink/CoverFrame.h"
+#include "dyadink/CoverRefresh.h"
 
 namespace {
 using Frame = std::vector<std::vector<uint8_t>>;
@@ -97,4 +98,43 @@ TEST(CoverFrame, AFailedSourceReadStopsTheRender) {
       });
   EXPECT_FALSE(ok);
   EXPECT_LT(rows, 536);
+}
+
+TEST(CoverRefresh, RepeatedSleepsKeepTheOriginalDeadline) {
+  using namespace cover_refresh;
+  Schedule schedule{};
+  schedule.written(MINUTE);
+  EXPECT_LE(schedule.wait(46 * MINUTE), 15 * MINUTE);
+  EXPECT_LE(schedule.wait(60 * MINUTE), MINUTE);
+  EXPECT_GT(schedule.wait(61 * MINUTE), 0u);
+}
+
+TEST(CoverRefresh, RetryOnceThenBackOffUntilAWriteSucceeds) {
+  using namespace cover_refresh;
+  Schedule schedule{};
+  schedule.failed(MINUTE);
+  EXPECT_EQ(schedule.wait(MINUTE), 5 * MINUTE);
+  schedule.failed(6 * MINUTE);
+  EXPECT_EQ(schedule.wait(6 * MINUTE), INTERVAL);
+  schedule.written(10 * MINUTE);
+  EXPECT_FALSE(schedule.due(69 * MINUTE));
+  EXPECT_TRUE(schedule.due(70 * MINUTE));
+  schedule.failed(70 * MINUTE);
+  EXPECT_EQ(schedule.wait(70 * MINUTE), 5 * MINUTE);
+}
+
+TEST(CoverRefresh, PoweredOffDisplayLeavesTheHourlyBatteryWakeAlone) {
+  const cover_refresh::Schedule off{};
+  EXPECT_EQ(off.wait(12345), 0u);
+}
+
+TEST(CoverRefresh, ChargerWakesDoNotPostponeARetry) {
+  using namespace cover_refresh;
+  Schedule schedule{};
+  schedule.failed(MINUTE);
+  schedule.failed(2 * MINUTE);
+  EXPECT_EQ(schedule.wait(2 * MINUTE), 4 * MINUTE);
+  schedule.failed(6 * MINUTE);
+  schedule.failed(21 * MINUTE);
+  EXPECT_EQ(schedule.wait(21 * MINUTE), 45 * MINUTE);
 }

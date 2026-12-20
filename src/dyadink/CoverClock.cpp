@@ -335,6 +335,7 @@ void drawMinute(const uint16_t minuteOfDay, const bool full) {
   if (large()) {
     if (full) {
       ok = writeLarge(glyphs, 0, CLOCK_LCD_HEIGHT);
+      if (ok) cover_display::clockPageWritten();
     } else {
       if (shownMinute < 0 || shownMinute / 60 != minuteOfDay / 60) {
         ok = writeLarge(glyphs, CLOCK_LARGE_HOURS_ROW, CLOCK_LARGE_DIGIT_ROWS);

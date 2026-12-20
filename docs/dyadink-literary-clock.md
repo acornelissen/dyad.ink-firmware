@@ -31,6 +31,10 @@ Then choose Settings > Display > Cover display > Literary clock.
 The cover shows a page saying how to add the pack instead when the pack is
 missing, is not one this firmware can read, or the reader's clock is not set.
 
+If the next passage cannot be read during a scheduled refresh, the reader
+clears the old passage and keeps the clock band. It retries after five minutes,
+then hourly until the pack is readable again.
+
 To build with another step, run the tool by hand:
 
 ```sh

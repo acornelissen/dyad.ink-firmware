@@ -49,6 +49,8 @@ void keepWhite(const Floor& floor);
 // Whether a page is kept for the pet: false after the ULP is loaded afresh,
 // until a page is drawn, and false with no ULP running.
 bool pageKept();
+// A failed mount cleared the page before settings could load.
+void forgetPage();
 
 // Draws the pet as it is at `minuteOfDay` (CLOCK_MINUTE_UNKNOWN when the clock
 // is not set): when its pose changed, or always with `force`, as after the

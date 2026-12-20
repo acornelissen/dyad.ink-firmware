@@ -14,6 +14,7 @@
 #include <SPI.h>
 #include <driver/gpio.h>
 #include <esp_attr.h>
+#include <esp_heap_caps.h>
 #include <esp_rtc_time.h>
 #include <esp_system.h>
 
@@ -31,6 +32,7 @@
 #include "CoverFrame.h"
 #include "CoverInfo.h"
 #include "CoverPet.h"
+#include "CoverRefresh.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "FrameOverlays.h"
@@ -40,6 +42,7 @@
 #include "PetFloor.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
+#include "activities/RenderLock.h"
 #include "pet.h"
 #include "util/Timezones.h"
 
@@ -64,7 +67,12 @@ RTC_NOINIT_ATTR uint32_t lastFrameOffset;  // where in that file the frame start
 RTC_NOINIT_ATTR uint32_t bookFrameMagic;
 RTC_NOINIT_ATTR char bookFramePath[128];   // the open book's own cover, kept across layout changes
 RTC_NOINIT_ATTR uint32_t lastRewriteTick;  // cover_clock::ticks() at the last write
-constexpr uint32_t REWRITE_MINUTES = 55;
+RTC_DATA_ATTR cover_refresh::Schedule refresh{};
+
+void noteWrite() {
+  lastRewriteTick = cover_clock::ticks();
+  refresh.written(esp_rtc_get_time_us());
+}
 
 // dip-q1f.39: when the frame on the display stops being right (the literary
 // clock's next slot), on esp_rtc_get_time_us(), which runs through deep sleep.
@@ -158,7 +166,6 @@ void rememberFrame(const Frame& frame) {
   if (!store(lastFramePath, sizeof(lastFramePath), frame.path)) return;
   lastFrameOffset = frame.offset;
   lastFrameMagic = FRAME_MAGIC;
-  lastRewriteTick = cover_clock::ticks();
 }
 
 // The frame on the display, from RTC memory (noise after a power-on or an
@@ -182,8 +189,7 @@ void markStale(const uint32_t seconds) {
 bool staleValid() { return staleMagic == STALE_MAGIC && esp_reset_reason() != ESP_RST_POWERON; }
 
 // The frame's time is up, as on the wake armed for it. Taken: a wake that
-// cannot write the next one falls back to the hourly rewrite rather than
-// waking again at once.
+// cannot write the next one uses the retry schedule instead of the expired slot.
 bool takeStale() {
   if (!staleValid() || !literary_clock::due(esp_rtc_get_time_us(), staleAtUs, STALE_SLACK_US)) return false;
   staleMagic = 0;
@@ -499,8 +505,7 @@ bool streamFrame(const Frame& frame, const cover_pet::Floor& floor,
   if (flourishing) cover_pet::keepFrameFile(floor, frame, &frameOverlays);
   if (!playFlourish(frame, flourish, frameOverlays) &&
       !coverDisplay.writeFrameFile(frame, whiteFrom, whiteRows, &frameOverlays)) {
-    // The display may still hold the old frame and its overlays, or a mix:
-    // the next sleep streams it again.
+    // A flourish may have stopped midway. Retry on the next sleep.
     overlaysShown = frame_overlays::UNKNOWN_KEY;
     return false;
   }
@@ -535,6 +540,7 @@ void showFrame(const Choice& choice, const cover_flourish::Kind flourish = cover
     }
     return;
   }
+  noteWrite();
   rememberFrame(choice.frame);
   markStale(choice.staleIn);
   cover_clock::drawNow();  // the band, in the layout that has one, sits over the frame's bottom rows
@@ -561,6 +567,7 @@ void showLayoutFrame(const Choice& choice, const cover_flourish::Kind flourish =
     }
     lastFrameMagic = 0;  // white goes on show: no older frame for a rewrite to bring back
     coverDisplay.clear();
+    noteWrite();
     overlaysShown = 0;
     staleMagic = 0;
     cover_pet::keepWhite(bandFloor());
@@ -577,7 +584,6 @@ void showLayout() {
     overlaysShown = 0;
     cover_pet::keepWhite(petFloor());
     cover_clock::drawNow();
-    lastRewriteTick = cover_clock::ticks();
     return;
   }
   showLayoutFrame(layoutFrame());
@@ -623,7 +629,7 @@ bool showCharging() {
   chargingShownMagic = CHARGING_MAGIC;
   overlaysShown = 0;  // pages other than frame files get no overlays
   staleMagic = 0;     // the layout under the screen is drawn again when it goes
-  lastRewriteTick = cover_clock::ticks();
+  noteWrite();
   cover_pet::keepPage(bandFloor(), [&view, &labels](const int row, uint8_t* out) {
     charging_page::row(view, labels.get(), row, out);
     return true;
@@ -691,7 +697,8 @@ bool HalCoverDisplay::begin(const bool extcominAt1Hz) {
 }
 
 void HalCoverDisplay::clear() {
-  if (ready_) burst(sharp_lcd::ALL_CLEAR, sizeof(sharp_lcd::ALL_CLEAR));
+  if (!ready_) return;
+  burst(sharp_lcd::ALL_CLEAR, sizeof(sharp_lcd::ALL_CLEAR));
 }
 
 bool HalCoverDisplay::writeRows(const int firstRow, const int lines, const uint8_t* rows) {
@@ -708,23 +715,19 @@ bool HalCoverDisplay::writeFrameFile(const cover_display::Frame& frame, const in
                                      frame_overlays::Overlays* overlays) {
   if (!ready_) return false;
   HalFile file;
-  if (!Storage.openFileForRead("LCD", frame.path, file) || (frame.offset > 0 && !file.seek(frame.offset))) {
+  if (!openFrame(frame, file) || (frame.offset > 0 && !file.seek(frame.offset))) return false;
+  // A short SD read must not replace half the displayed cover.
+  std::unique_ptr<uint8_t, decltype(&heap_caps_free)> pixels(
+      static_cast<uint8_t*>(heap_caps_malloc(cover_frame::FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)),
+      heap_caps_free);
+  if (!pixels || file.read(pixels.get(), cover_frame::FRAME_BYTES) != static_cast<int>(cover_frame::FRAME_BYTES))
     return false;
+  for (int row = 0; row < sharp_lcd::HEIGHT; ++row) {
+    auto* line = pixels.get() + row * sharp_lcd::ROW_BYTES;
+    if (row >= whiteFrom && row < whiteFrom + whiteRows) memset(line, 0xFF, sharp_lcd::ROW_BYTES);
+    if (overlays) frame_overlays::applyRow(*overlays, row, line);
   }
-  for (int row = 0; row < sharp_lcd::HEIGHT; row += LINES_PER_BURST) {
-    const int n = std::min(LINES_PER_BURST, sharp_lcd::HEIGHT - row);
-    const size_t bytes = static_cast<size_t>(n) * sharp_lcd::ROW_BYTES;
-    if (file.read(burstRows, bytes) != static_cast<int>(bytes)) return false;
-    for (int i = 0; i < n; ++i) {
-      if (row + i >= whiteFrom && row + i < whiteFrom + whiteRows) {
-        memset(burstRows + i * sharp_lcd::ROW_BYTES, 0xFF, sharp_lcd::ROW_BYTES);  // 1 = white
-      }
-      if (overlays) frame_overlays::applyRow(*overlays, row + i, burstRows + i * sharp_lcd::ROW_BYTES);
-    }
-    sharp_lcd::encodeBurst(row, n, burstRows, burstOut);
-    burst(burstOut, sharp_lcd::burstBytes(n));
-  }
-  return true;
+  return writeRows(0, sharp_lcd::HEIGHT, pixels.get());
 }
 
 void HalCoverDisplay::powerOff() {
@@ -746,6 +749,12 @@ void HalCoverDisplay::prepareForDeepSleep() const {
 }
 
 namespace cover_display {
+namespace {
+bool rewriteLast(bool pageNeeded = true);
+void restoreAfterCharging();
+}  // namespace
+
+void clockPageWritten() { noteWrite(); }
 
 bool showBook(const Epub& epub, bool (*shouldStop)()) {
   if (!coverDisplay.ready()) return true;
@@ -852,15 +861,24 @@ void loop() {
   // The charging screen is for the closed reader only; awake, the layout
   // comes back.
   const bool takeDown = chargingShown() && coverDisplay.ready();
-  if (takeDown) chargingShownMagic = 0;
+  if (takeDown) {
+    chargingShownMagic = 0;
+    if (!clockPage() && (applied == wanted || applied < 0)) restoreAfterCharging();
+  }
   if (applied == wanted) {
-    if (takeDown) showLayout();
+    if (!takeDown && coverDisplay.ready() && refresh.due(esp_rtc_get_time_us()) && Storage.ready()) {
+      RenderLock lock(RenderLock::Mode::Try);
+      if (!lock.ownsLock()) return;
+      if (clockPage()) {
+        cover_clock::drawNow();
+      } else if (!rewriteLast()) {
+        refresh.failed(esp_rtc_get_time_us());
+      }
+    }
     return;
   }
   const bool first = applied < 0;
   applied = wanted;
-  // cover_clock::begin() drew the large clock's page at boot.
-  if (first && clockPage()) lastRewriteTick = cover_clock::ticks();
   // dip-q1f.11: a highlight is kept on the card only while its layout can
   // show (chosen, or in a deck that turns, dip-q1f.36).
   if (!cover_deck::layoutInUse(CrossPointSettings::COVER_LAYOUT_HIGHLIGHT)) cover_info::saveHighlight("", "");
@@ -869,7 +887,7 @@ void loop() {
   // dip-q1f.23: a pet with no page kept (its ULP loaded afresh by an update)
   // gets the layout drawn again, as the first boot after a change would.
   const bool petWaits = first && cover_pet::chosen() && !cover_pet::pageKept();
-  if (!coverDisplay.ready() || (first && !takeDown && !petWaits)) return;
+  if (!coverDisplay.ready() || (first && (!petWaits || takeDown))) return;
   if (!first) cover_clock::begin();
   showLayout();
 }
@@ -945,9 +963,23 @@ namespace {
 // Brings up what a cover rewrite needs on an early wake, before setup() runs:
 // the RTC, the SD card, the settings and app state it reads, and the display's
 // bus. cover_clock::begin() draws the large clock's whole page, or the band.
-bool bringUpForRewrite() {
+bool bringUpForRewrite(bool clearObsolete) {
   halClock.begin();
-  if (!Storage.begin()) return false;
+  if (!Storage.begin()) {
+    // Without settings we cannot redraw the band. Leave its rows in place.
+    if (clearObsolete) {
+      SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
+      if (coverDisplay.begin(halClock.oneHzClockOut())) {
+        memset(burstRows, 0xFF, sizeof(burstRows));
+        for (int y = 0; y < CLOCK_BAND_FIRST_ROW; y += LINES_PER_BURST) {
+          coverDisplay.writeRows(y, std::min<int>(LINES_PER_BURST, CLOCK_BAND_FIRST_ROW - y), burstRows);
+        }
+        cover_pet::forgetPage();
+        overlaysShown = frame_overlays::UNKNOWN_KEY;
+      }
+    }
+    return false;
+  }
   // This runs before setup() loads them: the layout and band items come from
   // the settings, the book's progress from the app state.
   SETTINGS.loadFromFile();
@@ -982,16 +1014,14 @@ bool writeStoredFrame(Frame& written, const bool pageNeeded) {
       markStale(now.staleIn);
       return true;
     }
-    // No passage that may name the wrong time: white, with the band. The
-    // pack stays the last frame, so the hourly wake tries again (a card or
-    // clock error may pass); without a slot mark it waits the hour.
+    // Keep the pack for the retry, but never display a passage naming an obsolete time.
     LOG_ERR("LCD", "Literary clock: slot not written, cover left white");
     coverDisplay.clear();
     overlaysShown = 0;
     staleMagic = 0;
     cover_pet::keepWhite(bandFloor());
-    written = Frame{};
-    return true;
+    cover_clock::drawNow();
+    return false;
   }
   int firstRow = 0;
   int rows = 0;
@@ -1000,15 +1030,23 @@ bool writeStoredFrame(Frame& written, const bool pageNeeded) {
 }
 
 // The last frame again (FW-19), or the large clock's page, which
-// cover_clock::begin() drew. False when there is no frame to write.
-bool rewriteLast() {
+// cover_clock::begin() drew. False when the frame needs another attempt.
+bool rewriteLast(const bool pageNeeded) {
   Frame written;
-  if (!clockPage() && !writeStoredFrame(written, true)) return false;
-  lastRewriteTick = cover_clock::ticks();
+  if (!clockPage() && lastFrameMagic != FRAME_MAGIC) {
+    overlaysShown = 0;
+    coverDisplay.clear();
+    noteWrite();
+    cover_pet::keepWhite(bandFloor());
+    cover_clock::drawNow();
+    return true;
+  }
+  if (!clockPage() && !writeStoredFrame(written, pageNeeded)) return false;
   if (clockPage()) {
     cover_pet::keepWhite(petFloor());
     cover_pet::draw(CLOCK_MINUTE_UNKNOWN, true);
   } else {
+    noteWrite();
     // The charging screen may have been under it: streamFrame kept the pet's
     // page for any frame but the literary clock's slot, written directly.
     if (written.path == literary_clock::PATH) cover_pet::keepFrameFile(petFloor(), written);
@@ -1017,11 +1055,21 @@ bool rewriteLast() {
   return true;
 }
 
-// The hourly rewrite, the midnight one for the date under the clock, or the
-// literary clock's next slot (taken first, so it is always taken when due).
+// Do not leave the unplugged charging page up if its replacement is unreadable.
+void restoreAfterCharging() {
+  refresh.failed(esp_rtc_get_time_us());
+  if (rewriteLast() || lastFrame().path == literary_clock::PATH) return;
+  coverDisplay.clear();
+  overlaysShown = 0;
+  cover_pet::keepWhite(bandFloor());
+  cover_clock::drawNow();
+}
+
+// The hourly rewrite or the midnight one for the date under the clock.
 bool rewriteDue() {
-  return takeStale() || !cover_clock::ulpStarted() || cover_clock::ticks() - lastRewriteTick >= REWRITE_MINUTES ||
-         cover_clock::crossedMidnightSince(lastRewriteTick);
+  const uint64_t now = esp_rtc_get_time_us();
+  if (refresh.retrying) return refresh.due(now);
+  return refresh.due(now + STALE_SLACK_US) || cover_clock::crossedMidnightSince(lastRewriteTick);
 }
 }  // namespace
 
@@ -1030,29 +1078,28 @@ void chargerWakeMaintenance(const bool timer) {
   // than the hourly rewrite; with the setting off, the wake is as it was.
   const bool usb = onUsbPower(HalPowerManager::readBatteryStatus());
   if (!chargingShown() && !(usb && chargingArmedMagic == CHARGING_MAGIC)) {
-    if (timer) timerWakeMaintenance();
+    if (timer || refresh.due(esp_rtc_get_time_us())) timerWakeMaintenance();
     return;
   }
-  const bool due = timer && rewriteDue();  // before cover_clock::begin() moves on
-  if (bringUpForRewrite()) {
+  const bool unplugged = chargingShown() && !usb;
+  const bool slotExpired = timer && takeStale();
+  const bool due = slotExpired || (timer && rewriteDue()) || refresh.due(esp_rtc_get_time_us());
+  if (refresh.retrying && !due && !unplugged) return;
+  if (due && !chargingShown()) refresh.failed(esp_rtc_get_time_us());
+  if (bringUpForRewrite(unplugged || slotExpired)) {
     const bool wasShown = chargingShown();
     chargingShownMagic = 0;
     if (showCharging()) {
       // Shown; redrawn on each wake while on USB power.
     } else if (wasShown) {
-      // The layout back: with no frame yet (no book since power-on), white.
-      if (!rewriteLast()) {
-        coverDisplay.clear();
-        overlaysShown = 0;
-        // Clock (large) does not reach this line: rewriteLast() always draws it. Another layout's
-        // white page has no bar for the pet, only the band, as in showLayoutFrame().
-        cover_pet::keepWhite(bandFloor());
-        cover_clock::drawNow();
-      }
+      restoreAfterCharging();
       LOG_INF("LCD", "Charging screen taken down");
     } else if (due && rewriteLast()) {
       LOG_INF("LCD", "Hourly cover rewrite");
     }
+  } else if (chargingShown()) {
+    if (!usb && coverDisplay.ready()) chargingShownMagic = 0;
+    refresh.failed(esp_rtc_get_time_us());
   }
   Storage.prepareForDeepSleep();
 }
@@ -1063,39 +1110,30 @@ bool wordOnShow() {
 }
 
 void timerWakeMaintenance() {
-  // Count in the ULP's minute ticks; no RTC read needed to decide.
-  if (!rewriteDue()) return;
+  const bool slotExpired = takeStale();
+  if (!slotExpired && !rewriteDue()) return;
+  const bool retry = refresh.retrying;
+  refresh.failed(esp_rtc_get_time_us());  // includes SD mount and bus failures
   // dip-7cg.57: the hourly rewrite is SD and SPI bound; 80 MHz does it at a
   // fraction of 240's current. The wake ends in deep sleep, so no restore.
   setCpuFrequencyMhz(80);
-  halClock.begin();
-  if (!Storage.begin()) return;
-  // This runs before setup() loads them: the layout and band items come from
-  // the settings, the book's progress from the app state.
-  SETTINGS.loadFromFile();
-  // The timezone is not kept through deep sleep: without it the band's clock
-  // and the reading goal's day (dip-q1f.12) would follow UTC.
-  timezones::applyToClock();
-  APP_STATE.loadFromFile();
-  if (clockPage() || lastFrameMagic == FRAME_MAGIC) {
-    SPI.begin(BoardConfig::ACTIVE.display.sclk, -1, BoardConfig::ACTIVE.display.mosi, -1);
-    // begin() draws the large clock's whole page, or the band before the frame.
-    Frame written;
-    if (coverDisplay.begin(halClock.oneHzClockOut()) && cover_clock::begin() &&
-        (clockPage() || writeStoredFrame(written, false))) {
-      lastRewriteTick = cover_clock::ticks();
-      // A new slot's page is new behind the pet too.
-      if (written.path == literary_clock::PATH) cover_pet::keepFrameFile(petFloor(), written);
-      if (!clockPage()) cover_clock::drawNow();  // with the pet, over the page it kept
-      LOG_INF("LCD", "Hourly cover rewrite");
-    }
+  if (bringUpForRewrite(slotExpired) && (clockPage() || rewriteLast(retry))) {
+    LOG_INF("LCD", "Hourly cover rewrite");
   }
   Storage.prepareForDeepSleep();
 }
 
-uint64_t refreshWakeUs() { return literary_clock::waitUs(staleValid(), esp_rtc_get_time_us(), staleAtUs); }
+uint64_t refreshWakeUs() {
+  const uint64_t now = esp_rtc_get_time_us();
+  const uint64_t slot = literary_clock::waitUs(staleValid(), now, staleAtUs);
+  const uint64_t hourly = refresh.wait(now);
+  return slot ? std::min(slot, hourly) : hourly;
+}
 
-void forgetRefresh() { staleMagic = 0; }
+void forgetRefresh() {
+  staleMagic = 0;
+  refresh = {};
+}
 
 }  // namespace cover_display
 
