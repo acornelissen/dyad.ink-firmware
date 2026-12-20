@@ -295,6 +295,9 @@ struct HalMemory {
 };
 struct Activity { static constexpr uint32_t NOTHING_TIMED = UINT32_MAX; };
 """ + clean_word + r"""
+struct {
+  uint32_t visit() const { return 0; }
+} activityManager;
 struct ClipSelectionActivity {
 """ + word_box + action_helpers + watcher_class + range_text + r"""
   std::unique_ptr<SelectionWatcher> selectionWatcher;
@@ -316,6 +319,7 @@ struct ClipSelectionActivity {
   bool touchDragSelecting = false;
   bool isLookup() const { return mode != Mode::Clip; }
   struct Popup { bool isActive() const { return false; } } actionPopup;
+  uint32_t lastRenderedVisit = 0;
   int lastRenderedPageOffset = 0, lastRenderedSelected = 0, lastRenderedRangeStart = -1;
   int lastRenderedTextOffset = 0, lastRenderedTextXOffset = 0;
   bool buildSelectedText(int first, int last, std::string& text, size_t maxBytes) const;

@@ -3,7 +3,7 @@
 Compiles ClipSelectionActivity's two-handle input loop, its frame presenter and
 its incremental redraw against stubs: steps taken while a frame refreshes are
 applied together, the start never passes the end, a held key moves by line,
-Confirm saves the final range, Back cancels, and the preview sees each change once.
+Confirm saves the final range, Back cancels, and the preview returns after an overlay.
 """
 
 from pathlib import Path
@@ -45,6 +45,10 @@ harness = r"""
 #include <string>
 #include <vector>
 #include "clippings/SelectionHandles.h"
+struct {
+  uint32_t current = 0;
+  uint32_t visit() const { return current; }
+} activityManager;
 uint32_t clockMs = 0;
 uint32_t millis() { return clockMs; }
 int queueFull = 0;
@@ -142,6 +146,7 @@ struct ClipSelectionActivity {
   int confirmedFirst = -1, confirmedLast = -1;
   int fontId = 0, marginLeft = 0, marginTop = 0;
   int selectionDraws = 0;
+  uint32_t lastRenderedVisit = 0;
   int lastRenderedSelected = -1, lastRenderedRangeStart = -1, lastRenderedPageOffset = -1;
   int lastRenderedTextOffset = 0, lastRenderedTextXOffset = 0;
   HandleKeys handleKeys{};
@@ -398,6 +403,29 @@ int main() {
     // Words 22 (old cursor) and 23 (joined the range, new cursor) and their gaps, on row 4.
     assert(a.renderer.clips.size() == 2 && a.renderer.clips[0] == (std::array<int, 4>{20, 80, 75, 15}));
     assert(a.selectionDraws == 1 && a.renderer.displays == 1);
+  }
+  {  // A covering activity replaced both the selection page and its preview.
+    previews.clear();
+    auto a = make();
+    a.lastRenderedPageOffset = a.currentPageOffset;
+    a.lastRenderedSelected = a.selected;
+    a.lastRenderedRangeStart = a.rangeStart;
+    a.showFrame();
+    assert(a.renderIncremental() && a.renderer.displays == 1);
+    activityManager.current += 2;  // push and pop
+    assert(!a.renderIncremental());  // the caller must rebuild the whole page
+    a.showFrame();
+    assert(previews == (std::vector<std::string>{"0-0", "0-0"}));
+    assert(a.renderIncremental() && a.renderer.displays == 2);
+    assert(previews.size() == 2);
+
+    // A cursor move before the first paint must not patch the covering frame either.
+    a.mode = ClipSelectionActivity::Mode::Lookup;
+    a.selectionPreview = nullptr;
+    a.rangeStart = a.lastRenderedRangeStart = -1;
+    activityManager.current += 2;
+    ++a.selected;
+    assert(!a.renderIncremental());
   }
   assert(queueFull == 0);
 }

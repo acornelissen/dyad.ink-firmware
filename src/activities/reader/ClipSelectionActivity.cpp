@@ -895,6 +895,7 @@ void ClipSelectionActivity::showFrame() {
       }
     }
   }
+  lastRenderedVisit = activityManager.visit();
   if (!selectionWatcher || !selectionWatcher->presentFrame(currentPageOffset)) {
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   }
@@ -912,6 +913,11 @@ void ClipSelectionActivity::ditherGapBetween(const WordBox& a, const WordBox& b,
 }
 
 bool ClipSelectionActivity::renderIncremental() {
+  // A covering screen can replace both the page and the preview without moving the cursor.
+  if (lastRenderedVisit != activityManager.visit()) {
+    previewFirst = -1;
+    return false;
+  }
   if (actionPopup.isActive() || mappedInput.hasTouch()) return false;
   if (lastRenderedPageOffset < 0 || lastRenderedPageOffset != currentPageOffset) return false;
   const int offset = textOffset();

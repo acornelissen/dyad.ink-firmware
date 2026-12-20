@@ -54,9 +54,8 @@ class ClipSelectionActivity final : public Activity {
     handlesBound = true;
   }
 
-  // Called while a frame is drawn, before its refresh starts, when the
-  // selection changed: the text it would save, and whether that text fits the
-  // clipping limit (cut at the limit when it does not).
+  // Preview the selection on change and on return from another screen.
+  // The text is cut at the clipping limit when it does not fit.
   using SelectionPreview = void (*)(const std::string& text, bool fits);
   void setSelectionPreview(const SelectionPreview preview) { selectionPreview = preview; }
 
@@ -182,6 +181,7 @@ class ClipSelectionActivity final : public Activity {
   int touchDragStartY = 0;
   int touchDragPageEndIndex = -1;
   unsigned long touchDragPageEndHeldSince = 0;
+  uint32_t lastRenderedVisit = 0;
   int lastRenderedSelected = -1;
   int lastRenderedRangeStart = -1;
   int lastRenderedPageOffset = -1;
