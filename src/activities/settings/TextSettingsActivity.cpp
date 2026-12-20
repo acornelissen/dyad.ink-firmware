@@ -353,7 +353,7 @@ void TextSettingsActivity::drawChrome() {
     const int top = safeArea.y + dyadink_hints::TAB_H + metrics_.verticalSpacing;
     const Rect page{safeArea.x, top, safeArea.width - dyadink_hints::SIDE_W, safeArea.y + safeArea.height - top};
     textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding, metrics_.verticalSpacing, page,
-                                labelBuf, /*paragraphs=*/64);
+                                labelBuf, /*paragraphs=*/64, previewSample_.c_str());
     const uint32_t hash = dual_panel::imageHash(dual_panel::PANEL_A);
     if (hash != previewHash_) {
       dual_panel::copyFromPanelA();
@@ -374,7 +374,7 @@ void TextSettingsActivity::drawChrome() {
   const int clipBottom = std::min(previewBounds.y + previewBounds.height, savedY + savedHeight);
   renderer.setClipRect(clipLeft, clipTop, std::max(0, clipRight - clipLeft), std::max(0, clipBottom - clipTop));
   textsettings::renderPreview(renderer, previewLayout_, metrics_.previewPadding, metrics_.verticalSpacing,
-                              previewBounds, labelBuf);
+                              previewBounds, labelBuf, /*paragraphs=*/2, nullptr);
   renderer.setClipRect(savedX, savedY, savedWidth, savedHeight);
 }
 

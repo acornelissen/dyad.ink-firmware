@@ -115,5 +115,12 @@ class TextSettingsActivity final : public UiTabListActivity {
   ThemeMetrics metrics_ = {};
   int afterHeader = 0;
   int previewHeight = 0;
-  uint32_t previewHash_ = 0;  // dyad.ink: the preview last copied to panel B
+#if FREEINK_DEVICE_DYADINK
+  uint32_t previewHash_ = 0;  // the preview last copied to panel B
+  std::string previewSample_;
+
+ public:
+  // Set once before the activity starts. The layout cache keeps this text throughout the visit.
+  void setPreviewSample(std::string sample) { previewSample_.swap(sample); }
+#endif
 };

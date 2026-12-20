@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "dyadink/LastLine.h"
+#include "dyadink/TypographySample.h"
 
 using last_line::Word;
 
@@ -207,4 +208,20 @@ TEST(LastLine, ADialogueTagStaysWithItsLine) {
   EXPECT_EQ(last_line::lastSentence("Go. Stop! he cried.", 240), "Stop! he cried.");
   // A capital after it is a new sentence, as before.
   EXPECT_EQ(last_line::lastSentence("Where now? She did not know.", 240), "She did not know.");
+}
+
+TEST(TypographySample, EmptyAndBlankPagesLeaveTheTranslatedSampleInUse) {
+  EXPECT_TRUE(typography_sample::paragraph({}).empty());
+  EXPECT_TRUE(typography_sample::paragraph({{"  \t\n ", false, true, false}}).empty());
+}
+
+TEST(TypographySample, RejoinsSplitWordsAndFlattensParagraphsForThePreviewEngine) {
+  EXPECT_EQ(typography_sample::paragraph(
+                {{"read-", true, true, false}, {"ing", false, true, false}, {"again", false, true, true}}),
+            "reading again");
+}
+
+TEST(TypographySample, InsertedSpacesCannotSplitTheLastCharacter) {
+  const std::string first(typography_sample::MAX_BYTES - 2, 'a');
+  EXPECT_EQ(typography_sample::paragraph({{first, false, false, false}, {"é", false, true, false}}), first);
 }

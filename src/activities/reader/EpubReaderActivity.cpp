@@ -400,6 +400,14 @@ int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
   return static_cast<int>(std::clamp(fraction, 0.0f, 1.0f) * 100.0f + 0.5f);
 }
 
+std::unique_ptr<Activity> EpubReaderActivity::makeTextSettings() {
+  auto settings = std::make_unique<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry());
+#if FREEINK_DEVICE_DYADINK
+  settings->setPreviewSample(typographySample());
+#endif
+  return settings;
+}
+
 void EpubReaderActivity::openReaderMenu() {
   clearQueuedTurns();
   if (usesToolbarMenu()) {
@@ -1427,9 +1435,9 @@ void EpubReaderActivity::loop() {
     int queued = forward ? pending : -pending;
     int held = 0;
     if (forward) {
-      const auto turns = splitQueuedForwardTurnsBy(pagesPerForwardTurn(), queued,
-                                                   section->isBuilding() || section->isPartial(),
-                                                   section->currentPage, section->pageCount);
+      const auto turns =
+          splitQueuedForwardTurnsBy(pagesPerForwardTurn(), queued, section->isBuilding() || section->isPartial(),
+                                    section->currentPage, section->pageCount);
       queued = turns.now;
       held = turns.held;
     }
@@ -1718,21 +1726,19 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
 #endif
     case EpubReaderMenuActivity::MenuAction::TEXT_SETTINGS: {
-      startActivityForResult(std::make_unique<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry(),
-                                                                    TextSettingsActivity::Tab::Family),
-                             [this](const ActivityResult&) {
-                               {
-                                 RenderLock lock;
-                                 if (section) {
-                                   rememberCurrentContentOffset();
-                                   cachedSpineIndex = currentSpineIndex;
-                                   cachedChapterTotalPageCount = section->pageCount;
-                                   nextPageNumber = section->currentPage;
-                                 }
-                                 section.reset();
-                               }
-                               openReaderMenu();
-                             });
+      startActivityForResult(makeTextSettings(), [this](const ActivityResult&) {
+        {
+          RenderLock lock;
+          if (section) {
+            rememberCurrentContentOffset();
+            cachedSpineIndex = currentSpineIndex;
+            cachedChapterTotalPageCount = section->pageCount;
+            nextPageNumber = section->currentPage;
+          }
+          section.reset();
+        }
+        openReaderMenu();
+      });
       break;
     }
     case EpubReaderMenuActivity::MenuAction::BLUETOOTH:
@@ -3824,15 +3830,13 @@ void EpubReaderActivity::handleOverlayInput() {
           RenderLock lock;  // the picker paints the framebuffer next
           settleOverlayRefresh();
         }
-        startActivityForResult(std::make_unique<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry(),
-                                                                      TextSettingsActivity::Tab::Family),
-                               [this](const ActivityResult&) {
-                                 applyReaderTextSettings();
-                                 overlay = Overlay::Text;  // back to the Text panel
-                                 panelIndex = 0;
-                                 if (toolbarUi) toolbarUi->begin();  // the picker drew its own FUI screen
-                                 requestUpdate();                    // re-render page + Text panel
-                               });
+        startActivityForResult(makeTextSettings(), [this](const ActivityResult&) {
+          applyReaderTextSettings();
+          overlay = Overlay::Text;  // back to the Text panel
+          panelIndex = 0;
+          if (toolbarUi) toolbarUi->begin();  // the picker drew its own FUI screen
+          requestUpdate();                    // re-render page + Text panel
+        });
       } else if (panelIndex == 4) {
         // Focus Reading is a genuine on/off: a tap toggles and applies live.
         SETTINGS.focusReadingEnabled = SETTINGS.focusReadingEnabled ? 0 : 1;

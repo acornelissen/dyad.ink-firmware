@@ -38,8 +38,8 @@ struct PreviewLayout {
 };
 
 // Draws the sample-text pane via the reader engine, reusing layout across redraws.
-// The caption is borrowed for this draw; only the sample layout is cached.
+// The sample stays fixed for this layout's lifetime. Null or empty selects the translated sample.
 void renderPreview(const GfxRenderer& renderer, PreviewLayout& layout, int previewPadding, int labelGap, Rect bounds,
-                   const char* caption, int paragraphs = 2);
+                   const char* caption, int paragraphs, const char* sample);
 
 }  // namespace textsettings

@@ -240,6 +240,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // released the section.
   ChapterPosition chapterPosition() const;
   int bookPercentFor(const ChapterPosition& position) const;
+  std::unique_ptr<Activity> makeTextSettings();
   void openReaderMenu();
   // Toolbar reader menu (see Overlay above).
   bool usesToolbarMenu() const;
@@ -345,6 +346,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void saveLastLineForCover() const;
   void saveHomePlace() const;
   std::string lastLineHere() const;
+  std::string typographySample() const;
   // Takes lastLineReleased while the page can be read, when the cover may show it.
   void keepLastLineForRelease();
   // The line for the place, taken when the section was released for a child screen.
@@ -396,7 +398,7 @@ class EpubReaderActivity final : public ReaderActivity {
   std::atomic<bool> spreadGreySkipped{false};
   // The next render redraws both panels: the turn a grey was skipped for never came.
   std::atomic<bool> spreadRedrawOwed{false};
-  int pagesUntilFullRefreshB = 0;   // panel B's cleanup count; panel A's is pagesUntilFullRefresh
+  int pagesUntilFullRefreshB = 0;  // panel B's cleanup count; panel A's is pagesUntilFullRefresh
   // dip-q1f.5: panel B shows the companion (chapter map, highlights) and the
   // book is read one page at a time on panel A.
   bool companionShown = false;

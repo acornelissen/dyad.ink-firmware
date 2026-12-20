@@ -108,7 +108,9 @@ namespace textsettings {
   struct PreviewLayout {};
 """ + preview_caption + r"""
 }
+""" + method(tokens, "inline const freeink::ui::TextStyle& listLabelText(") + r"""
 struct UiTabListActivity {
+  GfxRenderer renderer;
   struct { bool touch = false; bool hasTouch() const { return touch; } } mappedInput;
   int tabPillMaxPad = 0, selected = 0;
   int tabCount() const { return 4; }
@@ -125,7 +127,6 @@ struct TextSettingsActivity : UiTabListActivity {
   enum class Tab { Family, Size, Layout, Style };
   Tab tab_ = Tab::Layout;
   int activeTab() const override { return static_cast<int>(tab_); }
-  GfxRenderer renderer;
   ThemeMetrics metrics_;
   int afterHeader = 0, previewHeight = 0;
   struct Entry { std::string name; };

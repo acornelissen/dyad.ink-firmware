@@ -92,6 +92,7 @@
 #include "dyadink/ReadingLogKept.h"
 #include "dyadink/SpreadLayout.h"
 #include "dyadink/SpreadStatusBar.h"
+#include "dyadink/TypographySample.h"
 #include "dyadink/WakeWord.h"
 #include "fontIds.h"
 #include "util/BookmarkFile.h"
@@ -149,7 +150,8 @@ void EpubReaderActivity::saveCoverHighlight() const {
   cover_info::saveHighlight(bookPath, text);
 }
 
-std::string EpubReaderActivity::pageText(const Page& page, bool* const startsParagraph) {
+namespace {
+std::vector<last_line::Word> pageWords(const Page& page, size_t maxWords, size_t bytesLeft) {
   // The words are joined by their places in the source, so a word split at an
   // italic stays whole.
   std::vector<last_line::Word> words;
@@ -159,11 +161,28 @@ std::string EpubReaderActivity::pageText(const Page& page, bool* const startsPar
     if (!block) continue;
     const uint16_t count = block->wordCount();
     for (uint16_t i = 0; i < count; ++i) {
+      const size_t length = block->wordTextLen(i);
+      if (words.size() >= maxWords || length > bytesLeft) return words;
+      bytesLeft -= length;
       const auto source = block->wordSourceRange(i);
-      words.push_back({std::string(block->wordText(i), block->wordTextLen(i)), block->wordHasDiscretionaryHyphen(i),
-                       i + 1 == count, block->wordStartsParagraph(i), source.start, source.end});
+      words.push_back({std::string(block->wordText(i), length), block->wordHasDiscretionaryHyphen(i), i + 1 == count,
+                       block->wordStartsParagraph(i), source.start, source.end});
     }
   }
+  return words;
+}
+}  // namespace
+
+std::string EpubReaderActivity::typographySample() const {
+  RenderLock lock;
+  if (!section || !dual_panel::present()) return {};
+  const auto page = section->loadPage(section->currentPage);
+  if (!page) return {};
+  return typography_sample::paragraph(pageWords(*page, typography_sample::MAX_WORDS, typography_sample::MAX_BYTES));
+}
+
+std::string EpubReaderActivity::pageText(const Page& page, bool* const startsParagraph) {
+  const auto words = pageWords(page, SIZE_MAX, SIZE_MAX);
   if (startsParagraph) *startsParagraph = !words.empty() && words.front().startsParagraph;
   return last_line::joinWords(words);
 }
@@ -1284,7 +1303,7 @@ bool EpubReaderActivity::onButtonChord(const ButtonChord chord) {
   pendingManualTurn = 0;  // a turn queued by the chord's first key
   turnQueuedInRender = false;
   queuedTurnsDropped();
-  tripleClick.reset();    // dip-q1f.26: and the clicks its first key began
+  tripleClick.reset();  // dip-q1f.26: and the clicks its first key began
   turnUndo.disarm();
   {
     // dip-7cg.76.4: and the pages its press loaded. A render under way frees them as it ends.
