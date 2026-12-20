@@ -90,9 +90,10 @@ and open source, and private until they are ready for public use.
 
 ### Updates
 
-- Settings > System > Check for updates fetches the latest release of this
-  repository over Wi-Fi; an SD card update takes a `.bin` from the card.
-- Both install only images tagged for dyad.ink
+- Use the SD card updater in Settings > System with a trusted `.bin` file,
+  or flash over USB. Network updates are disabled on dyad.ink until a
+  signed public feed is available. On 0.2.0, avoid Check for updates.
+- The SD updater accepts only images tagged for dyad.ink
   (`src/network/FirmwareBoardTag.h`). That stops a build for another board
   from driving the wrong pins. It is not a lock: the hardware stays open, and
   you can flash your own build over USB at any time.
@@ -159,12 +160,13 @@ dyad.ink numbers its releases on its own, from `[dyadink] version` in
 `<version>-dev`.
 
 To release, bump that version, then publish a GitHub release tagged with it
-(`0.2.0` or `v0.2.0`). The release workflow checks the tag, builds
+(`0.2.0` or `v0.2.0`). When enabled, the release workflow checks the tag, builds
 `dyadink-release`, checks it carries no bench code and attaches
-`dyadink-<version>.bin`, the file Check for updates looks for, and
+`dyadink-<version>.bin` for SD updates and
 `dyadink-<version>-licenses.txt`, the third-party licence notices for that
-build. The release build has no bench commands, no serial commands and no
-serial log.
+build. While the workflow is disabled, build locally, run
+`scripts/check_release_image.sh` and attach the verified binary and notices
+manually. The release build has no bench commands, serial commands or serial log.
 
 ## The bench
 

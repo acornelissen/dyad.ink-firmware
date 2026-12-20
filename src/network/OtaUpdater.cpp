@@ -5,6 +5,7 @@
 // ip4_addr.h unless seen first. Pin this order; clang-format would otherwise sort
 // the local header last and break the build.
 #include "HttpDownloader.h"
+#include <BoardConfig.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <ReleaseJsonParser.h>
@@ -18,26 +19,31 @@
 #include "FirmwareBoardTag.h"
 #include "FirmwareFlasher.h"
 
-namespace {
 #if FREEINK_DEVICE_DYADINK
-// dip-7cg.68: dyad.ink releases its own builds, versioned on their own, each
-// with one dyadink-<version>.bin (.github/workflows/release.yml).
-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/acornelissen/dyad.ink-firmware/releases/latest";
+// No network update code until dyad.ink has a signed public feed.
+bool OtaUpdater::enabled() { return false; }
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() { return NO_UPDATE; }
+OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback, void*) { return NO_UPDATE; }
+bool OtaUpdater::isUpdateNewer() const { return false; }
+const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 #else
+namespace {
 constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
-#endif
 
 // A tag of v1.2.3 names version 1.2.3.
 const char* versionOf(const char* tag) { return (tag[0] == 'v' || tag[0] == 'V') ? tag + 1 : tag; }
 }  // namespace
 
+bool OtaUpdater::enabled() { return !BoardConfig::isPicco(); }
+
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  if (!enabled()) return NO_UPDATE;
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.
   // Buffering the whole body in a std::string would add a growing allocation
   // on top of the TLS session's heap during the fetch; with -fno-exceptions an
-  // OOM there aborts. fetchUrl handles the verified-https GET, redirects, and
+  // OOM there aborts. fetchUrl handles the GET, redirects, and
   // User-Agent (see HttpDownloader).
   // Heap-allocated: the parser embeds a 2 KB JSON token buffer.
   auto releaseParserPtr = makeUniqueNoThrow<ReleaseJsonParser>();
@@ -63,11 +69,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
       offset++;
       if (releaseParser.foundTag()) {
-#if FREEINK_DEVICE_DYADINK
-        snprintf(assetName, sizeof(assetName), "dyadink-%s.bin", versionOf(releaseParser.getTagName()));
-#else
         snprintf(assetName, sizeof(assetName), "crosspoint-%s%s.bin", releaseParser.getTagName(), assetSuffix);
-#endif
         releaseParser.setFirmwareAssetName(assetName);
         assetNameSet = true;
       }
@@ -150,6 +152,7 @@ bool OtaUpdater::isUpdateNewer() const {
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 
 OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgress, void* ctx) {
+  if (!enabled()) return NO_UPDATE;
   if (!isUpdateNewer()) {
     return UPDATE_OLDER_ERROR;
   }
@@ -257,3 +260,4 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   LOG_INF("OTA", "Update completed");
   return OK;
 }
+#endif

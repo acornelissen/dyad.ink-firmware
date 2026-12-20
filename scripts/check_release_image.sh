@@ -12,5 +12,11 @@ for marker in KEY_OK BOOTMARKS SCREENSHOT_START OTASTATE; do
     status=1
   fi
 done
+# No network updates until the feed authenticates its firmware.
+if grep -aFq 'api.github.com/repos/acornelissen/dyad.ink-firmware/releases/latest' "$image" ||
+   grep -aFq 'api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest' "$image"; then
+  echo "release image carries a network update feed" >&2
+  status=1
+fi
 [ "$status" -eq 0 ] && echo "release image: no bench code"
 exit "$status"
