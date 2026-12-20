@@ -4,34 +4,43 @@
 
 #include <string>
 
-// A file written beside the old one (path.part) and renamed over it, so a
-// failed write leaves no file rather than a torn or an older one.
 namespace replace_file {
 
-// True when `data` is whole in `path`. On false `path` is gone and no .part
-// is left.
-inline bool write(const char* tag, const char* path, const std::string& data) {
+// Applies until the new file closes successfully. SdFat cannot replace a
+// file, so a failed rename after removing the old one can still leave none.
+enum class OnFailure { KeepOld, DropOld };
+
+template <typename Writer>
+bool writeWith(const char* tag, const char* path, OnFailure failure, Writer writeContents,
+               void (*beforeReplace)(const char*) = nullptr) {
   const std::string partPath = std::string(path) + ".part";
   bool ok = false;
   {
     HalFile out;
     if (Storage.openFileForWrite(tag, partPath, out)) {
-      ok = out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
-      ok = out.close() && ok;  // dip-7cg.61: a failed close must not replace the file
+      ok = writeContents(out);
+      ok = out.close() && ok;
     }
   }
   if (!ok) {
     // The torn .part goes first: boot recovery would rename a lone .part in.
     Storage.remove(partPath.c_str());
-    Storage.remove(path);
+    if (failure == OnFailure::DropOld) Storage.remove(path);
     return false;
   }
+  if (beforeReplace) beforeReplace(path);
   Storage.remove(path);
   if (!Storage.rename(partPath.c_str(), path)) {
     Storage.remove(partPath.c_str());
     return false;
   }
   return true;
+}
+
+inline bool write(const char* tag, const char* path, OnFailure failure, const std::string& data) {
+  return writeWith(tag, path, failure, [&](HalFile& out) {
+    return out.write(reinterpret_cast<const uint8_t*>(data.data()), data.size()) == data.size();
+  });
 }
 
 }  // namespace replace_file

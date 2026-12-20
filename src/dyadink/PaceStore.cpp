@@ -12,6 +12,8 @@
 #include <functional>
 #include <string>
 
+#include "ReplaceFile.h"
+
 namespace pace_store {
 
 namespace {
@@ -19,21 +21,9 @@ namespace {
 // a pulled card mid-write leaves the last file (or, between the remove and
 // the rename, none), never a torn one.
 bool writeRecord(const char* path, const void* record, const size_t size) {
-  const std::string part = std::string(path) + ".part";
-  bool ok = false;
-  {
-    HalFile out;
-    if (Storage.openFileForWrite("PACE", part, out)) {
-      ok = out.write(static_cast<const uint8_t*>(record), size) == size;
-      ok = out.close() && ok;
-    }
-  }
-  if (ok) {
-    Storage.remove(path);
-    ok = Storage.rename(part.c_str(), path);
-  }
-  if (!ok) Storage.remove(part.c_str());
-  return ok;
+  return replace_file::writeWith("PACE", path, replace_file::OnFailure::KeepOld, [&](HalFile& out) {
+    return out.write(static_cast<const uint8_t*>(record), size) == size;
+  });
 }
 
 constexpr char PATH[] = "/.crosspoint/pace.bin";

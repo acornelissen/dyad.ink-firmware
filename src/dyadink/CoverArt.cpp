@@ -11,6 +11,7 @@
 #include <new>
 
 #include "JacketPattern.h"
+#include "ReplaceFile.h"
 
 namespace cover_art {
 namespace {
@@ -58,32 +59,23 @@ bool buildFrame(const std::string& bmpPath, const std::string& outPath, const co
   std::unique_ptr<uint8_t[]> rowBuffer(new (std::nothrow) uint8_t[cover.getRowBytes()]);
   if (!rowBuffer) return false;
 
-  // Built beside the cache file and renamed over it, so an interrupted build
-  // never leaves a frame that reads as complete.
-  const std::string partPath = outPath + ".part";
-  // The sink captures this alone, so it fits std::function's inline storage.
-  struct Rows {
-    HalFile file;
-    bool (*shouldStop)();
-    bool stopped;
-  } rows{HalFile(), shouldStop, false};
-  if (!Storage.openFileForWrite("COV", partPath, rows.file)) return false;
-  bool ok = cover_frame::render(
-      cover.getWidth(), cover.getHeight(), fit,
-      [&](const int y, uint8_t* gray) { return cover.readRowGray(y, gray, rowBuffer.get()) == BmpReaderError::Ok; },
-      [&rows](int, const uint8_t* row) {
-        rows.stopped = rows.shouldStop && rows.shouldStop();
-        return !rows.stopped && rows.file.write(row, cover_frame::ROW_BYTES) == cover_frame::ROW_BYTES;
-      });
-  ok = rows.file.close() && ok;  // dip-7cg.61: a failed close must not replace the frame
-  if (ok) {
-    Storage.remove(outPath.c_str());
-    ok = Storage.rename(partPath.c_str(), outPath.c_str());
-  }
-  if (!ok) {
-    Storage.remove(partPath.c_str());
-    if (!rows.stopped) LOG_ERR("COV", "Cover display frame build failed: %s", bmpPath.c_str());
-  }
+  bool stopped = false;
+  const bool ok = replace_file::writeWith("COV", outPath.c_str(), replace_file::OnFailure::KeepOld, [&](HalFile& out) {
+    // A single capture keeps the sink in std::function's inline storage.
+    struct Rows {
+      HalFile& file;
+      bool (*shouldStop)();
+      bool& stopped;
+    } rows{out, shouldStop, stopped};
+    return cover_frame::render(
+        cover.getWidth(), cover.getHeight(), fit,
+        [&](const int y, uint8_t* gray) { return cover.readRowGray(y, gray, rowBuffer.get()) == BmpReaderError::Ok; },
+        [&rows](int, const uint8_t* row) {
+          rows.stopped = rows.shouldStop && rows.shouldStop();
+          return !rows.stopped && rows.file.write(row, cover_frame::ROW_BYTES) == cover_frame::ROW_BYTES;
+        });
+  });
+  if (!ok && !stopped) LOG_ERR("COV", "Cover display frame build failed: %s", bmpPath.c_str());
   return ok;
 }
 

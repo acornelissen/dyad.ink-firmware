@@ -220,32 +220,22 @@ bool writeFrame(Draw draw, std::string& outPath, const char* path = FRAME_PATH, 
     renderer.setOrientation(orientation);
   }
 
-  // Written beside the frame and renamed over it, as cover_art does.
-  const std::string partPath = std::string(path) + ".part";
-  bool ok = false;
-  {
-    HalFile out;
-    if (!Storage.openFileForWrite("COV", partPath, out)) return false;
+  const auto writeRows = [&](HalFile& out) {
     uint8_t row[cover_frame::ROW_BYTES];
-    ok = true;
-    for (int y = 0; y < cover_frame::HEIGHT && ok; ++y) {
+    for (int y = 0; y < cover_frame::HEIGHT; ++y) {
       if (!ownRow(y, row)) cover_page::rowFromStrip(strip.get(), rowBytes, y, row);
-      ok = out.write(row, sizeof(row)) == sizeof(row);
+      if (out.write(row, sizeof(row)) != sizeof(row)) return false;
     }
-    ok = out.close() && ok;  // dip-7cg.61: a failed close must not replace the frame
-  }
-  if (ok) {
-    // dip-ina: the old frame goes, and with it any progress bar the pet stood
-    // on; buildFrame records the bar again when its page has one.
-    if (strcmp(path, FRAME_PATH) == 0) {
+    return true;
+  };
+  const auto forgetBar = [](const char* framePath) {
+    // The old frame goes, and with it any progress bar the pet stood on.
+    if (strcmp(framePath, FRAME_PATH) == 0) {
       barMagic = 0;
       barWrittenThisBoot = true;
     }
-    Storage.remove(path);
-    ok = Storage.rename(partPath.c_str(), path);
-  }
-  if (!ok) {
-    Storage.remove(partPath.c_str());
+  };
+  if (!replace_file::writeWith("COV", path, replace_file::OnFailure::KeepOld, writeRows, forgetBar)) {
     LOG_ERR("COV", "Cover text frame write failed");
     return false;
   }
@@ -561,7 +551,7 @@ void saveHighlight(const std::string& bookPath, const std::string& text) {
     return;
   }
   // A failed write leaves no highlight rather than an older one.
-  if (!replace_file::write("COV", HIGHLIGHT_PATH, bookPath + "\n" + tidied)) {
+  if (!replace_file::write("COV", HIGHLIGHT_PATH, replace_file::OnFailure::DropOld, bookPath + "\n" + tidied)) {
     LOG_ERR("COV", "Cover highlight write failed");
   }
 }
@@ -585,7 +575,8 @@ void saveLastLine(const std::string& bookPath, const std::string& line) {
     return;
   }
   // A failed write leaves no line rather than an older one.
-  if (!replace_file::write("COV", LAST_LINE_PATH, bookPath + "\n" + line.substr(0, last_line::MAX_BYTES))) {
+  if (!replace_file::write("COV", LAST_LINE_PATH, replace_file::OnFailure::DropOld,
+                           bookPath + "\n" + line.substr(0, last_line::MAX_BYTES))) {
     LOG_ERR("COV", "Last line write failed");
   }
 }
