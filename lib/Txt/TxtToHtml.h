@@ -36,5 +36,4 @@ class TxtToHtml {
   // ZipFile::readFileToStream); otherwise it is a write failure.
   static bool stream(std::string_view filename, void* readerCtx, int (*readFn)(void* ctx, uint8_t* buf, size_t size),
                      Print& out, bool allowEarlyStop = false);
-  static bool stream(std::string_view filename, std::string_view content, Print& out);
 };

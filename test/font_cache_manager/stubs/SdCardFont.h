@@ -22,8 +22,6 @@ class SdCardFont {
     return 0;
   }
   uint8_t resolveStyle(uint8_t style) const { return resolvedStyles[style & 0x03]; }
-  void logStats(const char*) {}
-  void resetStats() {}
 
   PrewarmCall prewarmCalls[16] = {};
   int prewarmCallCount = 0;
