@@ -21,9 +21,9 @@
 #include "RecentBooksStore.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/CatalogScreens.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
-#include "components/icons/headerIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
 #include "dyadink/DualPanel.h"
@@ -974,56 +974,24 @@ void LibraryListActivity::formatAuthorHeading(const std::string& author, std::st
 }
 
 void LibraryListActivity::buildHeader(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
 #if FREEINK_DEVICE_DYADINK
   // dip-7cg.55.5: Dyadell's header like every other screen; search is the
   // side key's hint on a button board, so it needs no icon here.
+  const auto& metrics = UITheme::getInstance().getMetrics();
   if (metrics.listSelectionStyle == 4) {
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                    headerTitle());
     return;
   }
 #endif
-  const auto& theme = screen.theme();
-  fui::HeaderProps header;
-  header.title = headerTitle();
-  header.titleText = theme.titleText;
-  header.titleText.align = theme.headerTitleAlign;
-  header.sidePadding = theme.headerSidePadding;
-  header.minTouchSize = theme.minTouchSize;
-  header.styles = theme.popup;
-  if (header.styles.normal.border.kind == fui::PaintKind::None && theme.headerUnderline > 0) {
-    header.styles.normal.border = fui::Paint::solid(fui::Color::Black);
-    header.styles.normal.borderWidth = theme.headerUnderline;
-  }
-  header.trailingStyles = fui::plainStyles(fui::Paint::solid(fui::Color::Black));
-  header.borderEdges = fui::EdgeBottom;
-  // Same battery/clock band as every GUI.drawHeader screen; the header
-  // heights are unified across themes, so the buttons derive from the band.
-  GUI.applyHeaderStatus(renderer, header);
-  if (mappedInput.hasTouch()) {
-    header.leadingIcon = fui::bitmapFromIcon(icon_header_back_32);
-    header.leadingAction = ACTION_BACK;
-  }
+  CatalogHeaderButton search;
+  CatalogHeaderButton rebuild;
   if (!degraded) {
-    // Keep both touch actions together on the right; button boards reach
-    // rebuild through the row options menu.
-    header.trailingIcon = fui::bitmapFromIcon(icon_search_32);
-    header.trailingAction = ACTION_SEARCH;
-    if (mappedInput.hasTouch()) {
-      header.trailingAdjacentIcon = fui::bitmapFromIcon(icon_refresh_cw_32);
-      header.trailingAdjacentAction = ACTION_REBUILD;
-    }
-    // Vertical placement comes from applyHeaderStatus: buttons center on the
-    // unified band.
+    search = {fui::bitmapFromIcon(icon_search_32), ACTION_SEARCH};
+    // Button boards reach rebuild through the row options menu.
+    if (mappedInput.hasTouch()) rebuild = {fui::bitmapFromIcon(icon_refresh_cw_32), ACTION_REBUILD};
   }
-  const auto frameRect = screen.frame().screen();
-  // Header and tabs share a screen-relative boundary, independent of bezel insets.
-  const fui::Rect band = BaseTheme::headerBand(renderer,
-                                               fui::Rect{frameRect.x, static_cast<int16_t>(metrics.topPadding),
-                                                         frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
-                                               header);
-  fui::header(screen.frame(), band, header);
+  catalogScreenHeader(screen, renderer, headerTitle(), search, rebuild, ACTION_BACK);
 }
 
 void LibraryListActivity::buildScreen(UiScreen& screen) {
