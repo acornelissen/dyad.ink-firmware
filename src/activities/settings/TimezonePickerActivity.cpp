@@ -44,16 +44,12 @@ void TimezonePickerActivity::activateIndex(const int index) {
 }
 
 void TimezonePickerActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                static_cast<int16_t>(metrics.buttonHintsHeight), 0});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  screen.setContentMarginFromScreen(fullWidthContentMargin());
 
-  fui::ListProps props;
+  fui::ListProps props = makeListProps();
   props.items = rowItems_.data();
   props.count = static_cast<uint16_t>(rowItems_.size());
   props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;
   props.labelText = listLabelText(screen.theme());
   props.labelText.maxLines = 1;

@@ -85,10 +85,7 @@ void ClockSettingsActivity::activateIndex(const int index) {
 }
 
 void ClockSettingsActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                static_cast<int16_t>(metrics.buttonHintsHeight), 0});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  screen.setContentMarginFromScreen(fullWidthContentMargin());
 
   // Every value is a flash/translation string or the member time buffer, so
   // the render pass allocates nothing.
@@ -104,11 +101,10 @@ void ClockSettingsActivity::buildScreen(UiScreen& screen) {
           ? syncTime_
           : tr(STR_NOT_SET);
 
-  fui::ListProps props;
+  fui::ListProps props = makeListProps();
   props.items = rowItems_;
   props.count = ITEM_COUNT;
   props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   props.valueInset = 8;
   props.labelText = listLabelText(screen.theme());
   props.labelText.maxLines = 2;
