@@ -20,7 +20,7 @@ void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& rendere
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (GUI.drawCatalogHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                             title)) {
-    screen.setContentMarginFromScreen(catalogContentMargin());
+    screen.setContentMarginFromScreen(UiAppHost::fullWidthContentMargin());
     return;
   }
   const auto& theme = screen.theme();

@@ -135,7 +135,7 @@ static_assert(S::SLEEP_SCREEN_MODE_COUNT == 9, "one help per sleep screen, in en
 #if FREEINK_DEVICE_DYADINK
 // Dyadell (dip-7cg.52) follows Cover Grid by index; dyad.ink always has the
 // PSRAM Cover Grid needs, so none is trimmed.
-constexpr StrId UI_THEME_IDS[] = {StrId::STR_THEME_CLASSIC,     StrId::STR_THEME_LYRA,
+constexpr StrId UI_THEME_IDS[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
                                   StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
                                   StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_DYADELL};
 #else
@@ -426,12 +426,13 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     choice(StrId::STR_CLOCK_FORMAT, &S::clockFormat, LABELS<StrId::STR_CLOCK_FORMAT_24H, StrId::STR_CLOCK_FORMAT_12H>,
            "clockFormat", StrId::STR_CUSTOMISE_STATUS_BAR),
 #if FREEINK_DEVICE_DYADINK
-    choice(StrId::STR_COVER_LAYOUT, &S::coverLayout,
-           LABELS<StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,
-                  StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO,
-                  StrId::STR_COVER_LAYOUT_HIGHLIGHT, StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE,
-                  StrId::STR_COVER_LAYOUT_LITERARY_CLOCK, StrId::STR_COVER_LAYOUT_WORD>,
-           "coverLayout", StrId::STR_CAT_DISPLAY),
+    choice(
+        StrId::STR_COVER_LAYOUT, &S::coverLayout,
+        LABELS<StrId::STR_COVER_LAYOUT_COVER_CLOCK, StrId::STR_COVER_LAYOUT_COVER_ONLY, StrId::STR_COVER_LAYOUT_CUSTOM,
+               StrId::STR_COVER_LAYOUT_CLOCK_LARGE, StrId::STR_COVER_LAYOUT_BOOK_INFO,
+               StrId::STR_COVER_LAYOUT_HIGHLIGHT, StrId::STR_COVER_LAYOUT_IF_FOUND, StrId::STR_COVER_LAYOUT_LAST_LINE,
+               StrId::STR_COVER_LAYOUT_LITERARY_CLOCK, StrId::STR_COVER_LAYOUT_WORD>,
+        "coverLayout", StrId::STR_CAT_DISPLAY),
     toggle(StrId::STR_COVER_DECK, &S::coverDeck, "coverDeck", StrId::STR_CAT_DISPLAY),
     toggle(StrId::STR_COVER_SHOW_CLOCK, &S::coverShowClock, "coverShowClock", StrId::STR_CAT_DISPLAY),
     toggle(StrId::STR_COVER_SHOW_MOON, &S::coverShowMoon, "coverShowMoon", StrId::STR_CAT_DISPLAY),
@@ -442,8 +443,8 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     toggle(StrId::STR_COVER_CHARGING_SCREEN, &S::coverChargingScreen, "coverChargingScreen", StrId::STR_CAT_DISPLAY),
     toggle(StrId::STR_COVER_COLOPHON, &S::coverColophon, "coverColophon", StrId::STR_CAT_DISPLAY),
     choice(StrId::STR_COVER_FLOURISH, &S::coverFlourish,
-           LABELS<StrId::STR_STATE_OFF, StrId::STR_FLOURISH_RIBBON, StrId::STR_FLOURISH_CURTAIN, StrId::STR_FLOURISH_IRIS,
-                  StrId::STR_FLOURISH_INK, StrId::STR_FLOURISH_PET>,
+           LABELS<StrId::STR_STATE_OFF, StrId::STR_FLOURISH_RIBBON, StrId::STR_FLOURISH_CURTAIN,
+                  StrId::STR_FLOURISH_IRIS, StrId::STR_FLOURISH_INK, StrId::STR_FLOURISH_PET>,
            "coverFlourish", StrId::STR_CAT_DISPLAY),
     toggle(StrId::STR_COVER_DUST, &S::coverDust, "coverDust", StrId::STR_CAT_DISPLAY),
     toggle(StrId::STR_COVER_REVEAL, &S::coverReveal, "coverReveal", StrId::STR_CAT_DISPLAY),

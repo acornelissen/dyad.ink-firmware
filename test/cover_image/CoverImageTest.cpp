@@ -47,16 +47,16 @@ class CoverImageTest : public ::testing::TestWithParam<const char*> {
 };
 }  // namespace
 
-bool JpegToBmpConverter::jpegFileToBmpStream(HalFile&, Print& out, bool crop, bool originalThresholds) {
+bool JpegToBmpConverter::jpegFileToBmpStream(HalFile&, Print& out, bool crop, bool originalThresholds, bool (*)()) {
   return fakeConvert(coverRequest("jpg", crop, originalThresholds), out);
 }
-bool JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(HalFile&, Print& out, int width, int height) {
+bool JpegToBmpConverter::jpegFileTo1BitBmpStreamWithSize(HalFile&, Print& out, int width, int height, bool (*)()) {
   return fakeConvert(thumbRequest("jpg", width, height), out);
 }
-bool PngToBmpConverter::pngFileToBmpStream(HalFile&, Print& out, bool crop, bool originalThresholds) {
+bool PngToBmpConverter::pngFileToBmpStream(HalFile&, Print& out, bool crop, bool originalThresholds, bool (*)()) {
   return fakeConvert(coverRequest("png", crop, originalThresholds), out);
 }
-bool PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(HalFile&, Print& out, int width, int height) {
+bool PngToBmpConverter::pngFileTo1BitBmpStreamWithSize(HalFile&, Print& out, int width, int height, bool (*)()) {
   return fakeConvert(thumbRequest("png", width, height), out);
 }
 bool GifToBmpConverter::gifFileToBmpStream(HalFile&, Print& out, bool crop, bool originalThresholds) {

@@ -53,7 +53,7 @@ class SettingHelpTest(unittest.TestCase):
         kinds = re.search(r"enum Kind : uint8_t \{(.*?)\};", header, re.S).group(1)
         names = [k.split("=")[0].strip() for k in kinds.split(",")]
         self.assertEqual(names[-1], "KIND_COUNT")
-        options = re.search(r"STR_COVER_FLOURISH,.*?\{(.*?)\},\s*\"coverFlourish\"", SETTINGS_LIST, re.S).group(1)
+        options = re.search(r"STR_COVER_FLOURISH,.*?LABELS<(.*?)>,\s*\"coverFlourish\"", SETTINGS_LIST, re.S).group(1)
         self.assertEqual(len(re.findall(r"StrId::\w+", options)), len(names) - 1)
         choices = re.search(r"FLOURISH_CHOICES\[\] = \{(.*?)\};", HELP, re.S).group(1)
         self.assertEqual(len(re.findall(r"StrId::\w+", choices)), len(names) - 1)

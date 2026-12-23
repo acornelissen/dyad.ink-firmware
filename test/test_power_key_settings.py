@@ -43,6 +43,7 @@ struct SettingInfo {{ StrId nameId; }};
 struct CrossPointSettings {{
   enum {{ {", ".join(slide) or "SLIDE_SWITCH_NONE"} }};
   {has_power_key}
+  static bool fadingFixSupported() {{ return true; }}
 }};
 struct {{
   bool present() const {{ return true; }}
