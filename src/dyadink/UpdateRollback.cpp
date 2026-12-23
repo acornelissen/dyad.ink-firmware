@@ -3,33 +3,48 @@
 #if FREEINK_DEVICE_DYADINK
 
 #include <Logging.h>
+#include <esp_ota_ops.h>
+
+#include <cstdio>
+
+#if DYADINK_BENCH
 #include <esp_attr.h>
 #include <esp_image_format.h>
-#include <esp_ota_ops.h>
 #include <esp_system.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <memory>
+#endif
 
 // The core's hook (esp32-hal-misc.c): true skips its confirmation at startup.
 extern "C" bool verifyRollbackLater() { return true; }
 
 namespace update_rollback {
 
-namespace {
-bool confirmed = false;
-}  // namespace
-
 void confirm() {
-  if (confirmed) return;
-  confirmed = true;
+  static bool done = false;
+  if (done) return;
   const esp_partition_t* running = esp_ota_get_running_partition();
+  if (running == nullptr) return;
   esp_ota_img_states_t state;
-  if (running == nullptr || esp_ota_get_state_partition(running, &state) != ESP_OK) return;
-  if (state != ESP_OTA_IMG_PENDING_VERIFY) return;
-  const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
-  LOG_INF("OTA", "Update confirmed on its first screen (%s): %s", running->label, esp_err_to_name(err));
+  const esp_err_t query = esp_ota_get_state_partition(running, &state);
+  if (query == ESP_ERR_NOT_FOUND || query == ESP_ERR_NOT_SUPPORTED) {
+    done = true;  // A USB flash can have no OTA record.
+    return;
+  }
+  if (query != ESP_OK) {
+    LOG_ERR("OTA", "Cannot read update state (%s): %s", running->label, esp_err_to_name(query));
+    return;
+  }
+  if (state == ESP_OTA_IMG_PENDING_VERIFY) {
+    const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+    if (err != ESP_OK) {
+      LOG_ERR("OTA", "Cannot confirm update (%s): %s", running->label, esp_err_to_name(err));
+      return;
+    }
+    LOG_INF("OTA", "Update confirmed after rendering (%s)", running->label);
+  }
+  done = true;
 }
 
 const char* describe() {

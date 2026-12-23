@@ -132,8 +132,8 @@ void ActivityManager::renderTaskLoop() {
       if (!firstPaintMarked) {
         firstPaintMarked = true;
         bench::markBoot(currentActivity->isReaderActivity() ? "first page" : "first paint");
-        update_rollback::confirm();  // dip-7cg.69: this image draws, so keep it
       }
+      update_rollback::confirm();  // Retry on the next paint if the partition query or write failed.
 #endif
     }
     // Notify any task blocked in requestUpdateAndWait() that the render is done.

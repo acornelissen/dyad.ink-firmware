@@ -1,0 +1,5 @@
+add_executable(DyadinkUpdateRollbackTest UpdateRollbackTest.cpp ../../src/dyadink/UpdateRollback.cpp)
+target_include_directories(DyadinkUpdateRollbackTest PRIVATE stubs ../../src)
+target_compile_definitions(DyadinkUpdateRollbackTest PRIVATE FREEINK_DEVICE_DYADINK=1)
+target_link_libraries(DyadinkUpdateRollbackTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(DyadinkUpdateRollbackTest)
