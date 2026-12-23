@@ -650,7 +650,7 @@ STR_HELP_READER_MENU_STYLE: "List opens the reader menu as a full-screen list. T
 STR_HELP_SIDE_BTN_LAYOUT: "What the up and down keys do in the reader: back and forward, the other way round, off, or both turning the same way."
 STR_HELP_FRONT_BTN_FOLLOW: "Turn the direction keys with the page when the reader is upside down, so up stays up."
 STR_HELP_SIDE_BTN_FOLLOW: "In landscape and Tall mode, swap which page key turns forward and which turns back."
-STR_HELP_SAVE_VOCABULARY: "Keep each word you look up in the dictionary, with its meaning and where you met it, in Vocabulary.txt on the SD card."
+STR_HELP_SAVE_VOCABULARY: "Keep each word you look up in the dictionary, with its meaning and where you met it, in vocabulary.jsonl on the SD card."
 STR_HELP_BACK_SHORT_TO_FILE_BROWSER: "In the reader, a short press of Back opens the file browser and a long press goes home. Off is the other way round."
 STR_HELP_SB_PAGE_COUNT: "The page within the chapter and the chapter's length, at the right page's outer corner."
 STR_HELP_SB_BOOK_PERCENT: "How far through the book you are, at the right page's outer corner."

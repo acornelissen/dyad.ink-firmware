@@ -16,7 +16,7 @@
 #include "Mix.h"
 
 // dip-q1f.30: the Word layout. The cover shows one word from the vocabulary
-// history (/Vocabulary.txt, one JSON record a line, written by the
+// history (/vocabulary.jsonl, one JSON record a line, written by the
 // dictionary), large, with its short definition under it, or the book it
 // came from. These are the parts with no card or renderer: finding the last
 // records, reading one, and choosing the word. The file is on the card, which
