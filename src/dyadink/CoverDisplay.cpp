@@ -1135,6 +1135,8 @@ void forgetRefresh() {
   refresh = {};
 }
 
+Frame lastFrame() { return ::lastFrame(); }
+
 }  // namespace cover_display
 
 #endif

@@ -10,6 +10,7 @@
 //   CMD:PRESS <key>     hold a key until released
 //   CMD:RELEASE <key>   let it go; CMD:RELEASE ALL lets every key go
 //   CMD:SCREENSHOT_B    panel B's framebuffer, framed like CMD:SCREENSHOT
+//   CMD:SCREENSHOT_C    cover LCD's last frame from the SD card (336x536 1bpp)
 //   CMD:LASTSLEEP       why the board last slept (dip-7cg.53)
 //   CMD:LOGS            the last lines logged, from the RTC ring
 //   CMD:LIGHTSLEEP      the idle light sleep counters (dip-7cg.58); RESET zeroes

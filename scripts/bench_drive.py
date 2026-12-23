@@ -15,7 +15,7 @@ Steps, run in order:
   hold KEY ms         press, hold, release
   chord K1 K2 ms      press both, hold, release both
   wait ms
-  shot a|b PATH       save panel A or B as a PNG
+  shot a|b|c PATH     save panel A, B or cover LCD as a PNG
   spread PATH         save A and B side by side, A on the left
   lastsleep           print why the board last slept (dip-7cg.53)
   cmd "TEXT"          send CMD:TEXT and print its answer (OTASTATE, LIGHTSLEEP, BOOTMARKS, LOGS)
@@ -39,6 +39,7 @@ import serial
 from PIL import Image
 
 W, H = 800, 480  # SSD1677 4.26" framebuffer, 1 bpp, 1 = white
+CW, CH = 336, 536  # Sharp LS032B7DD02 cover LCD, 1 bpp, 1 = white
 
 
 class QuietSerial(serial.Serial):
@@ -126,12 +127,26 @@ def send(s, line, expect=b"KEY_OK"):
 
 def grab(s, panel):
     s.reset_input_buffer()
-    s.write(b"CMD:SCREENSHOT\n" if panel == "a" else b"CMD:SCREENSHOT_B\n")
+    if panel == "c":
+        s.write(b"CMD:SCREENSHOT_C\n")
+        marker = b"SCREENSHOT_C_START:"
+    elif panel == "b":
+        s.write(b"CMD:SCREENSHOT_B\n")
+        marker = b"SCREENSHOT_START:"
+    else:
+        s.write(b"CMD:SCREENSHOT\n")
+        marker = b"SCREENSHOT_START:"
     buf, end = b"", time.time() + 20
-    while b"SCREENSHOT_START:" not in buf and time.time() < end:
+    while marker not in buf and time.time() < end:
         buf += s.read(4096)
-    _, _, rest = buf.partition(b"SCREENSHOT_START:")
+    _, _, rest = buf.partition(marker)
     size_txt, _, data = rest.partition(b"\n")
+    if panel == "c":
+        size = int(size_txt.split()[0])
+        while len(data) < size and time.time() < end:
+            data += s.read(size - len(data))
+        assert len(data) >= size == CW * CH // 8, (len(data), size)
+        return Image.frombytes("1", (CW, CH), data[:size])
     size = int(size_txt)
     while len(data) < size and time.time() < end:
         data += s.read(size - len(data))

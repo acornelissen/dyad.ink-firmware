@@ -110,6 +110,10 @@ void forgetRefresh();
 // own frame, not the book's cover it falls back to, a colophon or the
 // charging screen. RTC memory only, so a wake may ask before anything is drawn.
 bool wordOnShow();
+
+// The frame last written to the cover display, from RTC memory. Empty after a
+// power-on or when nothing has been drawn.
+Frame lastFrame();
 }  // namespace cover_display
 
 #endif

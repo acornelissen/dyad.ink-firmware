@@ -1,6 +1,8 @@
 #include "BenchCommands.h"
 
 #include "CoverClock.h"
+#include "CoverDisplay.h"
+#include "CoverFrame.h"
 #include "UpdateRollback.h"
 
 #if FREEINK_DEVICE_DYADINK && DYADINK_BENCH
@@ -197,6 +199,36 @@ bool handle(const String& cmd) {
     const uint32_t size = displayB.getBufferSize();
     logSerial.printf("SCREENSHOT_START:%u\n", static_cast<unsigned>(size));
     logSerial.write(displayB.getFrameBuffer(), size);
+    logSerial.printf("SCREENSHOT_END\n");
+    return true;
+  }
+  if (cmd == "SCREENSHOT_C") {
+    if (!coverDisplay.ready()) {
+      logSerial.printf("SCREENSHOT_ERR:no cover display\n");
+      return true;
+    }
+    const cover_display::Frame frame = cover_display::lastFrame();
+    if (frame.empty()) {
+      logSerial.printf("SCREENSHOT_ERR:no cover frame\n");
+      return true;
+    }
+    HalFile file;
+    if (!Storage.openFileForRead("BENCH", frame.path.c_str(), file)) {
+      logSerial.printf("SCREENSHOT_ERR:cannot open %s\n", frame.path.c_str());
+      return true;
+    }
+    if (frame.offset > 0 && !file.seek(frame.offset)) {
+      logSerial.printf("SCREENSHOT_ERR:cannot seek\n");
+      return true;
+    }
+    uint8_t row[cover_frame::ROW_BYTES];
+    logSerial.printf("SCREENSHOT_C_START:%u %d %d\n",
+                     static_cast<unsigned>(cover_frame::FRAME_BYTES),
+                     cover_frame::WIDTH, cover_frame::HEIGHT);
+    for (int r = 0; r < cover_frame::HEIGHT; ++r) {
+      if (file.read(row, cover_frame::ROW_BYTES) != cover_frame::ROW_BYTES) break;
+      logSerial.write(row, cover_frame::ROW_BYTES);
+    }
     logSerial.printf("SCREENSHOT_END\n");
     return true;
   }
