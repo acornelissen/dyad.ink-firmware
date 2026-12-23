@@ -1,5 +1,9 @@
 # dyad.ink firmware
 
+<p align="center">
+  <img src="docs/images/hero.png" alt="dyad.ink open flat, showing both e-ink panels" width="720">
+</p>
+
 Firmware for dyad.ink, a dual-panel e-ink reader: two 4.26" frontlit SSD1677
 panels across a 180 degree hinge, a Sharp memory LCD on the cover, an
 ESP32-S3, and buttons only. A book opens as a spread, like a printed book.
@@ -13,8 +17,7 @@ everyone who made CrossPoint.
 
 The hardware (schematics, boards, case and the product spec) lives in
 [acornelissen/dyad.ink](https://github.com/acornelissen/dyad.ink). Its
-`docs/spec.md` section 6 is the firmware spec. Both repos are open hardware
-and open source, and private until they are ready for public use.
+`docs/spec.md` section 6 is the firmware spec.
 
 ## What dyad.ink adds
 
@@ -32,7 +35,8 @@ and open source, and private until they are ready for public use.
 - Footnotes open on the facing panel while the page stays put.
 - Look up: while you pick a word on one panel, the other shows its dictionary
   entry once the highlight rests. On a spread each page stays on its own
-  panel as the highlight moves across.
+  panel as the highlight moves across. You can also move back into the
+  previous spread within the same chapter.
 - The companion panel: a chapter map and the chapter's highlights on panel B
   while you read one page at a time on panel A.
 - Comics and manga (XTC) paired across both panels, so two-page art meets at
