@@ -91,6 +91,10 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 82
+
+Binary layout unchanged from Version 81. Arabic AE (U+06D5) takes its final joining form, so cached Arabic text changes.
+
 ### Version 81
 
 Binary layout unchanged from Version 80. Small caps measure with a smaller font size when one exists, so cached line breaks change.
