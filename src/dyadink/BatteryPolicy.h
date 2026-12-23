@@ -34,6 +34,7 @@ enum class Action : uint8_t { None, Warn, Shutdown, Unknown };
 
 inline Action assess(State& state, const Reading& r) {
   if (r.percentKnown && r.percent > REARM_PERCENT) state.warned = false;
+  if (r.percentKnown || r.millivoltsKnown) state.unknownSaid = false;
   if (r.externalPower) {
     state.lowReadings = 0;
     return Action::None;
@@ -44,7 +45,6 @@ inline Action assess(State& state, const Reading& r) {
     state.unknownSaid = true;
     return Action::Unknown;
   }
-  state.unknownSaid = false;
   const bool empty =
       (r.percentKnown && r.percent <= SHUTDOWN_PERCENT) || (r.millivoltsKnown && r.millivolts < SHUTDOWN_MILLIVOLTS);
   state.lowReadings = empty ? static_cast<uint8_t>(state.lowReadings + 1) : 0;

@@ -88,3 +88,13 @@ TEST(BatteryPolicy, NothingToSayOnUsb) {
   battery_policy::State s;
   EXPECT_EQ(battery_policy::assess(s, {false, 0, false, 0, true}), Action::None);
 }
+
+TEST(BatteryPolicy, OnlyAValidReadingOnUsbRearmsTheUnknownWarning) {
+  battery_policy::State s;
+  const Reading none{false, 0, false, 0, false};
+  EXPECT_EQ(battery_policy::assess(s, none), Action::Unknown);
+  EXPECT_EQ(battery_policy::assess(s, {false, 0, false, 0, true}), Action::None);
+  EXPECT_EQ(battery_policy::assess(s, none), Action::None);
+  EXPECT_EQ(battery_policy::assess(s, usb(75)), Action::None);
+  EXPECT_EQ(battery_policy::assess(s, none), Action::Unknown);
+}
