@@ -5,7 +5,7 @@
 
 ## Scope Check
 
-CrossPoint is intentionally narrow. See [SCOPE.md](../blob/master/SCOPE.md) and [ROADMAP.md](../blob/master/ROADMAP.md).
+CrossPoint is intentionally narrow. See [SCOPE.md](https://github.com/acornelissen/dyad.ink-firmware/blob/main/SCOPE.md) and [ROADMAP.md](https://github.com/acornelissen/dyad.ink-firmware/blob/main/ROADMAP.md).
 Please confirm:
 
 - [ ] I have read SCOPE.md and ROADMAP.md.

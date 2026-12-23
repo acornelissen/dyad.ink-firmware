@@ -22,6 +22,10 @@ The hardware (schematics, boards, case and the product spec) lives in
 reader runs on jailbroken Kindles through
 [dyad.ink for Kindle](https://kindle.dyad.ink).
 
+**Hardware compatibility** The `dyadink` image is for Rev A only. Both panels
+share GPIO16 for reset. Rev B uses GPIO48 for the second reset and needs
+its own SDK profile and image tag. Do not flash this build on Rev B.
+
 ## What dyad.ink adds
 
 ### Two panels
@@ -233,7 +237,7 @@ with it. Press a key to wake it before flashing.
 ## Documentation
 
 - [USER_GUIDE.md](USER_GUIDE.md): CrossPoint's user guide. Most of it applies;
-  the buttons and the two panels differ.
+  the buttons and the two panels differ. Use the [dyad.ink update instructions](#updates) for USB or microSD. Wi-Fi updates are disabled.
 - [docs/crosspoint-readme.md](docs/crosspoint-readme.md): CrossPoint's own
   README, kept for its internals notes (the SD card cache, the RAM budget).
   One difference: where it says a book's old `epub_<hash>` cache loses its

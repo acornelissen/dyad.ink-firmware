@@ -36,6 +36,11 @@
 
 extern GfxRenderer renderer;
 
+// The existing dyadink update tag identifies Rev A. A separate reset on
+// GPIO48 would drive Rev A's card detect line and needs its own image tag.
+static_assert(BoardConfig::DYADINK.display.rst == 16 && BoardConfig::DYADINK.displayB.rst == 16,
+              "A split panel reset requires a separate board profile and update tag");
+
 HalDisplay displayB;
 GfxRenderer rendererB(displayB);
 
