@@ -223,8 +223,7 @@ bool handle(const String& cmd) {
       return true;
     }
     uint8_t row[cover_frame::ROW_BYTES];
-    logSerial.printf("SCREENSHOT_C_START:%u %d %d\n",
-                     static_cast<unsigned>(cover_frame::FRAME_BYTES),
+    logSerial.printf("SCREENSHOT_C_START:%u %d %d\n", static_cast<unsigned>(cover_frame::FRAME_BYTES),
                      cover_frame::WIDTH, cover_frame::HEIGHT);
     for (int r = 0; r < cover_frame::HEIGHT; ++r) {
       if (file.read(row, cover_frame::ROW_BYTES) != cover_frame::ROW_BYTES) break;
@@ -367,8 +366,7 @@ bool handle(const String& cmd) {
   if (cmd.startsWith("COVER LAYOUT ")) {
     const int n = cmd.substring(13).toInt();
     if (n < 0 || n >= CrossPointSettings::COVER_LAYOUT_COUNT) {
-      logSerial.printf("SCREENSHOT_ERR:layout %d out of range 0..%d\n", n,
-                       CrossPointSettings::COVER_LAYOUT_COUNT - 1);
+      logSerial.printf("SCREENSHOT_ERR:layout %d out of range 0..%d\n", n, CrossPointSettings::COVER_LAYOUT_COUNT - 1);
       return true;
     }
     cover_deck::chooseLayout(static_cast<uint8_t>(n));

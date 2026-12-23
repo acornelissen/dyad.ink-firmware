@@ -90,14 +90,16 @@ int main(int argc, char** argv) {
       while (x < W - 28 && black(f, x, floorRow + 7)) ++x;
       floorRight = x;
     }
-    for (int r = 0; r < CLOCK_BAND_ROWS; ++r) clock_band_line(glyphs, left, right, r, &f[(CLOCK_BAND_FIRST_ROW + r) * RB]);
+    for (int r = 0; r < CLOCK_BAND_ROWS; ++r)
+      clock_band_line(glyphs, left, right, r, &f[(CLOCK_BAND_FIRST_ROW + r) * RB]);
     for (int r = 0; r < CLOCK_BAND_DATE_ROWS; ++r) cover_date::line(date, r, true, &f[(CLOCK_BAND_DATE_ROW + r) * RB]);
   }
 
   int x = atoi(argv[6]);
   if (x < 0) x = floorLeft;
   if (x > floorRight - PET_WIDTH) x = floorRight - PET_WIDTH;
-  const pet_pose pose{static_cast<uint8_t>(atoi(argv[4])), static_cast<uint8_t>(atoi(argv[5])), static_cast<int16_t>(x)};
+  const pet_pose pose{static_cast<uint8_t>(atoi(argv[4])), static_cast<uint8_t>(atoi(argv[5])),
+                      static_cast<int16_t>(x)};
   const int top = floorRow - PET_HEIGHT;
   for (int r = 0; r < PET_HEIGHT; ++r) {
     uint8_t bg[RB];
