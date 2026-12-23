@@ -6,14 +6,8 @@ features which both firmwares support.
 
 ## EPUB reading
 
-![](./images/comparison/reading-1.jpg)
-
-![](./images/comparison/reading-2.jpg)
-
-![](./images/comparison/reading-3.jpg)
+*(CrossPoint screenshots removed — these were not dyad.ink.)*
 
 ## Menus
 
-![](./images/comparison/menu.jpg)
-
-![](./images/comparison/chapter-menu.jpg)
+*(CrossPoint screenshots removed — these were not dyad.ink.)*

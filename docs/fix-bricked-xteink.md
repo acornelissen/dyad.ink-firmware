@@ -1,6 +1,6 @@
 # Recovering a Bricked Xteink
 
-![proceed at your own risk](./images/spiflash/fix_bricked.jpg)
+*(CrossPoint photo removed.)*
 
 This guide covers installing CrossPoint on an Xteink that's bricked, or stuck on firmware with no path to flash a replacement. It works by writing firmware directly to the SPI flash chip with an external programmer, bypassing the ESP32-C3 entirely.
 
@@ -8,7 +8,7 @@ If your device isn't USB-locked, flash it over USB instead — it's safer and mu
 
 *Example: a device stuck on Biscuit firmware, unresponsive to a normal USB flash.*
 
-![biscuit](./images/spiflash/stuck_on_biscuit.jpg)
+*(CrossPoint photo removed.)*
 
 ## Required Tools
 
@@ -55,20 +55,20 @@ Ordinary nail polish remover softens the adhesive under the screen's edges — i
 - If necessary, use a non-conductive tool to help you.
 - Flip open the ZIF connector to release the screen from the board.
 
-![screen](./images/spiflash/remove_screen.jpg)
-![inside](./images/spiflash/inside.jpg)
+*(CrossPoint photo removed.)*
+*(CrossPoint photo removed.)*
 
 ### 4. Disconnect the Battery
 
 Cut a single battery wire close to the board, then cover the cut end with tape to prevent shorting.
 
-![battery](./images/spiflash/disconnect_battery_and_sd_card.jpg)
+*(CrossPoint photo removed.)*
 
 ### 5. Hold the Reset Button Down
 
 Keeping reset held prevents the ESP32-C3 from interfering with SPI communication during the read/write. A piece of pointed plastic works well as a holder.
 
-![reset](./images/spiflash/press_and_hold_reset.jpg)
+*(CrossPoint photo removed.)*
 
 ### 6. Attach the Test Clip
 
@@ -79,12 +79,12 @@ Connect the test clip to the flash chip before connecting the programmer to USB.
 - If the programmer has a voltage selector, set it to 3.3V.
 - Verify no other power source is connected — use a multimeter if there's any doubt.
   
-![chip](./images/spiflash/spi_flash_chip.jpg)
-![connect](./images/spiflash/connect_clip_to_spiflash_chip.jpg)
+*(CrossPoint photo removed.)*
+*(CrossPoint photo removed.)*
 
 ### 7. Connect the Programmer to the PC
 
-![ready](./images/spiflash/ready.jpg)
+*(CrossPoint photo removed.)*
 
 ### 8. Verify the Connection by Reading Twice
 
@@ -124,8 +124,8 @@ Read the chip twice and compare hashes. If they don't match, something in the cl
 - Power the device via USB cable, no need to solder the battery yet.
 - Press the power button for a couple seconds.
 
-![success 0](./images/spiflash/success_0.jpg)
-![success 1](./images/spiflash/success_1.jpg)
+*(CrossPoint photo removed.)*
+*(CrossPoint photo removed.)*
 
 If CrossPoint boots successfully, the device can be fully reassembled.
 

@@ -17,8 +17,6 @@ CrossPoint is open-source e-reader firmware - community-built, fully hackable, f
 
 Check [our Devices page](https://crosspointreader.com/devices) for the full list.
 
-![CrossPoint Reader running on Xteink device](images/cover.jpg)
-
 > If you're planning to buy an Xteink device, consider purchasing an **X3/X4 Developer Edition** through https://crosspointreader.com. CrossPoint receives a small share of each sale, helping fund development costs.
 
 ## What can CrossPoint do?

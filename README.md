@@ -1,9 +1,5 @@
 # dyad.ink firmware
 
-<p align="center">
-  <img src="docs/images/hero.png" alt="dyad.ink open flat, showing both e-ink panels" width="720">
-</p>
-
 Firmware for dyad.ink, a dual-panel e-ink reader: two 4.26" frontlit SSD1677
 panels across a 180 degree hinge, a Sharp memory LCD on the cover, an
 ESP32-S3, and buttons only. A book opens as a spread, like a printed book.
