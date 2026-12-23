@@ -20,6 +20,12 @@ struct VocabularyContext {
 class VocabularyStore {
  public:
   static constexpr const char* FILE_PATH = "/vocabulary.jsonl";
+  // The history's name before it became JSON Lines.
+  static constexpr const char* LEGACY_FILE_PATH = "/Vocabulary.txt";
+
+  // Renames a history left under LEGACY_FILE_PATH to FILE_PATH, unless FILE_PATH
+  // already exists. Call once at boot, before anything reads the history.
+  static void adoptLegacyFile();
   static constexpr size_t SENTENCE_MAX_BYTES = 512;  // the "sentence" field's cap
 
   // A failed export must never prevent a successful dictionary lookup.

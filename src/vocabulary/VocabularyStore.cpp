@@ -225,6 +225,15 @@ bool recoverIncompleteRecord(HalFile& file) {
 }
 }  // namespace
 
+void VocabularyStore::adoptLegacyFile() {
+  if (Storage.exists(FILE_PATH) || !Storage.exists(LEGACY_FILE_PATH)) return;
+  if (Storage.rename(LEGACY_FILE_PATH, FILE_PATH)) {
+    LOG_INF("VOCAB", "Moved %s to %s", LEGACY_FILE_PATH, FILE_PATH);
+  } else {
+    LOG_ERR("VOCAB", "Cannot move %s to %s", LEGACY_FILE_PATH, FILE_PATH);
+  }
+}
+
 bool VocabularyStore::append(const VocabularyContext& context, const std::string& word, const std::string& headword,
                              const std::string& definition, const bool htmlDefinition) {
   if (word.empty() || definition.empty()) return false;

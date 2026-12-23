@@ -95,6 +95,7 @@
 #include "util/StoreRecovery.h"
 #include "util/TaskWatchdog.h"
 #include "util/Timezones.h"
+#include "vocabulary/VocabularyStore.h"
 
 #if CROSSPOINT_VECTOR_FONTS
 // Rendering (incl. FreeType TTF rasterization) runs on the Arduino loop task.
@@ -1082,6 +1083,7 @@ void setup() {
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
   RECENT_BOOKS.loadFromFile();
+  VocabularyStore::adoptLegacyFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   KOREADER_STORE.loadFromFile();
   OPDS_STORE.loadFromFile();
