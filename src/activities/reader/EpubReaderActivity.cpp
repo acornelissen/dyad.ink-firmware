@@ -1100,6 +1100,9 @@ void EpubReaderActivity::loop() {
   rememberBookOnceRendered();
 
 #if FREEINK_DEVICE_DYADINK
+  // A closed lid ends auto page turn, which would otherwise hold the board
+  // awake turning pages nobody reads (Albert, 2026-12-23).
+  if (automaticPageTurnActive && halLid.isClosed()) automaticPageTurnActive = false;
   records.noteEnd(isAtEndOfBook());  // dip-q1f.33: the end of the book reached
   // dip-q1f.10: time on another screen (a menu, the chapter list) or under the
   // toolbar is not reading: the next turn is timed from when the page is back.
