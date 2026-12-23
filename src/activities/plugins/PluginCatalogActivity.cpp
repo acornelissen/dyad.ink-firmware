@@ -1288,7 +1288,7 @@ void PluginCatalogActivity::downloadItem(const int itemIndex) {
   {
     RenderLock lock;
     item = std::move(items[itemIndex]);
-    beginDownload(item.title);
+    beginDownload(item.title, manifest.isBundle() ? item.files.size() : 1);
     releaseRows();
     std::vector<fui::ListItem>().swap(rowItems);
     std::vector<Item>().swap(items);
@@ -1399,6 +1399,7 @@ HttpDownloader::DownloadError PluginCatalogActivity::downloadBundle(const Item& 
       return result;
     }
     staged.push_back(dest);
+    bundleFileStaged();
   }
   // ponytail: a failed swap mid-loop leaves a mixed old/new bundle; a
   // directory-level swap would close that, at the cost of copying the tree.

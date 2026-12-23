@@ -144,27 +144,43 @@ void CatalogActivity::navigateButtons() {
   if (nav.selected != before) searchPending = false;
 }
 
-void CatalogActivity::beginDownload(const std::string& title) {
+void CatalogActivity::beginDownload(const std::string& title, const size_t fileCount) {
   state = State::DOWNLOADING;
   statusMessage = title;
-  downloadProgress = downloadTotal = 0;
+  progress = CatalogDownloadProgress(fileCount);
+  lastRenderedPercent = 0;
+  lastProgressUpdateMs = millis();
   cancelDownload = goHomeAfterCancel = false;
   requestUpdate(true);
 }
 
+void CatalogActivity::bundleFileStaged() {
+  if (!progress.isBundle()) return;
+  {
+    RenderLock lock;
+    progress.fileStaged();
+  }
+  lastRenderedPercent = static_cast<int>(progress.value);
+  lastProgressUpdateMs = millis();
+  requestUpdate(true);
+}
+
 void CatalogActivity::onDownloadProgress(const size_t downloaded, const size_t total) {
-  downloadProgress = downloaded;
-  downloadTotal = total;
   // Home cancels immediately; other configured actions are deferred to the
   // next main-loop pass by the transfer input pump.
   mappedInput.update(true);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) cancelDownload = true;
   if (mappedInput.wasHomeGesture()) cancelDownload = goHomeAfterCancel = true;
   routeTouch(mappedInput);
-  const int percent = total > 0 ? static_cast<int>(static_cast<uint64_t>(downloaded) * 100 / total) : 0;
+  auto next = progress;
+  const int percent = next.update(downloaded, total);
   const unsigned long now = millis();
   if (percent >= 100 || lastRenderedPercent < 0 || percent >= lastRenderedPercent + 5 ||
-      now - lastProgressUpdateMs >= 5000) {
+      (now - lastProgressUpdateMs >= 5000 && (!next.isBundle() || percent > lastRenderedPercent))) {
+    {
+      RenderLock lock;
+      progress = next;
+    }
     lastRenderedPercent = percent;
     lastProgressUpdateMs = now;
     requestUpdate(true);
@@ -175,15 +191,18 @@ HttpDownloader::DownloadError CatalogActivity::downloadFile(const std::string& u
                                                             const std::string& user, const std::string& password,
                                                             const std::vector<HttpDownloader::Header>& headers,
                                                             const std::string* postBody, const char* postContentType) {
-  downloadProgress = downloadTotal = 0;
   lastDownloadStatus = 0;
-  lastRenderedPercent = -1;
-  lastProgressUpdateMs = 0;
-  // Rebuildable SD-font caches can hold tens of KB the TLS session needs for
-  // a multi-MB file; release them up front (they repopulate on demand) and
-  // refuse to start below the floor. A doomed transfer otherwise dies
-  // mid-stream with MEMORY_E, or abort()s on an interior allocation.
-  if (auto* fcm = renderer.getFontCacheManager()) fcm->releaseSdFontCaches();
+  {
+    RenderLock lock;
+    if (!progress.isBundle()) {
+      progress.startFile();
+      lastRenderedPercent = -1;
+      lastProgressUpdateMs = 0;
+    }
+    // The previous file's progress frame may still be using these caches.
+    // Reclaim them before checking that the TLS session has room to start.
+    if (auto* fcm = renderer.getFontCacheManager()) fcm->releaseSdFontCaches();
+  }
   if (ESP.getFreeHeap() < HttpDownloader::MIN_TLS_FREE_HEAP ||
       ESP.getMaxAllocHeap() < HttpDownloader::MIN_TLS_MAX_ALLOC) {
     LOG_ERR("CAT", "Low heap for download (%u free, %u max block)", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
@@ -225,8 +244,9 @@ void CatalogActivity::screenHeader(UiScreen& screen, const char* title) {
 bool CatalogActivity::buildStatusScreen(UiScreen& screen, const bool boldError, const bool showDownloadTotal) {
   switch (state) {
     case State::DOWNLOADING:
-      catalogDownloadScreen(screen, statusMessage.c_str(), downloadProgress, showDownloadTotal ? downloadTotal : 0,
-                            ACTION_CANCEL);
+      catalogDownloadScreen(screen, statusMessage.c_str(), progress.value,
+                            showDownloadTotal || progress.isBundle() ? progress.total : 0, ACTION_CANCEL,
+                            progress.fileNumber(), progress.fileCount);
       break;
     case State::ERROR:
       if (mappedInput.hasTouch()) {

@@ -2,6 +2,7 @@
 
 #include <I18n.h>
 
+#include "CatalogDownloadProgress.h"
 #include "UiListActivity.h"
 #include "network/HttpDownloader.h"
 
@@ -34,7 +35,6 @@ class CatalogActivity : public UiListActivity {
 
   State state = State::LOADING;
   std::string errorMessage, statusMessage;
-  size_t downloadProgress = 0, downloadTotal = 0;
   bool cancelDownload = false;
   // Error status the server sent to the last downloadFile() GET; 0 when it
   // sent none (success, no answer, or a local failure). Read it right after the call.
@@ -65,7 +65,8 @@ class CatalogActivity : public UiListActivity {
   void checkAndConnectWifi();
   void launchWifiSelection();
   void launchSearch();
-  void beginDownload(const std::string& title);
+  void beginDownload(const std::string& title, size_t fileCount = 1);
+  void bundleFileStaged();
   // `detail` (e.g. "HTTP 404") follows the failure message when not empty.
   void finishDownload(HttpDownloader::DownloadError result, const std::string& detail = {});
   // postBody non-null turns the transfer into a POST of that body (e.g. an
@@ -86,6 +87,7 @@ class CatalogActivity : public UiListActivity {
   // Download input consumes home gestures before ActivityManager sees them.
   bool goHomeAfterCancel = false;
   bool searchPending = false;  // NavPrevious pressed on a searchable top row
+  CatalogDownloadProgress progress;
   int lastRenderedPercent = -1;
   unsigned long lastProgressUpdateMs = 0;
 };

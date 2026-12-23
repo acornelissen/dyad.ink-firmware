@@ -101,7 +101,7 @@ void catalogCenteredBlock(UiAppHost::UiScreen& screen, const std::initializer_li
 }
 
 void catalogDownloadScreen(UiAppHost::UiScreen& screen, const char* status, const size_t progress, const size_t total,
-                           const fui::ActionId cancelAction) {
+                           const fui::ActionId cancelAction, const size_t fileNumber, const size_t fileCount) {
   // Centered block: status line, item title, progress, optional cancel.
   const auto& theme = screen.theme();
   fui::TextStyle centered = theme.bodyText;
@@ -122,7 +122,13 @@ void catalogDownloadScreen(UiAppHost::UiScreen& screen, const char* status, cons
   const fui::Rect body = screen.body();
   if (body.height > blockH) screen.spacer(static_cast<int16_t>((body.height - blockH) / 2));
 
-  screen.target().text(screen.takeTop(lh, gap), tr(STR_DOWNLOADING), centered);
+  const char* heading = tr(STR_DOWNLOADING);
+  char bundleHeading[80];
+  if (fileCount > 1) {
+    snprintf(bundleHeading, sizeof(bundleHeading), "%s %zu/%zu", heading, fileNumber, fileCount);
+    heading = bundleHeading;
+  }
+  screen.target().text(screen.takeTop(lh, gap), heading, centered);
   screen.target().text(screen.takeTop(titleH, gap).inset(fui::Insets{0, pad, 0, pad}), status, title);
 
   const fui::Rect progressArea = screen.takeTop(progressH, gap).inset(fui::Insets{0, 50, 0, 50});
