@@ -63,7 +63,6 @@
 #include "components/UITheme.h"
 #include "dyadink/AwakeHold.h"
 #include "dyadink/BenchCommands.h"
-#include "dyadink/CacheMigration.h"
 #include "dyadink/CoverClock.h"
 #include "dyadink/CoverDisplay.h"
 #include "dyadink/DualPanel.h"
@@ -1083,8 +1082,6 @@ void setup() {
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
   RECENT_BOOKS.loadFromFile();
-  // Keep old epub_<hash> caches across CrossPoint #4766's new cache names.
-  cache_migration::run(rebootedFromPanic);
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   KOREADER_STORE.loadFromFile();
   OPDS_STORE.loadFromFile();
