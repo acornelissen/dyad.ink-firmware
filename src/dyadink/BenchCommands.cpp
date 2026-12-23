@@ -1,6 +1,7 @@
 #include "BenchCommands.h"
 
 #include "CoverClock.h"
+#include "CoverDeckPlace.h"
 #include "CoverDisplay.h"
 #include "CoverFrame.h"
 #include "UpdateRollback.h"
@@ -370,7 +371,7 @@ bool handle(const String& cmd) {
                        CrossPointSettings::COVER_LAYOUT_COUNT - 1);
       return true;
     }
-    SETTINGS.coverLayout = static_cast<uint8_t>(n);
+    cover_deck::chooseLayout(static_cast<uint8_t>(n));
     logSerial.printf("KEY_OK\n");
     return true;
   }

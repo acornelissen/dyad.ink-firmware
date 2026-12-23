@@ -31,6 +31,10 @@ void noteSettings();
 // show. True when the layout shown changed.
 bool advance();
 
+// Bench only: choose `which` in memory, not saved; the next pass starts the
+// deck at it.
+void chooseLayout(uint8_t which);
+
 }  // namespace cover_deck
 
 #endif

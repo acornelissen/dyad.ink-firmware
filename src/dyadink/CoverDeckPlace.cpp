@@ -69,6 +69,8 @@ bool advance() {
   return after != before;
 }
 
+void chooseLayout(const uint8_t which) { SETTINGS.coverLayout = which; }
+
 }  // namespace cover_deck
 
 #endif
