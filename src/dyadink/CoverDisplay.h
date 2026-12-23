@@ -79,6 +79,10 @@ void restoreLastBook();
 // While awake: applies a cover display layout changed in settings (FW-04).
 void loop();
 
+// Forces the next loop() call to redraw the current layout, even when the
+// settings have not changed (bench use: the underlying data may have).
+void requestRedraw();
+
 // On the way to sleep, with the SD card still up and the reader closed:
 // re-reads the book's progress and redraws Book info, which shows it. With
 // the lid closed, the rotating deck (dip-q1f.36) moves to its next layout.

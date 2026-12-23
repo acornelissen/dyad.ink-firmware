@@ -820,6 +820,10 @@ void restoreLastBook() {
   LOG_INF("LCD", "Last book's cover restored");
 }
 
+static bool redrawRequested = false;
+
+void requestRedraw() { redrawRequested = true; }
+
 void loop() {
   // After a power-on, the layout once the fonts are in (restoreLastBook()).
   if (drawAfterPowerOn && coverDisplay.ready()) {
@@ -865,7 +869,7 @@ void loop() {
     chargingShownMagic = 0;
     if (!clockPage() && (applied == wanted || applied < 0)) restoreAfterCharging();
   }
-  if (applied == wanted) {
+  if (applied == wanted && !redrawRequested) {
     if (!takeDown && coverDisplay.ready() && refresh.due(esp_rtc_get_time_us()) && Storage.ready()) {
       RenderLock lock(RenderLock::Mode::Try);
       if (!lock.ownsLock()) return;
@@ -877,6 +881,7 @@ void loop() {
     }
     return;
   }
+  redrawRequested = false;
   const bool first = applied < 0;
   applied = wanted;
   // dip-q1f.11: a highlight is kept on the card only while its layout can

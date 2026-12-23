@@ -26,6 +26,8 @@
 //   CMD:STATE RESTORE   put it back and restart: undoes a walk's side effects
 //   CMD:AA ON|OFF       text anti-aliasing, in memory only (dip-7t5)
 //   CMD:COVER           the cover clock: its settings, the ULP's words, what was drawn
+//   CMD:COVER LAYOUT <n> set the cover layout in memory (0..9; loop() redraws)
+//   CMD:COVER REDRAW     force the cover display to redraw the current layout
 //   CMD:OTASTATE        the running app slot and its update state (dip-7cg.69)
 //   CMD:OTASELF [CRASH] install this image into the other slot and restart;
 //                       CRASH aborts that boot once, before its first screen

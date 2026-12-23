@@ -363,6 +363,22 @@ bool handle(const String& cmd) {
     logSerial.printf("COVER:%s\nKEY_OK\n", line);
     return true;
   }
+  if (cmd.startsWith("COVER LAYOUT ")) {
+    const int n = cmd.substring(13).toInt();
+    if (n < 0 || n >= CrossPointSettings::COVER_LAYOUT_COUNT) {
+      logSerial.printf("SCREENSHOT_ERR:layout %d out of range 0..%d\n", n,
+                       CrossPointSettings::COVER_LAYOUT_COUNT - 1);
+      return true;
+    }
+    SETTINGS.coverLayout = static_cast<uint8_t>(n);
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
+  if (cmd == "COVER REDRAW") {
+    cover_display::requestRedraw();
+    logSerial.printf("KEY_OK\n");
+    return true;
+  }
   // dip-7cg.69: the update rollback. OTASTATE names the running slot and its
   // state; OTASELF installs this image into the other slot as an update does;
   // OTASELF CRASH also aborts that boot before its first screen, once.

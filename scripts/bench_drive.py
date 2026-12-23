@@ -17,6 +17,10 @@ Steps, run in order:
   wait ms
   shot a|b|c PATH     save panel A, B or cover LCD as a PNG
   spread PATH         save A and B side by side, A on the left
+  coverlayout N       set cover LCD layout (0 Cover+Clock, 1 Cover, 2 Custom,
+                      3 Clock, 4 Book Info, 5 Highlight, 6 If Found,
+                      7 Last Line, 8 Literary Clock, 9 Word)
+  coverredraw         force the cover to redraw the current layout
   lastsleep           print why the board last slept (dip-7cg.53)
   cmd "TEXT"          send CMD:TEXT and print its answer (OTASTATE, LIGHTSLEEP, BOOTMARKS, LOGS)
   save                copy the card's reader state aside (dip-7cg.71)
@@ -248,6 +252,14 @@ def main(argv):
             send(s, f"CMD:SETTINGS {argv[i + 1]}")
             time.sleep(3)
             i += 2
+        elif op == "coverlayout":
+            send(s, f"CMD:COVER LAYOUT {argv[i + 1]}")
+            time.sleep(3)
+            i += 2
+        elif op == "coverredraw":
+            send(s, "CMD:COVER REDRAW")
+            time.sleep(3)
+            i += 1
         elif op == "restart":
             send(s, "CMD:RESTART")
             time.sleep(1)
