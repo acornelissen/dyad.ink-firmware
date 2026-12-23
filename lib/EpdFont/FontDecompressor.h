@@ -33,21 +33,12 @@ class FontDecompressor {
   // Returns the number of glyphs that couldn't be loaded (0 on full success).
   int prewarmCache(const EpdFontData* fontData, const char* utf8Text, bool merge = false);
 
+  // What the tests check: lookups that fell back to the hot group, and groups inflated.
   struct Stats {
-    uint32_t cacheHits = 0;
     uint32_t cacheMisses = 0;
-    uint32_t decompressTimeMs = 0;
-    uint16_t uniqueGroupsAccessed = 0;
-    uint32_t pageBufferBytes = 0;  // pageBuffer allocation
-    uint32_t pageGlyphsBytes = 0;  // pageGlyphs lookup table allocation
-    uint32_t hotGroupBytes = 0;    // current hot group allocation
-    uint32_t peakTempBytes = 0;    // largest temp buffer in prewarm
-    uint32_t getBitmapTimeUs = 0;  // cumulative getBitmap time (micros)
-    uint32_t getBitmapCalls = 0;   // number of getBitmap calls
-    uint32_t groupInflates = 0;    // groups decompressed, by prewarm or the hot group
+    uint32_t groupInflates = 0;
   };
-  void logStats(const char* label = "FDC");
-  void resetStats();
+  void resetStats() { stats = Stats{}; }
   const Stats& getStats() const { return stats; }
 
  private:
