@@ -18,7 +18,10 @@ for text in ("HEADER_STATUS_TOP = 10", "HEADER_STATUS_HEIGHT = 20",
 assert "status.batteryLeft = false;" in base
 assert "status.clockCentered = false;" in base
 assert "status.stripHeight = strip;" in base
-assert "const int16_t strip = HEADER_STATUS_HEIGHT;" in base
+# Inline battery themes reserve no separate status row.
+assert "const int16_t strip = metrics.headerBatteryInline ? 0 : static_cast<int16_t>(HEADER_STATUS_HEIGHT);" in base
+assert "v.headerBatteryInline = true;" in source("src/components/themes/dyadell/DyadellTheme.h")
+assert "if (UITheme::getInstance().getMetrics().headerBatteryInline) props.status.stripHeight = band.height;" in base
 assert "if (SETTINGS.clockShowInHeader &&" in base
 assert "metrics.headerShowsClock &&" not in base
 assert "status.clockCentered = metrics.headerClockCentered" not in base
@@ -37,12 +40,12 @@ assert "headerClockCentered = false" in lyra_metrics
 
 # Only the status row moves: title and buttons must land where the theme's
 # own strip height and topPadding put them, on every theme and board offset.
-assert "const int16_t contentStrip = static_cast<int16_t>(metrics.batteryBarHeight);" in base
+assert "const int16_t contentStrip = metrics.headerBatteryInline ? 0 : static_cast<int16_t>(metrics.batteryBarHeight);" in base
 assert "opticalDrop - shift);" in base
 assert ("props.titleOffsetY = static_cast<int16_t>(contentStrip / 2 + "
         "(BoardConfig::ACTIVE.headerOffsetY - shift) / 2);") in base
 band_h, btn = 84, 48
-for padding, content_strip in ((5, 20), (10, 20), (13, 24)):
+for padding, content_strip in ((5, 20), (10, 20), (13, 24), (10, 0)):
     for board_offset in (0, 6, -1):
         shift = 10 - padding
         # Buttons: band top + 4 + actionOffsetY, before and after the shift.
