@@ -83,6 +83,14 @@ run = [
 ]
 description = "Write preview PNGs of the cover pet's seasonal scenery, snow and rain, to .pio/scenery-preview (needs zlib)"
 
+[tasks.cover-sim]
+run = [
+  "cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release",
+  "cmake --build build/test --target DyadinkCoverSim",
+  "uv run --no-project --with pillow python scripts/cover_sim.py",
+]
+description = "Draw the cover's clock band and pet, which captures never show, over the cover screenshots in docs/images/screenshots (NAME-sim.png)"
+
 [tasks.reveal-preview]
 run = [
   "cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release",
