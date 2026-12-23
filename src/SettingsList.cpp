@@ -524,7 +524,8 @@ SettingInfo expand(const SettingDef& d) {
     };
   } else {
     s.valuePtr = d.access.field;
-    if (s.valuePtr == &S::uiTheme && !UITheme::supportsCoverGrid()) {
+    // dyad.ink lists Dyadell after Cover Grid and always has the PSRAM it needs.
+    if (s.valuePtr == &S::uiTheme && !FREEINK_DEVICE_DYADINK && !UITheme::supportsCoverGrid()) {
       s.staticEnumValues = s.staticEnumValues.first(d.labelCount - 1);
     }
   }
