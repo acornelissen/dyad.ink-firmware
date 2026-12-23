@@ -279,21 +279,6 @@ inline SettingInfo buildDoublePowerButtonSetting() {
       "doublePwrBtn", StrId::STR_CAT_CONTROLS);
 }
 
-inline std::vector<StrId> homeThemeValues() {
-#if FREEINK_DEVICE_DYADINK
-  // Dyadell (dip-7cg.52) follows Cover Grid by index; dyad.ink always has the
-  // PSRAM Cover Grid needs, so none is trimmed.
-  static constexpr StrId ALL[] = {StrId::STR_THEME_CLASSIC,       StrId::STR_THEME_LYRA,
-                                  StrId::STR_THEME_LYRA_EXTENDED, StrId::STR_THEME_ROUNDEDRAFF,
-                                  StrId::STR_THEME_COVER_GRID,    StrId::STR_THEME_DYADELL};
-  return {std::begin(ALL), std::end(ALL)};
-#endif
-  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
-                                     StrId::STR_THEME_ROUNDEDRAFF, StrId::STR_THEME_COVER_GRID};
-  const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 1;
-  return {VALUES, VALUES + count};
-}
-
 using SettingVisitor = void (*)(void* context, SettingInfo& info);
 
 // Visits synchronously in list order. Borrowed references are valid only during
@@ -326,6 +311,9 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
       return !Frontlight.present();
     case StrId::STR_WARMTH:
       return !Frontlight.present() || !Frontlight.hasColorTemperature();
+    // Persisted on every button board, but only the X3/X4 renderer uses it.
+    case StrId::STR_SUNLIGHT_FADING_FIX:
+      return !CrossPointSettings::fadingFixSupported();
     case StrId::STR_NIGHT_MODE:
       return slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE);
 #if FREEINK_CAP_TOUCH
