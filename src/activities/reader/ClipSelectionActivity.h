@@ -37,7 +37,13 @@ class ClipSelectionActivity final : public Activity {
                         std::span<const std::unique_ptr<Page>> borrowedPages, int marginLeft, int marginTop,
                         Selection selection, int initialX = -1, int initialY = -1);
 
-  // Restore a previous selection (page offsets relative to the first page) on enter.
+  // Select across all supplied pages, starting on the reading page.
+  void setLookupWindow(const uint8_t readingPage) {
+    currentPageOffset = readingPage;
+    wholeWindow = true;
+  }
+
+  // Restore a previous selection relative to the reading page on enter.
   void setInitialSelection(const Selection& selection) { initialSelection = selection; }
 
   // Two-handle selection on button input, in Clip mode only: these keys move
@@ -117,6 +123,7 @@ class ClipSelectionActivity final : public Activity {
   int firstAction() const { return lookupAvailable ? 0 : 1; }
   int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : 3 - firstAction(); }
   int actionAt(int x, int y) const;
+  void placeCursor();
   int closestInRow(uint16_t row, int centerX) const;
   int wordAt(int x, int y) const;
   int dragWordAt(int x, int y) const;
@@ -159,6 +166,7 @@ class ClipSelectionActivity final : public Activity {
   const int initialY;
   const Mode mode;
   bool lookupAvailable = false;
+  bool wholeWindow = false;
   OptionPopup actionPopup;
   // ponytail: retain 16 button frames during refresh; increase only if overflow is observed.
   std::array<uint8_t, 16> pendingButtons{};

@@ -83,6 +83,7 @@
 #include "dyadink/HomePlace.h"
 #include "dyadink/KeyContact.h"
 #include "dyadink/LastLine.h"
+#include "dyadink/LookupPeek.h"
 #include "dyadink/LoupeActivity.h"
 #include "dyadink/NoteText.h"
 #include "dyadink/NotesPanelActivity.h"
@@ -560,6 +561,11 @@ void EpubReaderActivity::queuedTurnsDropped(const bool redrawNow) {
   if (!spreadGreySkipped) return;
   spreadRedrawOwed = true;
   if (redrawNow) requestUpdate();
+}
+
+std::optional<int> EpubReaderActivity::lookupWindowStart(const uint16_t page, const uint16_t count) const {
+  if (!dual_panel::spreadActive(renderer) || panelBHeld()) return std::nullopt;
+  return lookup_peek::firstPage(page, count, spreadOnePage());
 }
 
 bool EpubReaderActivity::panelAShowsSpread() const {

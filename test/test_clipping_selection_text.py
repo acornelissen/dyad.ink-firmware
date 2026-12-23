@@ -26,6 +26,10 @@ def method(name, next_name, text=source):
     start = text.rfind("\n", 0, signature) + 1
     return text[start:text.index(next_name, signature)].rstrip()
 
+load_earlier = method("while (windowStart && firstPage", "if (buildViewportWidth", reader_source)
+selected_pages = method("const uint16_t startPage = static_cast<uint16_t>(firstPage + clipping.", "if (section &&", reader_source)
+cursor = method("void ClipSelectionActivity::placeCursor", "bool ClipSelectionActivity::extractWords")
+closest = method("int ClipSelectionActivity::closestInRow", "int ClipSelectionActivity::wordAt")
 extract_words = method("bool ClipSelectionActivity::extractWords", "int ClipSelectionActivity::closestInRow")
 gap_draw = method("void ClipSelectionActivity::ditherGapBetween", "bool ClipSelectionActivity::renderIncremental")
 incremental_draw = method("bool ClipSelectionActivity::renderIncremental", "void ClipSelectionActivity::drawSelection")
@@ -128,6 +132,7 @@ struct FontCache {
   Scope createPrewarmScope() { return Scope(*this); }
 };
 struct Renderer {
+  int getScreenWidth() const { return 480; }
   using LaidOutText = ::LaidOutText;
   enum RenderMode { BW, GRAYSCALE_MSB };
   enum class DitherMode { Replace, PreserveInk };
@@ -324,6 +329,13 @@ struct ClipSelectionActivity {
   int lastRenderedTextOffset = 0, lastRenderedTextXOffset = 0;
   bool buildSelectedText(int first, int last, std::string& text, size_t maxBytes) const;
   bool extractWords();
+  bool wholeWindow = false;
+  struct Selection {
+    uint16_t firstPage, lastPage, firstWord, lastWord;
+    bool valid;
+  } initialSelection{};
+  int closestInRow(uint16_t, int) const;
+  void placeCursor();
   void drawSelection() const;
   bool renderIncremental();
   void ditherGapBetween(const WordBox&, const WordBox&, int, int) const;
@@ -339,7 +351,7 @@ struct ClipSelectionActivity {
   Rect handleRect(int, bool) const { return {}; }
   Rect actionRect() const { return {}; }
 };
-""" + build_text + extract_words + show_frame + gap_draw + incremental_draw + selection_draw + r"""
+""" + build_text + cursor + extract_words + closest + show_frame + gap_draw + incremental_draw + selection_draw + r"""
 // Confirm, the preview and the watcher share one memory guard (textForRange()).
 bool selectionLowMemory(const int first, const int last) {
   ClipSelectionActivity activity;
@@ -393,6 +405,65 @@ void expect(const ClipSelectionActivity& activity, int first, int last, const ch
   assert(text == expected);
 }
 int main() {
+  // A gap while loading backwards must not displace the reading page or
+  // misattribute an earlier selection to the page where the picker opened.
+  for (int missing : {-1, 2, 3, 4}) {
+    struct Section {
+      int missing;
+      std::unique_ptr<int> loadPage(int p) {
+        return p == missing ? nullptr : std::make_unique<int>(p);
+      }
+    } data{missing};
+    auto* section = &data;
+    std::vector<std::unique_ptr<int>> pages;
+    for (int p = 5; p <= 7; ++p) pages.push_back(section->loadPage(p));
+    int firstPage = 5;
+    const int start = 2;
+    const int* windowStart = &start;
+    """ + load_earlier + r"""
+    assert(firstPage == (missing == -1 ? 2 : missing + 1));
+    assert(pages.size() == size_t(8 - firstPage));
+    for (size_t i = 0; i < pages.size(); ++i) {
+      struct { size_t startPageOffset, endPageOffset; } clipping{i, i};
+      """ + selected_pages + r"""
+      assert(startPage == *pages[i] && endPage == *pages[i]);
+    }
+  }
+  {
+    ClipSelectionActivity pick;
+    pick.mode = ClipSelectionActivity::Mode::Lookup;
+    pick.wholeWindow = true;
+    pick.currentPageOffset = 3;
+    for (int p = 0; p < 6; ++p) {
+      auto page = std::make_unique<Page>();
+      for (int row = 0; row < 10; ++row) {
+        auto line = std::make_unique<PageLine>();
+        for (int i = 0; i < 10; ++i) {
+          line->block.packedText += "word";
+          line->block.packedText += '\0';
+          line->block.styles.push_back(EpdFontFamily::REGULAR);
+        }
+        page->elements.push_back(std::move(line));
+      }
+      pick.pages.push_back(std::move(page));
+    }
+    HalMemory::stats = {1024 * 1024, 1024 * 1024};
+    assert(pick.extractWords());
+    assert(pick.wordCount == 600);
+    pick.placeCursor();
+    assert(pick.words[pick.selected].pageOffset == 3 && pick.words[pick.selected].row == 35);
+    pick.initialSelection = {0, 0, 7, 2, true};
+    pick.placeCursor();
+    assert(pick.selected == 302 && pick.rangeStart == -1);
+    pick.initialSelection = {};
+    pick.pages[3]->elements.clear();
+    assert(pick.extractWords());
+    pick.placeCursor();
+    assert(pick.words[pick.selected].pageOffset == 4);
+    HalMemory::stats = {8192, 4096};
+    assert(!pick.extractWords());
+    HalMemory::stats = {1024 * 1024, 1024 * 1024};
+  }
   for (bool images : {false, true}) for (auto decoration : {EpdFontFamily::UNDERLINE, EpdFontFamily::STRIKETHROUGH})
     for (auto mode : {ClipSelectionActivity::Mode::Clip, ClipSelectionActivity::Mode::Lookup}) {
     ClipSelectionActivity pick;

@@ -82,7 +82,7 @@ void ClipSelectionActivity::onEnter() {
   fontId = SETTINGS.getReaderFontId();
   lineHeight = renderer.getLineHeight(fontId);
   const bool extracted = extractWords();
-  if (!extracted && mode == Mode::DefinitionLookup) {
+  if (!extracted && (mode == Mode::DefinitionLookup || wholeWindow)) {
     static constexpr StrId OPTIONS[] = {StrId::STR_BACK};
     actionPopup.show(StrId::STR_DICT_LOW_MEMORY, OPTIONS, 1, 0, [this](int) { cancel(); });
     requestUpdate();
@@ -93,26 +93,7 @@ void ClipSelectionActivity::onEnter() {
     cancel();
     return;
   }
-  uint16_t firstPageRows = 0;
-  for (size_t i = 0; i < wordCount; ++i) {
-    const WordBox& word = words[i];
-    if (word.pageOffset != 0) break;
-    firstPageRows = std::max<uint16_t>(firstPageRows, static_cast<uint16_t>(word.row + 1));
-  }
-  const int middle = closestInRow(firstPageRows / 2, renderer.getScreenWidth() / 2);
-  if (middle >= 0) selected = middle;
-  if (initialSelection.valid) {
-    for (size_t i = 0; i < wordCount; ++i) {
-      const auto& word = words[i];
-      // The definition viewer shows the whole range; otherwise (restoring after a lookup) only place the cursor and
-      // leave rangeStart unset so the user can freely pick a new word.
-      if (mode == Mode::DefinitionLookup && word.pageOffset == initialSelection.firstPage &&
-          word.pageWordIndex == initialSelection.firstWord)
-        rangeStart = static_cast<int>(i);
-      if (word.pageOffset == initialSelection.lastPage && word.pageWordIndex == initialSelection.lastWord)
-        selected = static_cast<int>(i);
-    }
-  }
+  placeCursor();
   // Both handles start on the first word, as one selected word.
   if (usesHandles()) selected = rangeStart = 0;
   currentPageOffset = words[selected].pageOffset;
@@ -128,21 +109,52 @@ void ClipSelectionActivity::onEnter() {
   requestUpdate();
 }
 
+void ClipSelectionActivity::placeCursor() {
+  // Rows are numbered across pages. On a page without text, prefer
+  // the next readable page, then the last readable one before it.
+  size_t first = 0;
+  while (first < wordCount && words[first].pageOffset < currentPageOffset) ++first;
+  if (first == wordCount) first = wordCount - 1;
+  size_t last = first;
+  while (last + 1 < wordCount && words[last + 1].pageOffset == currentPageOffset) ++last;
+  const uint16_t middleRow = (words[first].row + words[last].row + 1) / 2;
+  const int middle = closestInRow(middleRow, renderer.getScreenWidth() / 2);
+  if (middle >= 0) selected = middle;
+  if (initialSelection.valid) {
+    for (size_t i = 0; i < wordCount; ++i) {
+      const auto& word = words[i];
+      // The definition viewer shows the whole range; otherwise (restoring after a lookup) only place the cursor and
+      // leave rangeStart unset so the user can freely pick a new word.
+      if (mode == Mode::DefinitionLookup && word.pageOffset == initialSelection.firstPage &&
+          word.pageWordIndex == initialSelection.firstWord)
+        rangeStart = static_cast<int>(i);
+      if (word.pageOffset == currentPageOffset + initialSelection.lastPage &&
+          word.pageWordIndex == initialSelection.lastWord)
+        selected = static_cast<int>(i);
+    }
+  }
+}
+
 bool ClipSelectionActivity::extractWords() {
   wordCount = 0;
   size_t capacity = 0;
-  if (mode == Mode::DefinitionLookup) {
+  if (mode == Mode::DefinitionLookup || wholeWindow) {
     for (size_t i = 0; i < pageCount(); ++i) {
       for (const auto& element : pageAt(i).elements) {
         if (element->getTag() == TAG_PageLine) {
           const auto* block = static_cast<const PageLine&>(*element).getBlock();
-          if (block && block->valid()) capacity += block->wordCount();
+          if (!block || !block->valid()) continue;
+          capacity += block->wordCount();
+          if (capacity > UINT16_MAX) {
+            LOG_ERR("DICT", "Too many words for selection");
+            return false;
+          }
         }
       }
     }
     const size_t bytes = capacity * sizeof(WordBox);
     const auto heap = HalMemory::getDefaultHeap();
-    if (capacity > UINT16_MAX || heap.largestBlockBytes < bytes || heap.freeBytes < bytes + 8192) {
+    if (heap.largestBlockBytes < bytes || heap.freeBytes < bytes + 8192) {
       LOG_ERR("DICT", "Low heap for selection (%u bytes)", static_cast<unsigned>(bytes));
       return false;
     }
@@ -243,7 +255,7 @@ bool ClipSelectionActivity::extractWords() {
       }
       if (wordCount != lineStart) ++rowCount;
       if (wordCount == capacity) {
-        if (mode != Mode::DefinitionLookup) {
+        if (mode != Mode::DefinitionLookup && !wholeWindow) {
           LOG_ERR("CLIP", "Selectable word cap hit (%u); multi-page selection was truncated",
                   static_cast<unsigned>(capacity));
         }

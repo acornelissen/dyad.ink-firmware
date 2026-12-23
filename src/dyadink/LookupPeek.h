@@ -6,11 +6,21 @@
 #include <string_view>
 #include <vector>
 
+#include "SpreadLayout.h"
+
 // dip-gya: Look up's entry on the other panel. While a word is being picked on
 // one panel, the other shows the dictionary entry for the selection once it
 // has rested REST_MS on screen: which panel is which, when the entry is due,
 // and how it fits the panel.
 namespace lookup_peek {
+
+// Keep the two pages before the visible pair. At a staggered chapter
+// ending the page held on the other panel can precede the reading page.
+constexpr int firstPage(const uint16_t page, const uint16_t count, const bool staggered) {
+  const auto shown = spread::shownPages(page, count, staggered);
+  const int first = shown.b == spread::NONE ? shown.a : std::min(shown.a, shown.b);
+  return std::max(0, first - 2);
+}
 
 // Counted from when the highlight is on screen, after its panel's refresh, not
 // from the key: the refresh takes about as long, so a count from the key would

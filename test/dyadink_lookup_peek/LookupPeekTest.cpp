@@ -386,3 +386,13 @@ TEST(LookupPeekLayout, NothingToShowIsNoLines) {
   EXPECT_TRUE(layout.lines.empty());
   EXPECT_FALSE(layout.cut);
 }
+
+TEST(LookupWindow, IncludesVisiblePagesAndTwoBeforeThem) {
+  EXPECT_EQ(lookup_peek::firstPage(0, 1, false), 0);
+  EXPECT_EQ(lookup_peek::firstPage(1, 7, false), 0);
+  EXPECT_EQ(lookup_peek::firstPage(4, 9, false), 2);
+  EXPECT_EQ(lookup_peek::firstPage(5, 9, false), 2);
+  EXPECT_EQ(lookup_peek::firstPage(5, 9, true), 3);  // visible pages 5 and 6
+  EXPECT_EQ(lookup_peek::firstPage(5, 6, true), 2);  // page 4 stays on A
+  EXPECT_EQ(lookup_peek::firstPage(6, 7, true), 3);  // page 5 stays on B
+}

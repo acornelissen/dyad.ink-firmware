@@ -808,7 +808,10 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   const uint16_t pageCount = section->pageCount;
   const uint16_t spineIndex = static_cast<uint16_t>(currentSpineIndex);
   std::vector<std::unique_ptr<Page>> pages;
-  pages.reserve(CLIP_SELECTION_PAGE_WINDOW);
+  const auto windowStart =
+      mode == ClipSelectionActivity::Mode::Lookup ? lookupWindowStart(pageNumber, pageCount) : std::nullopt;
+  int firstPage = pageNumber;
+  pages.reserve(CLIP_SELECTION_PAGE_WINDOW + pageNumber - windowStart.value_or(pageNumber));
   for (int pageOffset = 0; pageOffset < CLIP_SELECTION_PAGE_WINDOW && pageNumber + pageOffset < pageCount;
        ++pageOffset) {
     auto page = section->loadPage(pageNumber + pageOffset);
@@ -834,6 +837,15 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     return;
   }
 
+  // Load backwards last: an unreadable earlier page shortens the window
+  // without losing the reading page or introducing holes in page offsets.
+  while (windowStart && firstPage > *windowStart) {
+    auto page = section->loadPage(firstPage - 1);
+    if (!page) break;
+    pages.insert(pages.begin(), std::move(page));
+    --firstPage;
+  }
+
   if (buildViewportWidth == 0 || buildViewportHeight == 0) {
     LOG_ERR("CLIP", "Cannot anchor clipping before the reader viewport is initialized");
     requestUpdate();
@@ -855,12 +867,13 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
+  if (activity && windowStart) activity->setLookupWindow(static_cast<uint8_t>(pageNumber - firstPage));
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
 #if FREEINK_DEVICE_DYADINK
   if (activity && mode == ClipSelectionActivity::Mode::Clip) {  // dip-q1f.28
     two_hand_highlight::attach(*activity, renderer.getOrientation() == GfxRenderer::PortraitInverted);
   } else if (activity && mode == ClipSelectionActivity::Mode::Lookup) {  // dip-gya
-    lookup_peek::attach(*activity, renderer, pageNumber, panelBHeld(), panelAShowsSpread());
+    lookup_peek::attach(*activity, renderer, firstPage, panelBHeld(), panelAShowsSpread());
   }
 #endif
   if (!activity) {
@@ -868,7 +881,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     requestUpdate();
     return;
   }
-  startActivityForResult(std::move(activity), [this, spineIndex, pageNumber, pageCount, layoutSignature,
+  startActivityForResult(std::move(activity), [this, spineIndex, firstPage, pageCount, layoutSignature,
                                                bookTitle = std::move(bookTitle), author = std::move(author),
                                                chapterTitle = std::move(chapterTitle)](const ActivityResult& result) {
     if (result.isCancelled) {
@@ -876,8 +889,8 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       return;
     }
     const auto& clipping = std::get<ClippingResult>(result.data);
-    const uint16_t startPage = static_cast<uint16_t>(pageNumber + clipping.startPageOffset);
-    const uint16_t endPage = static_cast<uint16_t>(pageNumber + clipping.endPageOffset);
+    const uint16_t startPage = static_cast<uint16_t>(firstPage + clipping.startPageOffset);
+    const uint16_t endPage = static_cast<uint16_t>(firstPage + clipping.endPageOffset);
     if (section && currentSpineIndex == spineIndex && endPage < section->pageCount) {
       section->currentPage = endPage;
       currentPageVisibleOffset = section->getVisibleTextOffsetForPage(endPage);

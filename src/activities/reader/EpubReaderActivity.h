@@ -538,6 +538,10 @@ class EpubReaderActivity final : public ReaderActivity {
   // At the top of every turn: the copy, if the clicks want one. Caller holds RenderLock.
   void keepTurnUndo();
   void openContactSheet();
+  // First page of a full lookup window, or no override for the ordinary word cap.
+  std::optional<int> lookupWindowStart(uint16_t page, uint16_t count) const;
+#else
+  std::optional<int> lookupWindowStart(uint16_t, uint16_t) const { return std::nullopt; }
 #endif
   // Where the page's text starts below the viewable top: the screen margin,
   // and on a dyad.ink spread the running heads (dip-7cg.30).
