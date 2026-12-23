@@ -4,7 +4,7 @@
   <img src="docs/images/hero.png" alt="dyad.ink home screen: both panels showing date, reading progress and library" width="720">
 </p>
 
-Firmware for dyad.ink, a dual-panel e-ink reader: two 4.26" frontlit SSD1677
+Firmware for [dyad.ink](https://dyad.ink), a dual-panel e-ink reader: two 4.26" frontlit SSD1677
 panels across a 180 degree hinge, a Sharp memory LCD on the cover, an
 ESP32-S3, and buttons only. A book opens as a spread, like a printed book.
 
@@ -17,7 +17,10 @@ everyone who made CrossPoint.
 
 The hardware (schematics, boards, case and the product spec) lives in
 [acornelissen/dyad.ink](https://github.com/acornelissen/dyad.ink). Its
-`docs/spec.md` section 6 is the firmware spec.
+`docs/spec.md` section 6 is the firmware spec. The project site,
+[dyad.ink](https://dyad.ink), shows where the build stands, and the same
+reader runs on jailbroken Kindles through
+[dyad.ink for Kindle](https://kindle.dyad.ink).
 
 ## What dyad.ink adds
 
