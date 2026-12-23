@@ -13,6 +13,15 @@ namespace spread_status {
 
 enum class Side { Left, Right };  // panel A, panel B
 
+// Both Rev A frames cover 0.80 mm of 92.80 mm at the bottom of 800 rows.
+// Reserve the difference from the SDK's smallest oriented inset (3 px).
+constexpr int FRAME_INSET = 7;
+constexpr int EXTRA_PROGRESS_SPACE = FRAME_INSET - 3;
+
+constexpr int progressTop(int screenHeight, int marginBottom, int thickness) {
+  return screenHeight - std::max(marginBottom, FRAME_INSET) - thickness;
+}
+
 constexpr int EDGE_WIDTH = 3;
 constexpr int EDGE_HEIGHT = 16;
 

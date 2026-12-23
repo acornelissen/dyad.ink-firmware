@@ -20,6 +20,7 @@
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
 #include "dyadink/ButtonHints.h"
+#include "dyadink/SpreadStatus.h"
 
 UITheme UITheme::instance;
 
@@ -100,6 +101,7 @@ const ThemeMetrics& UITheme::getMetrics() const {
     // edge instead, so headers start below it.
     adjustedMetrics.buttonHintsHeight = 0;
     adjustedMetrics.topPadding += dyadink_hints::TAB_H;
+    adjustedMetrics.progressBarMarginTop += spread_status::EXTRA_PROGRESS_SPACE;
 #endif
     metricsForTouch = touch;
     metricsValid = true;

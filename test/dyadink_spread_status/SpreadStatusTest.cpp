@@ -77,3 +77,13 @@ TEST(SpreadStatus, ChapterMarkAvoidsTheHingeAndUsesTheRightEdgeOnASinglePage) {
     EXPECT_EQ(spread_status::edgeSide(false, true, mirrored), Side::Right);
   }
 }
+
+TEST(SpreadStatus, ProgressFitsAboveTheFrameAndInsideTheReservedFooter) {
+  for (const int height : {2, 4, 6}) {
+    for (const int margin : {3, 9}) {
+      const int y = spread_status::progressTop(800, margin, height);
+      EXPECT_LE(y + height, 800 - std::max(7, margin));
+      EXPECT_GE(y, 800 - margin - height - spread_status::EXTRA_PROGRESS_SPACE);
+    }
+  }
+}
