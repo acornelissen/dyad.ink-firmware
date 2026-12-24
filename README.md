@@ -26,6 +26,12 @@ reader runs on jailbroken Kindles through
 share GPIO16 for reset. Rev B uses GPIO48 for the second reset and needs
 its own SDK profile and image tag. Do not flash this build on Rev B.
 
+## Start here
+
+- **Update a Rev A reader** · [Download the latest release](https://github.com/acornelissen/dyad.ink-firmware/releases/latest) and follow the [microSD instructions](#updates). Choose the dyad.ink `.bin` asset.
+- **Use the reader** · [Guides](docs/) · [Word notes](docs/dyadink-word-notes.md) · [Literary clock](docs/dyadink-literary-clock.md)
+- **Explore the code** · [Repository layout](#repository-layout) · [Build requirements](#building) · [Hardware and cases](https://github.com/acornelissen/dyad.ink/tree/main/hardware/rev-a)
+
 ## What dyad.ink adds
 
 ### Two panels
@@ -101,6 +107,8 @@ its own SDK profile and image tag. Do not flash this build on Rev B.
 
 ### Updates
 
+Copy the [release binary](https://github.com/acornelissen/dyad.ink-firmware/releases/latest) to the microSD card and select it in the SD card updater. This updates an existing Rev A installation.
+
 - Use the SD card updater in Settings > System with a trusted `.bin` file,
   or flash over USB. Network updates are disabled on dyad.ink until a
   signed public feed is available. On 0.2.0, avoid Check for updates.
@@ -111,10 +119,12 @@ its own SDK profile and image tag. Do not flash this build on Rev B.
 - An update that cannot draw its first screen is undone: the bootloader goes
   back to the firmware it replaced (`src/dyadink/UpdateRollback.h`).
 - An update replaces the firmware, not the bootloader. The flash has run in
-  QIO mode since 6c903dca (29 November 2026); a board last flashed over USB
+  QIO mode since 9c2f1cb6 (29 November 2026); a board last flashed over USB
   before that needs one USB flash to get the QIO bootloader and its speed.
 
 ## Building
+
+**Source builds require access to the private FreeInk SDK fork.** To browse the public code, clone without `--recursive`. To update an existing reader, use the [prebuilt release](https://github.com/acornelissen/dyad.ink-firmware/releases/latest). The commands below assume SDK access.
 
 [mise](https://mise.jdx.dev) installs the toolchain (Python, uv, pioarduino,
 clang-format) and runs the tasks.
@@ -214,14 +224,14 @@ with it. Press a key to wake it before flashing.
 
 | Path | What |
 | --- | --- |
-| `src/dyadink/` | everything dyad.ink adds: panels, cover display, power, reading layer |
-| `ulp/` | the RISC-V ULP program that keeps the cover clock through deep sleep |
-| `src/`, `lib/` | CrossPoint, with dyad.ink changes behind `FREEINK_DEVICE_DYADINK` |
-| `freeink-sdk/` | submodule: the board profile and the panel, frontlight and power drivers |
-| `lib/I18n/overrides/dyadink-english.yaml` | dyad.ink's English: sentence case and plainer wording |
-| `test/` | host tests; the dyad.ink ones are `test/dyadink_*` |
-| `scripts/` | build scripts, generators and the bench driver |
-| `docs/` | CrossPoint's docs, plus the dyad.ink ULP build and literary clock notes |
+| [src/dyadink](src/dyadink/) | Both panels, the cover display, power and reading features |
+| [ulp](ulp/) | RISC-V code that keeps the cover clock running in deep sleep |
+| [src](src/) and [lib](lib/) | Shared CrossPoint code and device-specific integration |
+| `freeink-sdk/` | Private submodule with the board profile and drivers |
+| [English overrides](lib/I18n/overrides/dyadink-english.yaml) | Reader interface wording |
+| [test](test/) | Host tests, including `dyadink_*` |
+| [scripts](scripts/) | Build tools, generators and bench driver |
+| [docs](docs/) | Reader guides, build notes and CrossPoint references |
 
 ## Working on it
 
@@ -231,8 +241,10 @@ with it. Press a key to wake it before flashing.
   merging from CrossPoint (the `upstream` remote, its `develop` branch).
 - Format with `mise exec -- clang-format -i <files>`. Leave the SDK and the
   generated headers alone: the formatter reflows them.
-- Tasks and decisions are tracked as beads in the hardware repo (prefix `dip`).
-- [AGENTS.md](AGENTS.md) holds the fork's working rules.
+- The last common CrossPoint revision before the history cleanup was
+  `60d3c8bb`, now `8c7c7a1e` here. For the next sync, compare against that
+  pair or cherry-pick individual upstream changes. Keep local agent files
+  out of merges.
 
 ## Documentation
 
@@ -264,7 +276,7 @@ itself; dyad.ink picks it up from there. Credits go in
   organization ([LICENSE](LICENSE)). This repository is released under it.
 - **FreeInk SDK:** MIT, Copyright (c) 2026 FreeInk, derived from the OpenX4
   E-Paper Community SDK, MIT, Copyright (c) 2025 Open X4 E-Paper Contributors
-  ([freeink-sdk/NOTICE](freeink-sdk/NOTICE)).
+  (see the licence notices attached to [each release](https://github.com/acornelissen/dyad.ink-firmware/releases)).
 - **Fonts:** the firmware draws with Archivo (Copyright 2020 The Archivo
   Project Authors) and Noto Sans (Copyright 2022 The Noto Project Authors),
   both under the SIL Open Font License 1.1. The generated font headers are

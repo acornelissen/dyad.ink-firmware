@@ -5,7 +5,7 @@ gets tight, assess optional German hyphenation first. Its single table is
 larger than the other ten combined. These are linked data sizes. Actual
 savings depend on the replacement code, asset format and linker alignment.
 
-Measured on the local `dyadink-release` rebuild at `fbe5a403` (SDK
+Measured on the local `dyadink-release` rebuild at `cd21b501` (SDK
 `7e98b7c5`). The 5,825,872-byte application image leaves 727,728 bytes in
 the 6,553,600-byte slot. This excludes the factory bootloader and partition
 table. The rebuild differs from the published image in the ELF digest and

@@ -161,7 +161,7 @@ Build with `pio run -e <environment>`. X3 and X4 share a binary with runtime
 board selection; different MCU families require separate binaries. Check the
 current workflow matrices before claiming build coverage or published assets.
 
-The [FreeInk SDK profiles](../../freeink-sdk/libs/hardware/BoardConfig/include/BoardConfig.h)
+The FreeInk SDK profiles in `libs/hardware/BoardConfig/include/BoardConfig.h`
 cover additional hardware. An SDK profile does not by itself establish
 CrossPoint release support or hardware verification. The M5Paper v1.1 and
 LilyGo T5 S3 examples below are local profiles outside the current CI matrix.
