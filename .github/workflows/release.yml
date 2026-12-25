@@ -1,16 +1,9 @@
 name: Compile Release
 
-# Build and attach firmware only after a release is published. The release tag
-# supplies both the source revision and the version in the asset name.
-# dyad.ink: builds the dyadink-release env only (no bench, no serial log), as
-# dyadink-<version>.bin, the asset the updater looks for. The version is
-# dyad.ink's own ([dyadink] in platformio.ini), not CrossPoint's. Upstream's
-# eight device builds and their gh_release envs are not released from here.
-# A dyadink-<version>-licenses.txt is attached with the binary (third-party notices).
-
+# Stage a draft from a stable tag. Publish only after verifying all four assets.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -29,7 +22,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.sha }}
 
       - uses: ./.github/actions/checkout-sdk
         with:
@@ -37,16 +30,11 @@ jobs:
 
       - name: Validate release version
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          version="${RELEASE_TAG#v}"
           configured_version="$(sed -n '/^\[dyadink\]/,/^\[/s/^version = //p' platformio.ini | head -n1)"
           test -n "$configured_version"
-          if [ "${{ github.event.release.prerelease }}" = "true" ]; then
-            test "$version" = "${configured_version}rc"
-          else
-            test "$version" = "$configured_version"
-          fi
+          test "$RELEASE_TAG" = "v$configured_version"
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -82,7 +70,7 @@ jobs:
       # No FREEINK_LCP_RELEASE_KEY: that key is issued by upstream's LCP service
       # for its official releases. Without it the build only loses LCP.
       - name: Build dyad.ink
-        run: pio run -e dyadink-release -j1
+        run: pio run -e dyadink-release
 
       - name: Check the image carries no bench code
         run: scripts/check_release_image.sh .pio/build/dyadink-release/firmware.bin
@@ -90,10 +78,11 @@ jobs:
       - name: Prepare firmware asset
         id: asset
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           asset="dyadink-${RELEASE_TAG#v}.bin"
           cp .pio/build/dyadink-release/firmware.bin "$asset"
+          cp .pio/build/dyadink-release/firmware.factory.bin firmware.factory.bin
           echo "name=$asset" >> "$GITHUB_OUTPUT"
 
       # Third-party notices (dip-7cg.66): the script reads the libraries and
@@ -101,7 +90,7 @@ jobs:
       - name: Prepare license asset
         id: license
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           license="dyadink-${RELEASE_TAG#v}-licenses.txt"
           python3 scripts/build_release_license.py --env dyadink-release \
@@ -120,17 +109,25 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ${{ steps.asset.outputs.name }}
-          path: ${{ steps.asset.outputs.name }}
+          path: |
+            ${{ steps.asset.outputs.name }}
+            firmware.factory.bin
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
 
   publish-release:
+    environment: stable-signing
     needs: build-release
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
       - name: Download firmware asset
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -145,14 +142,21 @@ jobs:
           pattern: dyadink-*-licenses.txt
           merge-multiple: true
 
+      - name: Sign stable descriptor and package browser installer
+        env:
+          DYADINK_SIGNING_KEY: ${{ secrets.DYADINK_SIGNING_KEY }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 scripts/package_update.py "$RELEASE_TAG"
+
       - name: Attach release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           asset="dist/dyadink-${RELEASE_TAG#v}.bin"
           license="dist/dyadink-${RELEASE_TAG#v}-licenses.txt"
           test -f "$asset"
           test -s "$license"
-          gh release upload "$RELEASE_TAG" "$asset" "$license" \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "dyad.ink ${RELEASE_TAG#v}" --generate-notes \
+            "$asset" "$license" dist/rev-a.ota "dist/dyadink-${RELEASE_TAG#v}-web.zip"

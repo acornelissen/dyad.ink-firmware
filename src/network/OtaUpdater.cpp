@@ -21,12 +21,21 @@
 #include "OtaVersion.h"
 
 #if FREEINK_DEVICE_DYADINK
-// No network update code until dyad.ink has a signed public feed.
-bool OtaUpdater::enabled() { return false; }
-OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() { return NO_UPDATE; }
-OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback, void*) { return NO_UPDATE; }
-bool OtaUpdater::isUpdateNewer() const { return false; }
-const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
+#include "dyadink/OnlineUpdate.h"
+
+bool OtaUpdater::enabled() { return true; }
+OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  updateAvailable = false;
+  latestVersion.clear();
+  dyadink_update::Release release;
+  if (!dyadink_update::fetch(release)) return HTTP_ERROR;
+  latestVersion = release.version;
+  otaUrl = dyadink_update::imageUrl(latestVersion);
+  otaSize = totalSize = release.size;
+  expectedDigest.assign(reinterpret_cast<const char*>(release.digest), sizeof(release.digest));
+  updateAvailable = true;
+  return isUpdateNewer() ? OK : NO_UPDATE;
+}
 #else
 namespace {
 constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
@@ -107,6 +116,8 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   return OK;
 }
 
+#endif
+
 bool OtaUpdater::isUpdateNewer() const {
   if (!updateAvailable || latestVersion.empty()) {
     return false;
@@ -133,6 +144,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
     return INTERNAL_UPDATE_ERROR;
   }
 
+#if FREEINK_DEVICE_DYADINK
+  if (otaSize > updatePartition->size || expectedDigest.size() != 32) return INTERNAL_UPDATE_ERROR;
+#endif
   esp_ota_handle_t otaHandle = 0;
   esp_err_t esp_err = esp_ota_begin(updatePartition, OTA_SIZE_UNKNOWN, &otaHandle);
   if (esp_err != ESP_OK) {
@@ -157,6 +171,9 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   // the boot target.
   board_tag::Scanner tagScanner;
   const bool fetchOk = HttpDownloader::fetchUrl(otaUrl, [&](const uint8_t* data, size_t len) {
+#if FREEINK_DEVICE_DYADINK
+    if (len > otaSize - processedSize) return false;
+#endif
     if (hdrLen < sizeof(hdr)) {
       const size_t take = std::min(len, sizeof(hdr) - hdrLen);
       std::memcpy(hdr + hdrLen, data, take);
@@ -216,6 +233,11 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
     return INTERNAL_UPDATE_ERROR;
   }
 
+#if FREEINK_DEVICE_DYADINK
+  if (processedSize != otaSize || !dyadink_update::matches(updatePartition, otaSize, expectedDigest)) {
+    return INTERNAL_UPDATE_ERROR;
+  }
+#endif
   esp_err = esp_ota_set_boot_partition(updatePartition);
   if (esp_err != ESP_OK) {
     LOG_ERR("OTA", "esp_ota_set_boot_partition failed: %s", esp_err_to_name(esp_err));
@@ -225,4 +247,3 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   LOG_INF("OTA", "Update completed");
   return OK;
 }
-#endif

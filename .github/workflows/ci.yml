@@ -173,6 +173,10 @@ jobs:
         if: matrix.env == 'dyadink-release'
         run: scripts/check_release_image.sh .pio/build/dyadink-release/firmware.bin
 
+      - name: Test signed Rev A updates with the ESP-IDF Mbed TLS library
+        if: matrix.env == 'dyadink-release'
+        run: test/dyadink_update/check.sh
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

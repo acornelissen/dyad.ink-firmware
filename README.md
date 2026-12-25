@@ -28,7 +28,7 @@ its own SDK profile and image tag. Do not flash this build on Rev B.
 
 ## Start here
 
-- **Update a Rev A reader** · [Download the latest release](https://github.com/acornelissen/dyad.ink-firmware/releases/latest) and follow the [microSD instructions](#updates). Choose the dyad.ink `.bin` asset.
+- **Install or update Rev A** · [USB web installer](https://dyad.ink/install/) · [Wi-Fi and microSD instructions](#updates)
 - **Use the reader** · [Guides](docs/) · [Word notes](docs/dyadink-word-notes.md) · [Literary clock](docs/dyadink-literary-clock.md)
 - **Explore the code** · [Repository layout](#repository-layout) · [Build requirements](#building) · [Hardware and cases](https://github.com/acornelissen/dyad.ink/tree/main/hardware/rev-a)
 
@@ -107,18 +107,17 @@ its own SDK profile and image tag. Do not flash this build on Rev B.
 
 ### Updates
 
-Copy the [release binary](https://github.com/acornelissen/dyad.ink-firmware/releases/latest) to the microSD card and select it in the SD card updater. This updates an existing Rev A installation.
+- **First install or recovery** · Connect Rev A with a USB-C data cable and open the [web installer](https://dyad.ink/install/) in desktop Chrome or Edge. Keep it plugged in until the installer finishes. USB rewrites the bootloader and selects the first app slot.
+- **Wi-Fi** · From 0.3.0, choose Settings > System > Check for updates. Pick a network, check the version and confirm. Checks only run when you ask. The reader verifies a signed Rev A release, writes the unused slot and checks its contents before switching.
+- **microSD** · Copy the [release .bin](https://github.com/acornelissen/dyad.ink-firmware/releases/latest) to the card and choose Settings > System > SD card firmware update. Use this or USB once if you're on 0.2.x. Avoid Check for updates on 0.2.0.
 
-- Use the SD card updater in Settings > System with a trusted `.bin` file,
-  or flash over USB. Network updates are disabled on dyad.ink until a
-  signed public feed is available. On 0.2.0, avoid Check for updates.
 - The SD updater accepts only images tagged for dyad.ink
   (`src/network/FirmwareBoardTag.h`). That stops a build for another board
   from driving the wrong pins. It is not a lock: the hardware stays open, and
   you can flash your own build over USB at any time.
-- An update that cannot draw its first screen is undone: the bootloader goes
+- A Wi-Fi or SD update that cannot draw its first screen is undone: the bootloader goes
   back to the firmware it replaced (`src/dyadink/UpdateRollback.h`).
-- An update replaces the firmware, not the bootloader. The flash has run in
+- A Wi-Fi or SD update replaces the firmware, not the bootloader. The flash has run in
   QIO mode since 9c2f1cb6 (29 November 2026); a board last flashed over USB
   before that needs one USB flash to get the QIO bootloader and its speed.
 
@@ -180,14 +179,19 @@ dyad.ink numbers its releases on its own, from `[dyadink] version` in
 `platformio.ini`; CrossPoint's version is separate. A bench build reports
 `<version>-dev`.
 
-To release, bump that version, then publish a GitHub release tagged with it
-(`0.2.0` or `v0.2.0`). When enabled, the release workflow checks the tag, builds
-`dyadink-release`, checks it carries no bench code and attaches
-`dyadink-<version>.bin` for SD updates and
-`dyadink-<version>-licenses.txt`, the third-party licence notices for that
-build. While the workflow is disabled, build locally, run
-`scripts/check_release_image.sh` and attach the verified binary and notices
-manually. The release build has no bench commands, serial commands or serial log.
+After CI passes, push a stable tag such as `v0.3.0` matching that version.
+The release workflow builds the tagged commit and stages a draft with the
+app binary, licence notices, browser bundle and `rev-a.ota`. Only the signing
+step in the tag-restricted `stable-signing` environment uses
+`DYADINK_SIGNING_KEY`. The reader pins its P-256 public key in
+`src/dyadink/UpdateKey.h`. Losing the signing key requires a USB or SD update
+to trust a replacement. USB and SD remain open to your own builds.
+
+Run `mise run build:release`, download the draft assets to a directory and run
+`mise exec -- test/dyadink_update/check.sh DIRECTORY` before publishing.
+Check the web bundle against the app, publish the draft as latest, then update
+the installer bundle pin in the hardware repository. The reader checks
+GitHub directly and only offers newer stable versions.
 
 ## The bench
 
@@ -249,7 +253,7 @@ with it. Press a key to wake it before flashing.
 ## Documentation
 
 - [USER_GUIDE.md](USER_GUIDE.md): CrossPoint's user guide. Most of it applies;
-  the buttons and the two panels differ. Use the [dyad.ink update instructions](#updates) for USB or microSD. Wi-Fi updates are disabled.
+  the buttons and the two panels differ. Use the [dyad.ink update instructions](#updates) for USB, Wi-Fi or microSD.
 - [docs/crosspoint-readme.md](docs/crosspoint-readme.md): CrossPoint's own
   README, kept for its internals notes (the SD card cache, the RAM budget).
 - [docs/](docs/): CrossPoint's guides to the web server, dictionaries, fonts,
