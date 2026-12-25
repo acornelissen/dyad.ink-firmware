@@ -28,7 +28,7 @@ its own SDK profile and image tag. Do not flash this build on Rev B.
 
 ## Start here
 
-- **Install or update Rev A** · [USB web installer](https://dyad.ink/install/) · [Wi-Fi and microSD instructions](#updates)
+- **Install or update Rev A** · [USB web installer](https://install.dyad.ink/) · [Wi-Fi and microSD instructions](#updates)
 - **Use the reader** · [Guides](docs/) · [Word notes](docs/dyadink-word-notes.md) · [Literary clock](docs/dyadink-literary-clock.md)
 - **Explore the code** · [Repository layout](#repository-layout) · [Build requirements](#building) · [Hardware and cases](https://github.com/acornelissen/dyad.ink/tree/main/hardware/rev-a)
 
@@ -107,7 +107,7 @@ its own SDK profile and image tag. Do not flash this build on Rev B.
 
 ### Updates
 
-- **First install or recovery** · Connect Rev A with a USB-C data cable and open the [web installer](https://dyad.ink/install/) in desktop Chrome or Edge. Keep it plugged in until the installer finishes. USB rewrites the bootloader and selects the first app slot.
+- **First install or recovery** · Connect Rev A with a USB-C data cable and open the [web installer](https://install.dyad.ink/) in desktop Chrome or Edge. Keep it plugged in until the installer finishes. USB rewrites the bootloader and selects the first app slot.
 - **Wi-Fi** · From 0.3.0, choose Settings > System > Check for updates. Pick a network, check the version and confirm. Checks only run when you ask. The reader verifies a signed Rev A release, writes the unused slot and checks its contents before switching.
 - **microSD** · Copy the [release .bin](https://github.com/acornelissen/dyad.ink-firmware/releases/latest) to the card and choose Settings > System > SD card firmware update. Use this or USB once if you're on 0.2.x. Avoid Check for updates on 0.2.0.
 
@@ -189,8 +189,8 @@ to trust a replacement. USB and SD remain open to your own builds.
 
 Run `mise run build:release`, download the draft assets to a directory and run
 `mise exec -- test/dyadink_update/check.sh DIRECTORY` before publishing.
-Check the web bundle against the app, publish the draft as latest, then update
-the installer bundle pin in the hardware repository. The reader checks
+Check the web bundle against the app, publish the draft as latest and check
+the [installer deployment](installer/). The reader checks
 GitHub directly and only offers newer stable versions.
 
 ## The bench

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src https://dyad.ink; base-uri 'none'; form-action 'none'">
+<title>Install firmware · dyad.ink Rev A</title>
+<link rel="stylesheet" href="install.css">
+<script type="module" src="install.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <div class="hero-bar">
+      <a class="hero-mark" href="https://dyad.ink/">← dyad.ink</a>
+      <span class="hero-mark">Rev A only</span>
+    </div>
+    <h1>Install firmware</h1>
+    <p class="hero-lede">First install, update or recovery. All you need is a USB-C data cable and a computer running Chrome or Edge.</p>
+  </header>
+
+  <section aria-label="USB installation">
+    <div class="instructions">
+      <img src="https://dyad.ink/img/wire-closed.svg" alt="">
+      <ol>
+        <li>If there’s firmware on the reader, wake it up. If you’re using USB storage, eject it and leave storage mode.</li>
+        <li>Disconnect any other ESP boards and plug the reader in.</li>
+        <li>Click the install button and select the reader’s serial port. Leave it plugged in until the install finishes.</li>
+      </ol>
+    </div>
+
+    <div class="panel">
+      <p>USB installation replaces the bootloader and firmware and resets the active slot. There’s no automatic rollback. The installer leaves the settings partition and microSD card alone.</p>
+      <noscript>Enable JavaScript to install over USB.</noscript>
+      <div id="controls" hidden>
+        <label><input id="confirm" type="checkbox" autocomplete="off"> I have a dyad.ink Rev A. The browser can’t tell Rev A and Rev B apart.</label>
+        <button type="button" id="install" disabled>Install over USB</button>
+      </div>
+      <progress id="progress" aria-label="Installation progress" hidden></progress>
+      <p role="status" id="status"></p>
+    </div>
+  </section>
+
+  <details id="help">
+    <summary>Reader missing or installation interrupted?</summary>
+    <p>Close any other tabs or apps using the port. Check your cable supports data. Hold MENU, press and release the pinhole reset on the bottom edge, then release MENU. Try the installation again.</p>
+  </details>
+  <details>
+    <summary>Already running dyad.ink?</summary>
+    <p>On 0.3.0 or later, go to Settings → System → Check for updates to update over WiFi. You can also copy the <a href="https://github.com/acornelissen/dyad.ink-firmware/releases/latest">latest dyadink .bin file</a> to your microSD card and use the SD card updater in Settings → System.</p>
+  </details>
+  <p class="credits"><a href="licences.txt">USB installer licences</a></p>
+</main>
+</body>
+</html>
