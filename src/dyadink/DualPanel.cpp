@@ -23,6 +23,7 @@
 #include "DyadellFonts.h"
 #include "HighlightPreview.h"
 #include "KeyContact.h"
+#include "PanelBReset.h"
 #include "PanelBVisit.h"
 #include "PetSprites.h"
 #include "PreviewDelay.h"
@@ -36,10 +37,12 @@
 
 extern GfxRenderer renderer;
 
-// The existing dyadink update tag identifies Rev A. A separate reset on
-// GPIO48 would drive Rev A's card detect line and needs its own image tag.
-static_assert(BoardConfig::DYADINK.display.rst == 16 && BoardConfig::DYADINK.displayB.rst == 16,
-              "A split panel reset requires a separate board profile and update tag");
+// Rev A's panels share GPIO16; on Rev B panel B has GPIO48, Rev A's card detect
+// line. Each revision has its own update tag (FirmwareBoardTag.cpp).
+constexpr bool PANEL_B_OWN_RESET = FREEINK_DYADINK_REV_B;
+static_assert(BoardConfig::DYADINK.display.rst == 16 &&
+                  BoardConfig::DYADINK.displayB.rst == (PANEL_B_OWN_RESET ? 48 : 16),
+              "The panel resets do not match the board revision this image is tagged for");
 
 HalDisplay displayB;
 GfxRenderer rendererB(displayB);
@@ -113,18 +116,49 @@ void drawHints() {
   dyadink_hints::drawPanelB(rendererB, hintSelect, hintPrev, hintNext);
   shownHints = hintsKey();
 }
-}  // namespace
 
-void begin(const bool seamless) {
+struct PanelBPins {
+  const int8_t rst = BoardConfig::ACTIVE.displayB.rst;
+  const int8_t busy = BoardConfig::ACTIVE.displayB.busy;
+
+  bool resetIsHigh() const {
+    pinMode(rst, INPUT_PULLUP);
+    delay(1);
+    return digitalRead(rst) == HIGH;
+  }
+  void pulse() const {
+    digitalWrite(rst, HIGH);
+    pinMode(rst, OUTPUT);
+    digitalWrite(rst, LOW);
+    delay(10);
+    digitalWrite(rst, HIGH);
+  }
+  bool busyIsHigh() const { return digitalRead(busy) == HIGH; }
+  void waitMs(const int ms) const { delay(ms); }
+};
+
+bool findPanelB() {
   // With half B unplugged its BUSY floats, and every wait on panel B would run
   // to its 30 s timeout. An idle SSD1677 drives BUSY low; pulled up, a missing
   // one reads high.
-  const int8_t busy = BoardConfig::ACTIVE.displayB.busy;
-  pinMode(busy, INPUT_PULLUP);
+  PanelBPins pins;
+  pinMode(pins.busy, INPUT_PULLUP);
   delay(1);
-  panelBPresent = digitalRead(busy) == LOW;
+  if (!PANEL_B_OWN_RESET) return !pins.busyIsHigh();
+  if (panelBPresent) displayB.waitRefreshComplete();  // begun before: the reset must not cut a waveform short
+  const panel_b_reset::Result result = panel_b_reset::wake(pins);
+  if (result == panel_b_reset::Result::HeldLow) {
+    pinMode(pins.rst, INPUT);
+    LOG_ERR("DUAL", "Panel B's reset is held low: is this a Rev A board?");
+  }
+  return result == panel_b_reset::Result::Ready;
+}
+}  // namespace
+
+void begin(const bool seamless) {
+  panelBPresent = findPanelB();
   if (!panelBPresent) {
-    LOG_ERR("DUAL", "Panel B not found (BUSY high): is half B connected?");
+    LOG_ERR("DUAL", "Panel B not found: is half B connected?");
     return;
   }
   displayB.setPanelB();

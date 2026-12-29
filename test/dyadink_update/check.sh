@@ -7,6 +7,7 @@ mkdir -p "$out"
 cmake -S "$tls" -B "$out/tls" -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF
 cmake --build "$out/tls" --target mbedcrypto -j4
 c++ -std=c++17 -Isrc -I"$tls/include" test/dyadink_update/verify.cpp "$out/tls/library/libmbedcrypto.a" -o "$out/verify"
+c++ -std=c++17 -DFREEINK_DYADINK_REV_B=1 -Isrc -I"$tls/include" test/dyadink_update/verify.cpp "$out/tls/library/libmbedcrypto.a" -o "$out/verify-b"
 python3 - "$out" "$@" <<'PY'
 from scripts.package_update import *
 out = Path(sys.argv[1])
@@ -23,6 +24,8 @@ header = descriptor(version, app)
 (out/"good").write_bytes(sign(header,private,key))
 (out/"wrong").write_bytes(sign(header.replace(b"rev-a",b"rev-b"),private,key))
 subprocess.run([out/"verify",out/"key",out/"good",build/"firmware.bin",version,out/"wrong"],check=True)
+# Rev B takes the descriptor Rev A refuses, and refuses Rev A's.
+subprocess.run([out/"verify-b",out/"key",out/"wrong",build/"firmware.bin",version,out/"good"],check=True)
 if len(sys.argv)>2:
     prod = Path(sys.argv[2])
     (out/"key").write_bytes(public)

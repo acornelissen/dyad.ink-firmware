@@ -7,8 +7,10 @@
 // The board name derives from the FREEINK_DEVICE_* build flags so every env
 // (and any fork built from this source) is tagged automatically. The combined
 // X3/X4 ESP32-C3 binary is one compatibility class, tagged "x4".
-#if FREEINK_DEVICE_DYADINK
-#define CROSSPOINT_BOARD_NAME "dyadink"
+#if FREEINK_DEVICE_DYADINK && FREEINK_DYADINK_REV_B
+#define CROSSPOINT_BOARD_NAME "dyadink-b"
+#elif FREEINK_DEVICE_DYADINK
+#define CROSSPOINT_BOARD_NAME "dyadink"  // Rev A
 #elif FREEINK_DEVICE_X4PRO
 #define CROSSPOINT_BOARD_NAME "x4pro"
 #elif FREEINK_DEVICE_X4CLASSIC

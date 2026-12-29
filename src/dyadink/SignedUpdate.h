@@ -9,7 +9,11 @@
 
 namespace dyadink_update {
 // scripts/package_update.py signs exactly these bytes (big-endian), then appends a DER signature.
+#if FREEINK_DYADINK_REV_B
+constexpr char target[] = "dyadink-rev-b-v1";
+#else
 constexpr char target[] = "dyadink-rev-a-v1";
+#endif
 constexpr size_t headerSize = 16 + 6 + 4 + 32;
 constexpr size_t maxFeedSize = headerSize + 72;
 struct Release {

@@ -4,10 +4,17 @@
 #include "UpdateKey.h"
 
 namespace dyadink_update {
+// No release carries Rev B's files yet, so its check for updates fails until one does.
+#if FREEINK_DYADINK_REV_B
+constexpr char feedUrl[] = "https://github.com/acornelissen/dyad.ink-firmware/releases/latest/download/rev-b.ota";
+constexpr char imageName[] = "/dyadink-b-";
+#else
 constexpr char feedUrl[] = "https://github.com/acornelissen/dyad.ink-firmware/releases/latest/download/rev-a.ota";
+constexpr char imageName[] = "/dyadink-";
+#endif
 
 inline std::string imageUrl(const std::string& version) {
-  return "https://github.com/acornelissen/dyad.ink-firmware/releases/download/v" + version + "/dyadink-" + version +
+  return "https://github.com/acornelissen/dyad.ink-firmware/releases/download/v" + version + imageName + version +
          ".bin";
 }
 

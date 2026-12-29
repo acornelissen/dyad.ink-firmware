@@ -22,9 +22,11 @@ The hardware (schematics, boards, case and the product spec) lives in
 reader runs on jailbroken Kindles through
 [dyad.ink for Kindle](https://kindle.dyad.ink).
 
-**Hardware compatibility** The `dyadink` image is for Rev A only. Both panels
-share GPIO16 for reset. Rev B uses GPIO48 for the second reset and needs
-its own SDK profile and image tag. Do not flash this build on Rev B.
+**Hardware compatibility** Releases are for Rev A only. Both of its panels
+share GPIO16 for reset. On Rev B, GPIO48 resets panel B, so it has its own
+build, `dyadink-b`, which has not run on a board yet. Each revision refuses the
+other's image from microSD or Wi-Fi. Flashing over USB has no such check: match
+the build to the board yourself.
 
 ## Start here
 
@@ -133,9 +135,10 @@ git clone --recursive https://github.com/acornelissen/dyad.ink-firmware
 cd dyad.ink-firmware
 mise install
 
-mise run build          # the dyadink env, the bench build
+mise run build          # the dyadink env, the bench build for Rev A
+mise run build:rev-b    # the dyadink-b env, the bench build for Rev B
 mise run build:release  # the dyadink-release env, checked for bench code
-mise run build:all      # both, and CrossPoint's default (C3) env, as CI builds
+mise run build:all      # all three, and CrossPoint's default (C3) env, as CI builds
 mise run test           # the host tests (CMake and GoogleTest in test/)
 ```
 

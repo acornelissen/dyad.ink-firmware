@@ -8,10 +8,14 @@ uv = "latest"
 
 [tasks.build]
 run = "pio run -e dyadink"
-description = "Build the dyad.ink firmware"
+description = "Build the dyad.ink firmware for Rev A boards"
+
+[tasks."build:rev-b"]
+run = "pio run -e dyadink-b"
+description = "Build the bench firmware for Rev B boards. Do not flash it on Rev A"
 
 [tasks."build:all"]
-run = "pio run -e default -e dyadink -e dyadink-release"
+run = "pio run -e default -e dyadink -e dyadink-b -e dyadink-release"
 description = "Build every env CI builds: the shared code must still compile for the C3 boards"
 
 [tasks."build:release"]

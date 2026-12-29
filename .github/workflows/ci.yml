@@ -101,6 +101,9 @@ jobs:
           # builds the other seven.
           - env: dyadink
             asset: firmware-dyadink.bin
+          # dip-lly.26: the bench build for Rev B boards.
+          - env: dyadink-b
+            asset: firmware-dyadink-b.bin
           # dip-7cg.68: what ships; checked below for bench code.
           - env: dyadink-release
             asset: firmware-dyadink-release.bin
