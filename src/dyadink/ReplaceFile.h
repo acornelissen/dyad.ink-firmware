@@ -14,6 +14,9 @@ template <typename Writer>
 bool writeWith(const char* tag, const char* path, OnFailure failure, Writer writeContents,
                void (*beforeReplace)(const char*) = nullptr) {
   const std::string partPath = std::string(path) + ".part";
+  // A fresh card has no /.crosspoint until something makes it.
+  const size_t folderEnd = partPath.rfind('/');
+  if (folderEnd != std::string::npos && folderEnd > 0) Storage.mkdir(partPath.substr(0, folderEnd).c_str());
   bool ok = false;
   {
     HalFile out;

@@ -23,6 +23,13 @@ TEST_F(ReplaceFile, AWholeWriteReplacesTheFile) {
   EXPECT_EQ(card.files.count(PART), 0u);
 }
 
+// dip-7cg.26: the cover's logo is the first file written to a fresh card.
+TEST_F(ReplaceFile, AFreshCardGetsItsFolder) {
+  card.hasFolder = false;
+  EXPECT_TRUE(replace_file::write("TEST", PATH, replace_file::OnFailure::KeepOld, "new"));
+  EXPECT_EQ(card.files[PATH], "new");
+}
+
 TEST_F(ReplaceFile, AFailedCloseIsNotRenamedIn) {
   card.files[PATH] = "old";
   card.closeFails = true;

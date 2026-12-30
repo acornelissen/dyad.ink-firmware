@@ -10,6 +10,7 @@ struct FakeCard {
   std::map<std::string, std::string> files;
   long writeBudget = -1;    // bytes until the power goes; -1 for none
   bool closeFails = false;  // the card faults as a file is closed
+  bool hasFolder = true;    // false for a fresh card, where a write fails until mkdir
 };
 inline FakeCard card;
 
@@ -58,11 +59,15 @@ class HalStorage {
   }
   bool openFileForRead(const char*, const std::string& path, HalFile& file) { return file.openRead(path); }
   bool openFileForWrite(const char*, const std::string& path, HalFile& file) {
+    if (!card.hasFolder) return false;
     file.openWrite(path);
     return true;
   }
   bool exists(const char* path) { return card.files.count(path) == 1; }
-  bool mkdir(const char*, bool = true) { return true; }  // folders are implied by file paths
+  bool mkdir(const char*, bool = true) {  // one folder stands for all of them
+    card.hasFolder = true;
+    return true;
+  }
   bool remove(const char* path) { return card.files.erase(path) == 1; }
   bool rename(const char* from, const char* to) {
     const auto it = card.files.find(from);
