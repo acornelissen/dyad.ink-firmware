@@ -45,6 +45,7 @@ struct MappedInputManager {
   bool wasPressed(Button button) const { return pressed == button; }
   bool isPressed(Button button) const { return held == button; }
   bool wasReleased(Button button) const { return released == button; }
+  bool takePress(Button button) const { return wasReleased(button); }  // no early press time set
 };
 using Button = MappedInputManager::Button;
 struct OptionPopup {
