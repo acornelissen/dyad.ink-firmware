@@ -197,6 +197,7 @@ bool handle(const String& cmd) {
       logSerial.printf("SCREENSHOT_ERR:no panel B\n");
       return true;
     }
+    RenderLock lock;  // dip-96w: a page drawn while it is sent would tear it
     const uint32_t size = displayB.getBufferSize();
     logSerial.printf("SCREENSHOT_START:%u\n", static_cast<unsigned>(size));
     logSerial.write(displayB.getFrameBuffer(), size);
