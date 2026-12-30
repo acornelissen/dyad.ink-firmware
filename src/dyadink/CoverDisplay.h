@@ -76,7 +76,8 @@ bool bookFrameBuilt(const Epub& epub);
 // sleep or a soft reset, which keep the display's image.
 void restoreLastBook();
 
-// While awake: applies a cover display layout changed in settings (FW-04).
+// While awake: applies a cover display layout changed in settings (FW-04), and
+// puts the logo up once no recent book is left (dip-7cg.26).
 void loop();
 
 // Forces the next loop() call to redraw the current layout, even when the

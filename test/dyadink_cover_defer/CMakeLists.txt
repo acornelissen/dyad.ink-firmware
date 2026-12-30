@@ -1,4 +1,4 @@
-add_executable(DyadinkCoverDeferTest CoverDeferTest.cpp)
+add_executable(DyadinkCoverDeferTest CoverDeferTest.cpp CoverNoBookTest.cpp)
 
 target_include_directories(DyadinkCoverDeferTest PRIVATE
   ${REPO_ROOT}/src

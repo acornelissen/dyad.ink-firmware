@@ -31,6 +31,7 @@
 #include "CoverFlourish.h"
 #include "CoverFrame.h"
 #include "CoverInfo.h"
+#include "CoverNoBook.h"
 #include "CoverPet.h"
 #include "CoverRefresh.h"
 #include "CrossPointSettings.h"
@@ -42,6 +43,7 @@
 #include "PetFloor.h"
 #include "RecentBooksStore.h"
 #include "SharpLcd.h"
+#include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "pet.h"
 #include "util/Timezones.h"
@@ -829,6 +831,16 @@ void loop() {
   if (drawAfterPowerOn && coverDisplay.ready()) {
     drawAfterPowerOn = false;
     if (!clockPage()) showLayout();
+  }
+  // The Recent list emptied, on the reader or by a card changed while asleep:
+  // the logo takes the last book's place, as after a power-on. Once the
+  // charging screen is down, as that brings back the frame under it.
+  if (coverDisplay.ready() && Storage.ready() && !chargingShown() &&
+      cover_no_book::forgetsBook(bookFrameMagic == FRAME_MAGIC, RECENT_BOOKS.getBooks().empty(),
+                                 activityManager.isReaderActivity())) {
+    bookFrameMagic = 0;
+    if (!clockPage()) showLayout();
+    LOG_INF("LCD", "No recent book: its cover is forgotten");
   }
   // The layout and the band's items: a change can start the ULP clock, or add
   // or remove the band (the clock, progress and reading-goal items are its
